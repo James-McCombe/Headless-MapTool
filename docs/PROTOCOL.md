@@ -160,6 +160,72 @@ execution, gameplay mutation, campaign persistence, and connected
 activation remain outside this interface. See the
 [offline add-on lifecycle](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e5e-production-activation-ipc).
 
+### Reviewed offline MTScript invocation
+
+The development runtime admits one public stored macro from the reviewed
+`org.headless.calculate` version `1.0.0` archive. The archive SHA-256 is
+`4802B73D1F065D24AD417A1E2C2789D1F6E9CAFD4B79F088BD9A2F001F06E0F7`
+and the native asset key is `68e5270a56dab9e3dca2079d3ddb39d3`.
+`CalculateDouble` runs `[h: return(0, arg(0) * 2)]` with no token context.
+
+The supervisor privately provides a separate 64-hex-character
+`MAPTOOL_OFFLINE_MACRO_APPROVAL` environment value at startup. Library
+preparation and a separate activation approval still apply. The macro grant
+expires two minutes after controller creation. Keep both approvals out of
+command lines, logs and traces. Installed dev.3 lacks this operation.
+
+| Offline operation | Parameters |
+| --- | --- |
+| `get_reviewed_macro_status` | Empty. Returns the session and campaign IDs and execution state. |
+| `execute_reviewed_macro` | `sessionId`, `campaignId`, `sha256`, `assetKey`, `namespace`, `version`, `macro`, `argument`, `approval`. The argument is a JSON integer from -1000 to 1000. |
+
+The runtime checks the exact registered object and public macro before
+consuming the grant on the EDT. It invokes the native parser with a fresh
+resolver and returns a numeric native `macro.return` after parser completion
+and state comparison. During the reviewed parser call, macro context uses
+the native local roll-tooltip preference already used by offline
+initialization callbacks. The EDT scope ends when the call returns or
+throws. Connected policy selection is unchanged. Parser completion does
+not establish completion of asynchronous effects. The reviewed calculation
+schedules none. The result includes execution, session, campaign,
+library and macro identity and elapsed time. Status distinguishes queued,
+executing, completed, failed, cancelled and uncertain states. Parser errors
+omit script and exception text. The five-second deadline cancels queued work.
+An in-flight timeout fences execution and requires owned JVM disposal.
+Never retry an uncertain invocation. Shutdown revokes the grant.
+
+The operation authorizes only the reviewed calculation. General macro,
+connected, JavaScript, gameplay, file and URI execution remain unavailable.
+`executionReady` remains false.
+
+#### Reviewed datastore fixture
+
+The development write scope admits `SetTestValue` only from
+`org.headless.datastore` version `1.0.0`. The fixture SHA-256 is
+`EEFD93CB89BDCC94EB857D059AD1D0EEA85C6C4FAE24CF929D779D61DBE4655B` and
+the native asset key is `84cc8e36f0829eb6f469d6e33582cacf`. A fresh,
+separate one-use macro grant binds the exact registered library, session,
+campaign, operation and JSON string argument `"42"`. The only admitted
+write address is `addon:` / `org.headless.datastore` / `regression.test.value`.
+The request has no writable namespace or key fields.
+
+The EDT invokes the native parser. The write gate checks the resolved
+library object, exact property and value before starting the native
+`setLibProperty` supplier. The owner observes its future off the EDT,
+directly reads the owning MemoryDataStore, and checks that the only change
+is the previously undefined property becoming string `"42"`. A parser
+return alone is insufficient. Unverified completion is uncertain and
+fences the session.
+
+The JSON input is a string. The pinned resolver coerces the numeric-looking
+`arg(0)` to a Java `BigDecimal`. The fixture passes
+`strformat("%s", arg(0))` directly to `setLibProperty`. Native formatting
+returns a Java `String`, which the existing gate requires and native
+datastore conversion stores as type `STRING`. Assigning the formatted
+value to a resolver variable before the call would expose it to coercion
+again. See the [original rejected write](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7c-reviewed-datastore-write-attempt)
+and [fixture correction](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7c1-native-string-conversion).
+
 ## Request, response and event envelopes
 
 A request has a non-blank string `id`, a string `operation` and a `parameters` object, even when empty. Use unique IDs within a session and correlate responses by ID.

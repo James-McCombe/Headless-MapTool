@@ -330,23 +330,24 @@ public final class NativeExecution {
 
     /** Complete only native script writes whose future can settle without a queued EDT callback. */
     public static void completeScriptDataWrite(Supplier<CompletableFuture<?>> start) throws ParserException {
-        completeScriptDataWrite(null, null, null, null, start);
+        completeScriptDataWrite(null, null, null, null, null, start);
     }
 
     /** Carries the native datastore address into the opt-in rehearsal's pre-write gate. */
     public static void completeScriptDataWrite(String type, String namespace, String property,
                                                Supplier<CompletableFuture<?>> start) throws ParserException {
-        completeScriptDataWrite(type, namespace, property, null, start);
+        completeScriptDataWrite(type, namespace, property, null, null, start);
     }
 
     /** A library-property write uses the resolved native library object, including legacy token libraries. */
-    public static void completeScriptDataWrite(Library library, String property,
+    public static void completeScriptDataWrite(Library library, String property, Object value,
                                                Supplier<CompletableFuture<?>> start) throws ParserException {
-        completeScriptDataWrite(null, null, property, library, start);
+        completeScriptDataWrite(null, null, property, library, value, start);
     }
 
     private static void completeScriptDataWrite(String type, String namespace, String property, Library library,
-                                                Supplier<CompletableFuture<?>> start) throws ParserException {
+                                                Object value, Supplier<CompletableFuture<?>> start) throws ParserException {
+        if (OfflineReviewedMacro.captureWrite(library, property, value, start)) return;
         var offline = OfflineLibraryActivation.callbackSession();
         if (offline != null) {
             try {

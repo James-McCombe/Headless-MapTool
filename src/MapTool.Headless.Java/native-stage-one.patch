@@ -101,7 +101,7 @@
  
    public static boolean useToolTipsForUnformatedRolls() {
 -    if (isPersonalServer() || getServerPolicy() == null) {
-+    if (net.rptools.maptool.headless.OfflineLibraryActivation.inCallback()
++    if (net.rptools.maptool.headless.NativeContext.usesOfflineMacroPreferences()
 +        || isPersonalServer() || getServerPolicy() == null) {
        return AppPreferences.useToolTipForInlineRoll.get();
      } else {
@@ -1993,8 +1993,8 @@
        throw new ParserException(I18N.getText("macro.function.general.noPerm", functionName));
      }
  
-+    if (net.rptools.maptool.headless.OfflineLibraryActivation.inCallback()) {
-+      throw new ParserException("Global datastore access is unavailable during offline activation");
++    if (net.rptools.maptool.headless.NativeContext.usesOfflineMacroPreferences()) {
++      throw new ParserException("Global datastore access is unavailable during offline library scripts");
 +    }
 +
      try {
@@ -2039,7 +2039,7 @@
 +      // The pinned library implementations resolve inline on the EDT. Add-on data uses
 +      // the memory store, and token-library data runs inline on the Swing thread.
 +      NativeExecution.completeScriptDataWrite(
-+          library, property,
++          library, property, value,
 +          () -> library
 +              .getLibraryData()
 +              .thenCompose(libData ->

@@ -113,7 +113,8 @@ final class OfflineLibraryPreparation implements AutoCloseable {
 
                 String assetKey = new MD5Key(stagedBytes).toString();
                 NativeLibraryArchive.validateOffline(staged,
-                        new NativeAddOns.Reference(reviewed.namespace(), reviewed.version(), assetKey), forActivation);
+                        new NativeAddOns.Reference(reviewed.namespace(), reviewed.version(), assetKey),
+                        forActivation && OfflineReviewedMacro.fixture(reviewed) == null);
                 var library = new AddOnLibraryImporter(assets).importFromFile(staged.toFile());
                 Asset nativeArchive = assets.get(library.getAssetKey());
                 if (!library.getNamespace().join().equals(reviewed.namespace())
@@ -169,6 +170,12 @@ final class OfflineLibraryPreparation implements AutoCloseable {
     Prepared current() {
         if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Inspect prepared libraries on the EDT");
         return revoked ? null : prepared;
+    }
+
+    Set<MD5Key> scopedAssetKeys() {
+        if (!EventQueue.isDispatchThread() || preparedAssets == null)
+            throw new IllegalStateException("Expected owned assets on the EDT");
+        return Set.copyOf(preparedAssets.keySet());
     }
 
     void revoke() {

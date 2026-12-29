@@ -84,6 +84,16 @@ Action in its exact admitted configuration. It does not establish generic
 library replacement, deterministic macro input or full framework regression.
 Those remain [backlog work](../BACKLOG.md#framework-regression).
 
+### Regression Session Management
+
+Future framework consumers will build a specific .mtlib, select compatible
+Headless and MapTool versions, and request a disposable session with known
+campaign input. Headless will own native campaign and library lifecycle,
+authorized execution, structured observation and disposal. Framework
+projects will own their rules, scenarios, inputs and expected outcomes.
+The same tested archive should load in desktop MapTool for visual acceptance.
+See the proposed [progression](../BACKLOG.md#regression-session-management).
+
 ## Technical records
 
 - [Runtime investigation](HEADLESS-RUNTIME-INVESTIGATION.md) covers native state, add-ons, callbacks, lifecycle and historical regressions.

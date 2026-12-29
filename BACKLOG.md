@@ -29,6 +29,24 @@ consumers own the scenarios and assertions. The pinned PF2e rehearsal is
 accepted evidence for its reviewed initialization and stored Use Action only.
 See the [architecture boundary](docs/ARCHITECTURE.md#framework-regression-objective).
 
+### Regression Session Management
+
+Proposed consumer workflow for exact runtime selection, disposable native
+campaign and library startup, authorized execution, structured results and
+disposal. Headless owns native execution and observation. Framework consumers
+own scenarios, rules and assertions and can use the same tested archive for
+desktop visual acceptance.
+
+Proposed progression, subject to separate approval at each step:
+
+1. Simple native macro with a bounded argument and native return.
+2. Controlled datastore mutation with direct readback.
+3. Simple character and inventory.
+4. Token-context execution.
+5. PF2e creature summoning.
+6. A second macro against the summoned creature.
+7. Initiative regression.
+
 ## Proposed Stage 5D packaging
 
 After independent Stage 5C acceptance and before consumer migration,

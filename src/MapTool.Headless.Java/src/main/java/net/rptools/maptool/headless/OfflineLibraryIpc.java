@@ -26,7 +26,8 @@ import org.apache.logging.log4j.LogManager;
 /** Production offline library preparation, explicit activation, and lifecycle inspection. */
 final class OfflineLibraryIpc implements AutoCloseable {
     private static final Set<String> OPERATIONS = Set.of("prepare_library", "list_prepared_libraries",
-            "get_prepared_library", "activate_prepared_library", "get_library_status");
+            "get_prepared_library", "activate_prepared_library", "get_library_status",
+            "execute_reviewed_macro", "get_reviewed_macro_status");
     private static final Set<String> STARTUP_OPTIONS = Set.of("--mode", "--library-input", "--library-sha256",
             "--library-namespace", "--library-version");
     private static final Set<String> REQUEST_IDENTITY = Set.of("campaignId", "sha256", "namespace", "version");
@@ -49,11 +50,13 @@ final class OfflineLibraryIpc implements AutoCloseable {
         private final Path source;
         private final OfflineLibraryPreparation.Identity identity;
         private final byte[] approval;
+        private final byte[] macroApproval;
 
-        private Authorization(Path source, OfflineLibraryPreparation.Identity identity, byte[] approval) {
+        private Authorization(Path source, OfflineLibraryPreparation.Identity identity, byte[] approval, byte[] macroApproval) {
             this.source = source;
             this.identity = identity;
             this.approval = approval;
+            this.macroApproval = macroApproval;
         }
     }
 
@@ -68,6 +71,10 @@ final class OfflineLibraryIpc implements AutoCloseable {
         String approval = env.get(APPROVAL_ENV);
         if ((assetKey == null) != (approval == null))
             throw new IllegalArgumentException("Incomplete offline activation approval");
+        String macroApproval = env.get(OfflineReviewedMacro.APPROVAL_ENV);
+        if (macroApproval != null && (approval == null || !APPROVAL.matcher(macroApproval).matches()
+                || macroApproval.equalsIgnoreCase(approval)))
+            throw new IllegalArgumentException("Separate offline macro approval required");
         if (options.size() == 1 && assetKey == null) return null;
         if (!options.keySet().equals(STARTUP_OPTIONS))
             throw new IllegalArgumentException("Offline library authorization requires all library options");
@@ -85,10 +92,15 @@ final class OfflineLibraryIpc implements AutoCloseable {
             throw new IllegalArgumentException("Library authorization requires an absolute local .mtlib path");
         var identity = new OfflineLibraryPreparation.Identity(options.get("--library-sha256"),
                 options.get("--library-namespace"), options.get("--library-version"));
-        if (assetKey != null && (!REVIEWED.equals(identity) || !REVIEWED_ASSET.equalsIgnoreCase(assetKey)
-                || !APPROVAL.matcher(approval).matches()))
+        var macroFixture = OfflineReviewedMacro.fixture(identity);
+        String expectedAsset = REVIEWED.equals(identity) ? REVIEWED_ASSET
+                : macroFixture == null ? null : macroFixture.asset();
+        if (macroApproval != null && macroFixture == null)
+            throw new IllegalArgumentException("Macro approval requires the reviewed macro library");
+        if (assetKey != null && (!assetKey.equalsIgnoreCase(expectedAsset) || !APPROVAL.matcher(approval).matches()))
             throw new IllegalArgumentException("Unsupported offline activation approval");
-        return new Authorization(source, identity, approval == null ? null : approval.getBytes(StandardCharsets.US_ASCII));
+        return new Authorization(source, identity, approval == null ? null : approval.getBytes(StandardCharsets.US_ASCII),
+                macroApproval == null ? null : macroApproval.getBytes(StandardCharsets.US_ASCII));
     }
 
     static boolean handles(String operation) { return OPERATIONS.contains(operation); }
@@ -107,12 +119,17 @@ final class OfflineLibraryIpc implements AutoCloseable {
     private volatile boolean closed;
     private volatile boolean uncertain;
     private boolean pending;
+    private final OfflineReviewedMacro macro;
 
     OfflineLibraryIpc(Authorization authorization, Campaign campaign, Path data) throws IOException {
         this.authorization = authorization;
         this.campaign = campaign;
         campaignId = campaign.getId().toString();
         preparation = new OfflineLibraryPreparation(campaign, data);
+        macro = new OfflineReviewedMacro(campaign, preparation,
+                authorization == null ? null : OfflineReviewedMacro.fixture(authorization.identity),
+                authorization == null ? null : authorization.macroApproval);
+
     }
 
     boolean activatingOrActive() { return activation != null; }
@@ -123,6 +140,16 @@ final class OfflineLibraryIpc implements AutoCloseable {
 
     void respond(String id, String operation, JsonObject parameters, Consumer<Map<String, Object>> reply) {
         if (closed) return;
+        if (operation.equals("get_reviewed_macro_status")) {
+            if (parameters.size() != 0) throw new IllegalArgumentException("No status parameters accepted");
+            reply.accept(success(id, macro.status()));
+            return;
+        }
+        if (operation.equals("execute_reviewed_macro")) {
+            macro.schedule(id, parameters, activation, result != null && result.initialized(), reply,
+                    () -> uncertain = true);
+            return;
+        }
         if (operation.equals("get_library_status")) {
             reply.accept(identityErrorOrStatus(id, parameters));
             return;
@@ -195,7 +222,7 @@ final class OfflineLibraryIpc implements AutoCloseable {
             return;
         }
         String token = NativeAdapter.requireString(parameters, "approval");
-        if (authorization.approval == null || !REVIEWED.equals(authorization.identity)
+        if (authorization.approval == null
                 || !APPROVAL.matcher(token).matches()
                 || !MessageDigest.isEqual(authorization.approval, token.getBytes(StandardCharsets.US_ASCII))) {
             reply.accept(error(id, "activation_not_authorized", "Explicit activation approval is required"));
@@ -205,10 +232,11 @@ final class OfflineLibraryIpc implements AutoCloseable {
             reply.accept(error(id, "activation_expired", "Activation approval has expired"));
             return;
         }
-        var markers = new ReviewedOfflineActivationMarkers(REVIEWED.namespace());
+        var markers = REVIEWED.equals(authorization.identity)
+                ? new ReviewedOfflineActivationMarkers(REVIEWED.namespace()) : null;
         var coordinator = new OfflineLibraryActivation(campaign, campaign.getZones().getFirst(), preparation,
                 authorization.identity, markers);
-        markers.bind(coordinator);
+        if (markers != null) markers.bind(coordinator);
         activation = coordinator;
         EventQueue.invokeLater(() -> {
             if (closed || uncertain) return;
@@ -226,7 +254,7 @@ final class OfflineLibraryIpc implements AutoCloseable {
         try {
             var outcome = coordinator.await(ACTIVATION_LIMIT);
             if (outcome.initialized() && !closed) {
-                if (!markers.verifyCompletion()) {
+                if (markers != null && !markers.verifyCompletion()) {
                     outcome = new OfflineLibraryActivation.Result(true, true, false,
                             OfflineLibraryActivation.Outcome.FAILED, "marker verification", "MarkerMismatch");
                 }
@@ -244,7 +272,7 @@ final class OfflineLibraryIpc implements AutoCloseable {
 
     private void prepare(String id, Consumer<Map<String, Object>> reply) {
         try {
-            if (REVIEWED.equals(authorization.identity)) {
+            if (REVIEWED.equals(authorization.identity) || OfflineReviewedMacro.fixture(authorization.identity) != null) {
                 preparation.prepareActivationFixture(authorization.source, authorization.identity, campaignId);
             } else {
                 preparation.prepare(authorization.source, authorization.identity, campaignId);
@@ -329,6 +357,7 @@ final class OfflineLibraryIpc implements AutoCloseable {
     synchronized void stop() {
         if (closed) return;
         closed = true;
+        if (macro.stop()) uncertain = true;
         if (activation != null) activation.requestShutdown();
         else preparation.revoke();
     }

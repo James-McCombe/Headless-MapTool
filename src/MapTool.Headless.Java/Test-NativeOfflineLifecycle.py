@@ -11,6 +11,7 @@ import re
 import secrets
 import subprocess
 import tempfile
+import time
 from threading import Thread
 
 
@@ -24,6 +25,57 @@ MONITOR = """
 package net.rptools.maptool.headless;
 
 public final class OfflineLifecycleMonitor {
+    /** Guarded, test-only scheduling and native parser fault injection. */
+    private static final class MacroTestQueue extends java.awt.EventQueue {
+        private final boolean cancel;
+        private volatile java.awt.AWTEvent target;
+
+        MacroTestQueue(boolean cancel) { this.cancel = cancel; }
+
+        private static boolean postedBy(Class<?> type, String method) {
+            return StackWalker.getInstance().walk(frames -> frames.anyMatch(frame ->
+                    frame.getClassName().equals(type.getName()) && frame.getMethodName().equals(method)));
+        }
+
+        @Override public void postEvent(java.awt.AWTEvent event) {
+            if (postedBy(OfflineReviewedMacro.class, "schedule")) {
+                target = event;
+                if (cancel) {
+                    System.err.println("TEST reviewed dispatch held before EDT admission");
+                    return;
+                }
+            }
+            if (cancel && target != null && postedBy(OfflineLibraryActivation.class, "dispose")) {
+                super.postEvent(target);
+                target = null;
+                System.err.println("TEST reviewed dispatch released after shutdown revocation");
+            }
+            super.postEvent(event);
+        }
+
+        @Override protected void dispatchEvent(java.awt.AWTEvent event) {
+            if (cancel || event != target) {
+                super.dispatchEvent(event);
+                return;
+            }
+            target = null;
+            try {
+                var parser = net.rptools.maptool.client.MapTool.getParser();
+                var limit = parser.getClass().getDeclaredField("maxRecursionDepth");
+                limit.setAccessible(true);
+                int prior = limit.getInt(parser);
+                limit.setInt(parser, -1);
+                try {
+                    super.dispatchEvent(event);
+                } finally {
+                    limit.setInt(parser, prior);
+                }
+            } catch (ReflectiveOperationException failure) {
+                throw new IllegalStateException("Native recursion guard fault setup failed", failure);
+            }
+        }
+    }
+
     public static void main(String[] args) {
         IsolatedNetworkGuard.requireMode("offline");
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -49,6 +101,9 @@ public final class OfflineLifecycleMonitor {
                 }
             }));
         }
+        String macroFault = System.getProperty("headless.test.macroFault");
+        if (macroFault != null)
+            java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().push(new MacroTestQueue("cancel".equals(macroFault)));
         NativeAdapter.main(args);
     }
 }
@@ -211,7 +266,7 @@ def library_cases(session, ready, mode, fixture):
     assert digest(fixture).upper() == LIBRARY_SHA
 
 
-def activation_cases(session, ready, mode, fixture):
+def activation_cases(session, ready, mode, fixture, success_only=False):
     sha = "1408FACED784D39C56F14C331DF86577938283E2A0F5A5D1AB312447E6334F40"
     asset = "61c47033f8061a6507529515d5eeac7c"
     namespace = "org.headless.activation"
@@ -243,25 +298,27 @@ def activation_cases(session, ready, mode, fixture):
         assert result["state"] == "disposed" and not result["prepared"] and not result["registered"], result
         return result
 
-    with session("activation-without-approval", mode + args, expect_release=True) as (protocol, _):
-        campaign, ready_state = ready(protocol)
-        base = identity(campaign)
-        target = base | dict(assetKey=asset)
-        reject(protocol, "before-preparation", "get_library_status", "library_not_prepared", **target)
-        prepared = respond(protocol, "prepare", "prepare_library", **base)
-        assert prepared["assetKey"] == asset and prepared["state"] == "prepared"
-        reject(protocol, "missing-approval", activation, "activation_not_authorized", **target)
-        reject(protocol, "no-trusted-grant", activation, "activation_not_authorized",
-               **target, approval=secrets.token_hex(32))
-        assert respond(protocol, "readiness", "get_status") == ready_state
-        shutdown(protocol)
+    if not success_only:
+        with session("activation-without-approval", mode + args, expect_release=True) as (protocol, _):
+            campaign, ready_state = ready(protocol)
+            base = identity(campaign)
+            target = base | dict(assetKey=asset)
+            reject(protocol, "before-preparation", "get_library_status", "library_not_prepared", **target)
+            prepared = respond(protocol, "prepare", "prepare_library", **base)
+            assert prepared["assetKey"] == asset and prepared["state"] == "prepared"
+            reject(protocol, "missing-approval", activation, "activation_not_authorized", **target)
+            reject(protocol, "no-trusted-grant", activation, "activation_not_authorized",
+                   **target, approval=secrets.token_hex(32))
+            assert respond(protocol, "readiness", "get_status") == ready_state
+            shutdown(protocol)
 
     approval = secrets.token_hex(32)
     trusted = ["--library-activation-asset-key", asset]
     env = {"MAPTOOL_OFFLINE_ACTIVATION_APPROVAL": approval}
-    with session("connected-rejects-activation-options", args + trusted, expected_exit=1,
-                 extra_env=env) as (protocol, _):
-        assert protocol.next() == dict(event="runtime_error", data={"reason": "IllegalArgumentException"}, version=1)
+    if not success_only:
+        with session("connected-rejects-activation-options", args + trusted, expected_exit=1,
+                     extra_env=env) as (protocol, _):
+            assert protocol.next() == dict(event="runtime_error", data={"reason": "IllegalArgumentException"}, version=1)
 
     with session("activation-success", mode + args + trusted, extra_env=env, expect_release=True) as (protocol, _):
         campaign, ready_state = ready(protocol)
@@ -298,20 +355,210 @@ def activation_cases(session, ready, mode, fixture):
         shutdown(protocol)
         assert disposal(protocol)["activationOutcome"] == "initialized"
 
-    approval = secrets.token_hex(32)
-    with session("activation-pipelined-shutdown", mode + args + trusted,
-                 extra_env={"MAPTOOL_OFFLINE_ACTIVATION_APPROVAL": approval}, expect_release=True) as (protocol, _):
-        campaign, _ = ready(protocol)
-        base = identity(campaign)
-        respond(protocol, "prepare", "prepare_library", **base)
-        protocol.send("activate", activation, **base, assetKey=asset, approval=approval)
-        shutdown(protocol)
-        final = disposal(protocol)
-        assert final["activationOutcome"] == "cancelled" and not final["initialized"], final
+    if not success_only:
+        approval = secrets.token_hex(32)
+        with session("activation-pipelined-shutdown", mode + args + trusted,
+                     extra_env={"MAPTOOL_OFFLINE_ACTIVATION_APPROVAL": approval}, expect_release=True) as (protocol, _):
+            campaign, _ = ready(protocol)
+            base = identity(campaign)
+            respond(protocol, "prepare", "prepare_library", **base)
+            protocol.send("activate", activation, **base, assetKey=asset, approval=approval)
+            shutdown(protocol)
+            final = disposal(protocol)
+            assert final["activationOutcome"] == "cancelled" and not final["initialized"], final
     assert digest(fixture).upper() == sha
 
 
-def run_cases(classes, standalone, java, evidence, library_fixture=None, activation_fixture=None):
+
+def reviewed_macro_cases(session, ready, mode, evidence, existing_fixture=None):
+    import zipfile
+
+    digest = "4802B73D1F065D24AD417A1E2C2789D1F6E9CAFD4B79F088BD9A2F001F06E0F7"
+    asset = "68e5270a56dab9e3dca2079d3ddb39d3"
+    fixture = existing_fixture or evidence / "reviewed-calculation.mtlib"
+    if existing_fixture is None:
+        with zipfile.ZipFile(fixture, "x") as archive:
+            for name, content in (
+                ("library.json", '{"name":"Headless reviewed calculation","namespace":"org.headless.calculate",'
+                                 '"version":"1.0.0","allowsUriAccess":false}\n'),
+                ("library/mtscript/public/CalculateDouble.mts", "[h: return(0, arg(0) * 2)]\n"),
+            ):
+                entry = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+                entry.create_system = 3
+                entry.external_attr = 0o100644 << 16
+                archive.writestr(entry, content)
+    assert hashlib.sha256(fixture.read_bytes()).hexdigest().upper() == digest
+    assert hashlib.md5(fixture.read_bytes(), usedforsecurity=False).hexdigest() == asset
+
+    activation = "activate_prepared_library"
+    execute = "execute_reviewed_macro"
+    uri = ["--library-input", str(fixture), "--library-sha256", digest,
+           "--library-namespace", "org.headless.calculate", "--library-version", "1.0.0",
+           "--library-activation-asset-key", asset]
+
+    def ok(peer, tag, operation, **fields):
+        result = peer.request(tag, operation, **fields)
+        assert result["success"], result
+        return result["result"]
+
+    def reject(peer, tag, code, fields):
+        result = peer.request(tag, execute, **fields)
+        assert not result["success"] and result["error"]["code"] == code, result
+
+    cases = [(7, "macro-seven")]
+    if existing_fixture is None:
+        cases += [(-1000, "macro-boundary"), (7, "macro-no-grant")]
+    for n, name in cases:
+        grant = secrets.token_hex(32)
+        activation_grant = secrets.token_hex(32)
+        env = {"MAPTOOL_OFFLINE_ACTIVATION_APPROVAL": activation_grant}
+        if name != "macro-no-grant":
+            env["MAPTOOL_OFFLINE_MACRO_APPROVAL"] = grant
+        with session(name, mode + uri, extra_env=env, expect_release=True) as (peer, _):
+            campaign, readiness = ready(peer)
+            base = dict(campaignId=campaign["id"], sha256=digest, namespace="org.headless.calculate", version="1.0.0")
+            prepared = ok(peer, "prepare", "prepare_library", **base)
+            assert prepared["storedMacros"] == ["CalculateDouble"] and not prepared["initialized"], prepared
+            target = base | dict(assetKey=asset)
+            initialized = ok(peer, "activate", activation, **target, approval=activation_grant)
+            assert initialized["initialized"] and initialized["registered"], initialized
+            before = ok(peer, "before", "get_campaign_info")
+            initial = ok(peer, "initial", "get_reviewed_macro_status")
+            fields = target | dict(sessionId=initial["sessionId"], macro="CalculateDouble", argument=n, approval=grant)
+            if name == "macro-no-grant":
+                reject(peer, "no-grant", "macro_not_authorized", fields)
+            else:
+                if n == 7:
+                    for key, value, code in (
+                        ("argument", "7", "invalid_macro_argument"),
+                        ("argument", 1001, "invalid_macro_argument"),
+                        ("sessionId", "other", "macro_identity_mismatch"),
+                        ("campaignId", "other", "macro_identity_mismatch"),
+                        ("sha256", "0" * 64, "macro_identity_mismatch"),
+                        ("assetKey", "0" * 32, "macro_identity_mismatch"),
+                        ("macro", "other", "macro_identity_mismatch"),
+                        ("approval", activation_grant, "macro_not_authorized"),
+                    ):
+                        reject(peer, "invalid-" + key + str(value == 1001), code, fields | {key: value})
+                    reject(peer, "missing-arg", "invalid_macro_argument",
+                           {k: v for k, v in fields.items() if k != "argument"})
+                    reject(peer, "missing-grant", "macro_not_authorized",
+                           {k: v for k, v in fields.items() if k != "approval"})
+                completed = ok(peer, "execute", execute, **fields)
+                assert completed["returnValue"] == n * 2 and completed["state"] == "completed", completed
+                assert completed["nativeStateUnchanged"] and completed["sessionId"] == initial["sessionId"], completed
+                reject(peer, "replay", "macro_grant_consumed", fields)
+            assert ok(peer, "after", "get_campaign_info") == before
+            assert ok(peer, "library-after", "get_library_status", **target) == initialized
+            assert ok(peer, "readiness", "get_status") == readiness
+            assert ok(peer, "shutdown", "shutdown") == {"accepted": True}
+            disposal = peer.next()
+            assert disposal["event"] == "library_disposal" and disposal["data"]["state"] == "disposed", disposal
+            assert not any(disposal["data"][key] for key in ("prepared", "registered", "initialized")), disposal
+
+    if existing_fixture is None:
+        with session("macro-connected-rejected", [], expected_exit=1,
+                     extra_env={"MAPTOOL_OFFLINE_MACRO_APPROVAL": secrets.token_hex(32)}) as (peer, _):
+            assert peer.next() == dict(event="runtime_error", data={"reason": "IllegalArgumentException"}, version=1)
+
+def reviewed_datastore_cases(session, ready, mode, evidence):
+    import zipfile
+
+    archive_sha = "EEFD93CB89BDCC94EB857D059AD1D0EEA85C6C4FAE24CF929D779D61DBE4655B"
+    asset = "84cc8e36f0829eb6f469d6e33582cacf"
+    namespace = "org.headless.datastore"
+    fixture = evidence / "reviewed-datastore.mtlib"
+    with zipfile.ZipFile(fixture, "x") as archive:
+        for name, content in (
+            ("library.json", '{"name":"Headless reviewed datastore","namespace":"org.headless.datastore",'
+                             '"version":"1.0.0","allowsUriAccess":false}\n'),
+            ("library/mtscript/public/SetTestValue.mts",
+             '[h: setLibProperty("regression.test.value", strformat("%s", arg(0)))]\n[h: return(0, "written")]\n'),
+        ):
+            entry = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, content)
+    assert digest(fixture).upper() == archive_sha
+    assert hashlib.md5(fixture.read_bytes(), usedforsecurity=False).hexdigest() == asset
+    args = mode + ["--library-input", str(fixture), "--library-sha256", archive_sha,
+                   "--library-namespace", namespace, "--library-version", "1.0.0",
+                   "--library-activation-asset-key", asset]
+
+    def ok(peer, tag, operation, **fields):
+        response = peer.request(tag, operation, **fields)
+        assert response["success"], response
+        return response["result"]
+
+    def reject(peer, tag, code, fields, state="rejected"):
+        response = peer.request(tag, "execute_reviewed_macro", **fields)
+        assert not response["success"] and response["error"]["code"] == code, response
+        assert response["error"]["state"] == state, response
+
+    for scenario in ("write", "parser", "cancel", "expired"):
+        activation_grant, write_grant = secrets.token_hex(32), secrets.token_hex(32)
+        env = {"MAPTOOL_OFFLINE_ACTIVATION_APPROVAL": activation_grant,
+               "MAPTOOL_OFFLINE_MACRO_APPROVAL": write_grant}
+        with session("datastore-" + scenario, args, extra_env=env, expect_release=True,
+                     macro_fault=scenario if scenario in ("parser", "cancel") else None) as (peer, _):
+            campaign, readiness = ready(peer)
+            identity = dict(campaignId=campaign["id"], sha256=archive_sha, namespace=namespace, version="1.0.0")
+            target = identity | dict(assetKey=asset)
+            inspected = ok(peer, "prepare", "prepare_library", **identity)
+            assert inspected["storedMacros"] == ["SetTestValue"] and not inspected["initialized"], inspected
+            initialized = ok(peer, "activate", "activate_prepared_library", **target, approval=activation_grant)
+            assert initialized["registered"] and initialized["initialized"], initialized
+            maps = ok(peer, "maps-before", "list_maps")
+            status = ok(peer, "initial", "get_reviewed_macro_status")
+            params = target | dict(sessionId=status["sessionId"], macro="SetTestValue", argument="42",
+                                   approval=write_grant)
+            if scenario == "write":
+                reject(peer, "missing-grant", "macro_not_authorized",
+                       {key: value for key, value in params.items() if key != "approval"})
+                for tag, key, value, code in (
+                    ("wrong-grant", "approval", activation_grant, "macro_not_authorized"),
+                    ("other-session", "sessionId", "other", "macro_identity_mismatch"),
+                    ("other-campaign", "campaignId", "other", "macro_identity_mismatch"),
+                    ("other-archive", "sha256", "0" * 64, "macro_identity_mismatch"),
+                    ("other-asset", "assetKey", "0" * 32, "macro_identity_mismatch"),
+                    ("other-namespace", "namespace", "org.headless.calculate", "macro_identity_mismatch"),
+                    ("other-macro", "macro", "CalculateDouble", "macro_identity_mismatch"),
+                    ("wrong-type", "argument", 42, "invalid_macro_argument"),
+                    ("wrong-value", "argument", "43", "invalid_macro_argument"),
+                    ("oversized", "argument", "4" * 4096, "invalid_macro_argument"),
+                    ("alternate-key", "key", "other", "invalid_macro_request"),
+                    ("alternate-datastore", "datastoreNamespace", "other", "invalid_macro_request"),
+                ):
+                    reject(peer, tag, code, params | {key: value})
+                result = ok(peer, "execute", "execute_reviewed_macro", **params)
+                assert result["returnValue"] == "written" and result["state"] == "completed", result
+                assert result["datastore"] == dict(type="addon:", namespace=namespace, key="regression.test.value",
+                                                   beforeType="UNDEFINED", afterType="STRING", readback="42",
+                                                   unrelatedStateUnchanged=True), result
+                reject(peer, "replay", "macro_grant_consumed", params)
+            elif scenario == "parser":
+                reject(peer, "parser-fault", "macro_parser_error", params, state="failed")
+                reject(peer, "replay-after-failure", "macro_grant_consumed", params)
+            elif scenario == "cancel":
+                peer.send("cancelled-execution", "execute_reviewed_macro", **params)
+                assert ok(peer, "queued", "get_reviewed_macro_status")["state"] == "queued"
+            else:
+                # Wait for the actual production grant expiry without changing the clock or deadline.
+                time.sleep(121)
+                reject(peer, "expired", "macro_grant_expired", params)
+            assert ok(peer, "campaign-after", "get_campaign_info") == campaign
+            assert ok(peer, "maps-after", "list_maps") == maps
+            assert ok(peer, "library-after", "get_library_status", **target) == initialized
+            assert ok(peer, "readiness", "get_status") == readiness
+            assert ok(peer, "shutdown", "shutdown") == {"accepted": True}
+            event = peer.next()
+            assert event["event"] == "library_disposal" and event["data"]["state"] == "disposed", event
+            if scenario == "cancel":
+                assert not any(json.loads(line).get("id") == "cancelled-execution" for line in peer.observed)
+
+
+def run_cases(classes, standalone, java, evidence, library_fixture=None, activation_fixture=None,
+              reviewed_macro=False, reviewed_macro_once=None, reviewed_datastore=False):
     assert digest(standalone) == STANDALONE_SHA
     module = Path(__file__).resolve().parent
     fixture = module / "src/isolatedHost/java/IsolatedNetworkGuard.java"
@@ -329,7 +576,7 @@ def run_cases(classes, standalone, java, evidence, library_fixture=None, activat
 
         @contextmanager
         def session(name, arguments, *, expected_exit=0, extra_env=None, dirty_data=False,
-                    inspect_library=False, expect_release=False):
+                    inspect_library=False, expect_release=False, macro_fault=None):
             with tempfile.TemporaryDirectory(prefix=f"headless-offline-{name}-") as session_path:
                 stage = Path(session_path)
                 for directory in ("home", "tmp", "data", "logs"):
@@ -346,6 +593,7 @@ def run_cases(classes, standalone, java, evidence, library_fixture=None, activat
                         "-Djava.security.manager=net.rptools.maptool.headless.IsolatedNetworkGuard",
                         "-Xlog:class+init=info:file=class-init.log", "-cp", classpath + os.pathsep + str(support),
                         *(["-Dheadless.test.inspectPreparedLibrary=true"] if inspect_library else []),
+                        *([f"-Dheadless.test.macroFault={macro_fault}"] if macro_fault else []),
                         MAIN, *arguments]
                 stderr_path = evidence / f"{name}.stderr.log"
                 with stderr_path.open("wb") as stderr:
@@ -382,7 +630,7 @@ def run_cases(classes, standalone, java, evidence, library_fixture=None, activat
                 if library_fixture is not None:
                     assert not any(cls.rsplit("/", 1)[-1] in {"LibraryManager", "AddOnLibraryManager",
                                                                "JSScriptEngine"} for cls in initialized)
-                if activation_fixture is not None:
+                if activation_fixture is not None or reviewed_datastore:
                     native_names = {cls.rsplit("/", 1)[-1] for cls in initialized}
                     assert not native_names.intersection({"DataStoreManager", "DataStoreUpdateClientsProxy",
                                                           "ServerCommandClientImpl"}), diagnostics
@@ -391,6 +639,11 @@ def run_cases(classes, standalone, java, evidence, library_fixture=None, activat
                         assert {"MemoryDataStore", "AddOnLibraryManager", "JSScriptEngine"} <= native_names
                 if inspect_library:
                     assert "LIBRARY datastore=0 archiveGlobal=false macroGlobal=false" in diagnostics, diagnostics
+                if macro_fault == "cancel":
+                    assert "TEST reviewed dispatch held before EDT admission" in diagnostics
+                    assert "TEST reviewed dispatch released after shutdown revocation" in diagnostics
+                if macro_fault == "parser":
+                    assert "Reviewed offline macro failure: net.rptools.parser.ParserException" in diagnostics
                 if expect_release:
                     assert "Offline prepared library resources released" in diagnostics
                     assert "net/rptools/maptool/model/library/addon/AddOnLibraryImporter" in initialized
@@ -415,6 +668,13 @@ def run_cases(classes, standalone, java, evidence, library_fixture=None, activat
             assert readiness["data"] == status
             return initialized["data"], status
 
+        if reviewed_datastore:
+            reviewed_datastore_cases(session, ready, mode, evidence)
+        if reviewed_macro or reviewed_macro_once:
+            reviewed_macro_cases(session, ready, mode, evidence, reviewed_macro_once)
+            if activation_fixture is not None:
+                activation_cases(session, ready, mode, activation_fixture, success_only=reviewed_macro_once is not None)
+            return
         if activation_fixture is not None:
             activation_cases(session, ready, mode, activation_fixture)
         elif library_fixture is not None:
@@ -472,10 +732,15 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--library-fixture", type=Path)
     mode.add_argument("--activation-fixture", type=Path)
+    macro_mode = parser.add_mutually_exclusive_group()
+    macro_mode.add_argument("--reviewed-macro", action="store_true")
+    macro_mode.add_argument("--reviewed-macro-once", type=Path, help="Run input 7 once using the existing pinned archive.")
+    parser.add_argument("--reviewed-datastore", action="store_true")
     args = parser.parse_args()
     run_cases(args.classes.resolve(), args.standalone.resolve(), args.java_home.resolve(), args.evidence_dir.resolve(),
               args.library_fixture.resolve() if args.library_fixture else None,
-              args.activation_fixture.resolve() if args.activation_fixture else None)
+              args.activation_fixture.resolve() if args.activation_fixture else None, args.reviewed_macro,
+              args.reviewed_macro_once.resolve() if args.reviewed_macro_once else None, args.reviewed_datastore)
 
 
 if __name__ == "__main__":

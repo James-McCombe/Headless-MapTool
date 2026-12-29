@@ -313,3 +313,81 @@ both dependency locks and the previous production artifact were
 preserved. A clean development build and proposed dev.3 package should
 follow owner acceptance. Controlled macro execution requires a separate
 authority and validation increment.
+
+## Stage 5E.7b reviewed calculation
+
+The separate calculation library has no initialization scripts and reuses the
+native registration and disposal coordinator. Its grant is independent of
+activation. The EDT compares native campaign DTOs, local datastore values and
+asset keys, scoped library asset keys, and activation state around the parser
+call. The campaign DTO includes map and token inventory, properties and
+initiative. No campaign is serialized to disk. Shutdown revokes queued work.
+An unverified invocation fences execution and requires owned JVM disposal.
+
+See [reviewed offline MTScript invocation](PROTOCOL.md#reviewed-offline-mtscript-invocation)
+for the wire contract and fixture identity.
+
+## Stage 5E.7b.1 offline macro preferences
+
+A guarded constructor-only reproduction against the previous classes
+confirmed a null MapTool client at getServerPolicy, reached through
+useToolTipsForUnformatedRolls during MapToolMacroContext construction.
+It exercised no macro script. The reviewed dispatcher now scopes the
+existing native offline roll-tooltip preference to the parser call on the
+EDT and removes the scope in a finally block. Initialization callbacks keep
+their local preference, and connected calls keep native policy selection.
+
+One fresh guarded session returned the native number 14 for input 7,
+rejected replay, verified native state preservation, and reported graceful
+library disposal. The prior preparation and activation success scenario
+also passed with the four native callback markers. Both JVMs exited
+successfully with zero guarded network checks and zero protected writes.
+This qualifies the reviewed calculation on the development build.
+General execution, asynchronous side effects and datastore mutation
+remain outside that evidence.
+
+## Stage 5E.7c reviewed datastore write attempt
+
+The digest-pinned SetTestValue fixture has one public MTScript macro.
+It calls native setLibProperty for regression.test.value with arg(0)
+and returns written. The add-on data path resolves the existing
+session-owned MemoryDataStore. The execution scope captures the native
+write future and requires direct readback and a native state comparison
+before success.
+
+The first guarded invocation reached TokenPropertyFunctions and was
+rejected by OfflineReviewedMacro.capture with ParserException before
+the write supplier ran. The IPC input was a string. The pinned variable
+resolver coerces numeric-looking values to BigDecimal when arg(0) reads
+them, which conflicts with the fixture's string-only grant. No direct
+post-write readback was obtained. The failure path verified unchanged
+native snapshots. The supervisor ended the disposable stage on that first
+unexpected result. The run was not replayed and later cases were not
+executed.
+
+See [pending datastore fixture contract](PROTOCOL.md#reviewed-datastore-fixture-pending-qualification).
+
+## Stage 5E.7c.1 native string conversion
+
+The corrected archive keeps org.headless.datastore version 1.0.0. A new
+archive digest and native asset key replace the old admission pins. The
+approved JSON string 42 still enters the native resolver and arg(0) reads
+it as BigDecimal. SetTestValue passes the result of native
+strformat("%s", arg(0)) directly to setLibProperty for regression.test.value.
+StringFunctions.compatFormat returns a Java String, which is the only
+admitted representation at the write boundary. The grant, exact address,
+value, and completion checks are unchanged. The datastore result must be
+verified as type STRING through direct readback after the native write
+future completes.
+
+See [fixture identity and wire contract](PROTOCOL.md#reviewed-datastore-fixture).
+
+The fresh guarded mutation completed once. Direct MemoryDataStore readback
+confirmed the property changed from UNDEFINED to STRING 42. The native
+campaign, map, tokens, initiative, asset inventory, unrelated datastore
+values and library lifecycle matched their pre-dispatch snapshots.
+Expiry, parser failure, queued cancellation, replay, and the prior
+argument and identity rejection cases passed. The reviewed calculation
+and prior preparation and activation regression passed. All six JVMs
+reported zero guarded network checks, zero protected writes and orderly
+disposal.

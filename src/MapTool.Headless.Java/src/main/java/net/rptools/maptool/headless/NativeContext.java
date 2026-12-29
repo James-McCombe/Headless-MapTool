@@ -13,6 +13,10 @@ public final class NativeContext {
 
     public static boolean headless() { return Boolean.getBoolean("maptool.stageOne"); }
 
+    public static boolean usesOfflineMacroPreferences() {
+        return OfflineLibraryActivation.inCallback() || OfflineReviewedMacro.inNativeDispatch();
+    }
+
     public static Zone currentZone() {
         if (headless()) return NativeAdapter.selection.currentZone();
         var renderer = MapTool.getFrame().getCurrentZoneRenderer();

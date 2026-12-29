@@ -81,7 +81,7 @@ public final class OfflineLibraryActivation {
         this.map = Objects.requireNonNull(map);
         this.preparation = Objects.requireNonNull(preparation);
         this.reviewed = Objects.requireNonNull(reviewed);
-        this.scriptMarkers = Objects.requireNonNull(scriptMarkers);
+        this.scriptMarkers = scriptMarkers;
     }
 
     DataStore datastore() {
@@ -333,7 +333,7 @@ public final class OfflineLibraryActivation {
             throw new IllegalStateException("Offline JavaScript context is not authorized");
         session.scriptContext = context;
         session.checkSession();
-        context.getBindings("js").putMember("Markers", session.scriptMarkers);
+        if (session.scriptMarkers != null) context.getBindings("js").putMember("Markers", session.scriptMarkers);
     }
 
     static OfflineLibraryActivation callbackSession() {

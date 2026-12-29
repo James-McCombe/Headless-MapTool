@@ -30,7 +30,10 @@ public final class NativeAdapter {
         int exit = 1;
         try {
             var env = System.getenv();
-            if (Configuration.offlineRequested(args, env)) {
+            boolean offline = Configuration.offlineRequested(args, env);
+            if (!offline && env.containsKey(OfflineReviewedMacro.APPROVAL_ENV))
+                throw new IllegalArgumentException("Offline macro approval requires offline mode");
+            if (offline) {
                 requireIsolatedLauncher();
                 exit = runOffline(OfflineLibraryIpc.authorize(args, env));
             } else {
@@ -159,7 +162,8 @@ public final class NativeAdapter {
                         send(Map.of("id", request.id(), "success", true, "result", Map.of("accepted", true)));
                         break;
                     }
-                    if (Set.of("get_library_status", "get_status").contains(request.operation())) {
+                    if (Set.of("get_library_status", "get_status", "get_reviewed_macro_status",
+                            "execute_reviewed_macro").contains(request.operation())) {
                         respondOffline(campaign, libraries, request);
                     } else if (libraries.activatingOrActive()) {
                         if (!nativeRequests.tryAcquire()) {
