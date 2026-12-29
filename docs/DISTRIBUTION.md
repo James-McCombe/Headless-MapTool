@@ -1,8 +1,8 @@
 # Dependency lock and version resolution
 
 Stage 5D.2a supplies a read-only resolver and the first MapTool dependency
-lock. Headless `0.1.0-dev.1` is a proposed development version. No package
-or validated packaged combination exists. The current production launcher
+lock. Headless `0.1.0-dev.1` is a proposed development version. A local class-only prototype exists.
+No packaged runtime combination has been validated. The current production launcher
 and accepted loose-class artifact are unchanged.
 
 ## Baseline and acquisition metadata
@@ -137,6 +137,57 @@ which already belongs to the accepted inventory and must resolve to that
 verified companion. Other aliases must remain absent. The returned explicit
 classpath is standalone followed by the locked companions. The resolver
 preserves the original JAR manifests and their lookup behavior.
+
+## Reproducible development package
+
+From the Headless root, use Python to package the accepted Stage 5A classes:
+
+```powershell
+python -B .\src\MapTool.Headless.Java\distribution\Build-HeadlessProductionJar.py `
+    --production-artifact .\artifacts\native-headless\production-3f7d1b175d3a41769350ea5bb8d5eb5f `
+    --dependency-lock 1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F
+```
+
+The packager verifies the accepted manifest and class tree before building
+twice in distinct scratch locations. It retains one verified result and
+its metadata in a unique, Git-ignored `artifacts/distribution/` review
+directory. All 259 class paths and bytes are preserved. Entries are sorted
+by path with the DOS epoch timestamp, fixed regular-file permissions and
+ZIP Stored encoding. There are no additional archive entries, including no
+manifest, service descriptors, nested JAR, or native libraries.
+
+`package.json` binds the JAR digest to the Stage 5A source revision and
+clean provenance, class tree, standalone lock, MapTool identity and Java 21.
+`verification.json` records both build digests, every class hash, and the
+reference Temurin environment separately. This is a local integrity record.
+The package is a development prototype, without a public release version
+or published URL. Generated JARs stay out of Git. GitHub Releases is the
+intended later channel for compiled Headless JARs.
+
+For eventual runtime use, launch `net.rptools.maptool.headless.NativeAdapter`
+with an explicit classpath ordered as `headless-production.jar`, then the
+verified official `MapTool-1.18.9.jar`. The latter remains a separate asset.
+The existing JSON-lines contract is unchanged. Java 21 remains required,
+with Temurin preferred. This increment verifies archive integrity and
+reproducibility. It has not executed the package or qualified packaged IPC,
+connected behavior or reviewed restricted PF2e support.
+
+## Portable installation boundary
+
+Use one configurable, user-selected installation root for runtime assets.
+`F:\Headless-Runtimes` is the owner's current selection. By default the
+versioned Headless packages, official MapTool JARs, optional dependencies,
+test support, configuration, logs and sessions must all reside under that
+root. Keep the existing versioned directory and dependency identities so
+multiple compatible versions can coexist and share a verified asset. Prefer
+relative internal paths for relocation. Keep installed release payloads
+immutable and session storage writable and separate within the root.
+
+An installation should require no registry entries, administrator rights,
+system-wide environment changes or desktop MapTool installation. Java
+remains external. The launcher and setup increments will implement
+installation and runtime promotion. The development packager does not
+install, relocate or copy existing verified runtime assets.
 
 ## Compatibility index foundation
 
