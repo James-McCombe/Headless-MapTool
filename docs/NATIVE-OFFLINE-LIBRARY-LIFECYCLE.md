@@ -171,3 +171,41 @@ namespace removal, and cancellation while the EDT or a continuation is
 pending. A stalled session needs an externally enforced exit deadline.
 The inert probe leaves production binding, callback behavior, and
 activation resource cleanup to those later increments.
+
+## Stage 5E.5c.2 fresh guarded activation
+
+A constructor-only diagnostic reproduced the native exception without
+registering a library or running callbacks. `MapToolMacroContext` reads
+the roll-tooltip setting in its field initializer. `MapTool` tries to
+read the server policy from its absent client. The scoped compatibility
+branch uses the native personal-session preference
+`AppPreferences.useToolTipForInlineRoll` while an authorized offline
+callback is active. Offline bootstrap stores preferences in memory.
+Connected and desktop policy selection follow the existing path.
+
+A single fresh guarded JVM registered and initialized the reviewed
+`org.headless.activation` version `1.0.0` marker fixture. The native
+datastore recorded `first-js|first-mts|init-js|init-mts`. The
+`internal:needsInit` flag was true in first-init JavaScript and false in
+ordinary init JavaScript and at completion. Incorrect authorization and
+duplicate activation during and after initialization were rejected.
+Campaign DTO, map identity, empty tokens and the unrelated datastore
+sentinel were preserved. Class traces showed no client, server, connected
+datastore proxy or renderer initialization. The guard reported zero
+network checks and zero protected writes. The deliberate exception and
+preexisting-flag scenarios were outside the single fresh run. The
+evidence is under `artifacts/stage-5e5c/mts-prerequisite`.
+
+The fresh fixture left the following resources for the teardown design.
+
+| Resource | Fresh-run evidence and teardown requirement |
+| --- | --- |
+| Native registry | The process-static registry resolved the exact prepared library under `org.headless.activation`. Remove the owned entry and verify native lookup and the removal event. |
+| JavaScript | The add-on context `addon:org.headless.activation` held the fixture marker binding. The ordinary context map had no entry with that name. After quiescence, close the Graal context, remove the binding and registry entry, and verify it is unusable. |
+| Native store | The session store held `addon:` namespace `org.headless.activation` with `internal:needsInit`, `order` and `session`. The unrelated namespace belonged to the session before activation. Verify both values and the namespace index when disposing owned data. |
+| Sheets and listeners | The fixture had no sheet definitions and no fixture sheet for `Basic` was found. The added event was emitted. Listener subscriptions were not enumerated. Check removal and alias/listener ownership with a separately approved fixture before claiming cleanup for those resources. |
+| Assets | The native registry retained the prepared object, which used scoped archive and callback assets. The archive was absent from the global cache and the staged file was absent. Verify that teardown removes access to scoped resources and preserves the campaign's unrelated assets. |
+| Queued work | All four reviewed callbacks and their awaited marker operations completed. The completion result does not audit other queued EDT work. Fence late phases and validate bounded shutdown during callbacks. |
+
+The harness closed the existing preparation scope and exited the
+disposable process. Full native teardown remains a separate increment.

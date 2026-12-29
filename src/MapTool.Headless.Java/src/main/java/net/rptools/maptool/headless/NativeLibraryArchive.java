@@ -33,6 +33,9 @@ final class NativeLibraryArchive {
     private static final Set<String> OFFLINE_DIRECTORIES = Set.of("library/", "library/mtscript/",
             "library/mtscript/public/");
     private static final Pattern OFFLINE_SCRIPT = Pattern.compile("library/mtscript/public/[A-Za-z][A-Za-z0-9_-]{0,63}\\.mts");
+    private static final Set<String> ACTIVATION_ENTRIES = Set.of("events.json",
+            "library/public/first.js", "library/public/init.js",
+            "library/mtscript/public/first.mts", "library/mtscript/public/init.mts");
     private static final Set<String> OFFLINE_METADATA = Set.of("name", "namespace", "version", "authors",
             "license", "description", "shortDescription", "allowsUriAccess");
 
@@ -40,14 +43,15 @@ final class NativeLibraryArchive {
     private final Map<String, JsonElement> metadata = new TreeMap<>();
 
     static NativeLibraryArchive read(Path file, NativeAddOns.Reference reference) throws IOException {
-        return read(file, reference, false);
+        return read(file, reference, false, false);
     }
 
-    static void validateOffline(Path file, NativeAddOns.Reference reference) throws IOException {
-        read(file, reference, true);
+    static void validateOffline(Path file, NativeAddOns.Reference reference, boolean activation) throws IOException {
+        read(file, reference, true, activation);
     }
 
-    private static NativeLibraryArchive read(Path file, NativeAddOns.Reference reference, boolean offline)
+    private static NativeLibraryArchive read(Path file, NativeAddOns.Reference reference, boolean offline,
+                                             boolean activation)
             throws IOException {
         try (var input = Files.newInputStream(file)) {
             if (!new MD5Key(input).toString().equalsIgnoreCase(reference.assetKey()))
@@ -70,7 +74,8 @@ final class NativeLibraryArchive {
                     if (!foldedNames.add(path.toLowerCase(Locale.ROOT)))
                         throw new IOException("Case-equivalent archive entries");
                     boolean supported = entry.isDirectory() ? OFFLINE_DIRECTORIES.contains(path)
-                            : path.equals("library.json") || OFFLINE_SCRIPT.matcher(path).matches();
+                            : path.equals("library.json") || (activation
+                                    ? ACTIVATION_ENTRIES.contains(path) : OFFLINE_SCRIPT.matcher(path).matches());
                     if (!supported) throw new IOException("Unsupported offline archive entry");
                 }
                 if (entry.isDirectory()) {
@@ -128,6 +133,13 @@ final class NativeLibraryArchive {
                 || !reference.version().equals(metadataString(info.getAsJsonObject(), "version")))
             throw new IOException("Archive identity mismatch");
         if (offline) archive.requireOfflineMetadata(info.getAsJsonObject());
+        if (activation) {
+            var expected = JsonParser.parseString("""
+                    {"events":[{"name":"onFirstInit","js":"public/first.js","mts":"first"},
+                               {"name":"onInit","js":"public/init.js","mts":"init"}]}""");
+            if (!names.containsAll(ACTIVATION_ENTRIES) || !expected.equals(archive.metadata.get("events.json")))
+                throw new IOException("Unexpected activation fixture callback inventory");
+        }
         return archive;
     }
 

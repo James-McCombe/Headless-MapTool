@@ -65,8 +65,13 @@ def environment(stage, java):
 
 
 def execute(args, *, stage, java, timeout, log):
-    result = subprocess.run(args, cwd=stage, env=environment(stage, java), stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    try:
+        result = subprocess.run(args, cwd=stage, env=environment(stage, java), stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    except subprocess.TimeoutExpired as failure:
+        log.with_suffix(".stdout.log").write_bytes(failure.stdout or b"")
+        log.with_suffix(".stderr.log").write_bytes(failure.stderr or b"")
+        raise
     log.with_suffix(".stdout.log").write_bytes(result.stdout)
     log.with_suffix(".stderr.log").write_bytes(result.stderr)
     if result.returncode:

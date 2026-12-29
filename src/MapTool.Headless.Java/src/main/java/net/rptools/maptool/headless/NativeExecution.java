@@ -265,6 +265,7 @@ public final class NativeExecution {
     /** Called by the native registration overlay before touching its namespace map. */
     public static void verifyNativeRegistration(AddOnLibrary library) {
         if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Registration must run on EDT");
+        if (OfflineLibraryActivation.verifyRegistration(library)) return;
         for (var entry : initializations.entrySet()) {
             var initialization = entry.getValue();
             if (entry.getKey().library == library && initialization.state == State.INITIALIZING
@@ -278,24 +279,33 @@ public final class NativeExecution {
     }
 
     public static final class CallbackScope implements AutoCloseable {
-        private final NativePresentation.Scope observation;
+        private final Runnable finish;
+
+        private CallbackScope(Runnable finish) {
+            this.finish = finish;
+        }
 
         private CallbackScope(Initialization initialization) {
             if (activeCallback.get() != null) throw new IllegalStateException("Nested controlled callback");
-            observation = new NativePresentation.Scope(initialization.authorization.library,
+            var observation = new NativePresentation.Scope(initialization.authorization.library,
                     initialization.presentation, initialization.phase);
             activeCallback.set(initialization);
+            finish = () -> {
+                activeCallback.remove();
+                observation.close();
+            };
         }
 
         @Override public void close() {
-            activeCallback.remove();
-            observation.close();
+            finish.run();
         }
     }
 
     /** Called at the native synchronous callback boundary, after its phase gate. */
     public static CallbackScope observeCallback(AddOnLibrary library) {
         if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Callback must run on EDT");
+        var offline = OfflineLibraryActivation.beginCallback(library);
+        if (offline != null) return new CallbackScope(offline);
         for (var entry : initializations.entrySet()) {
             var initialization = entry.getValue();
             if (entry.getKey().library == library && initialization.state == State.INITIALIZING
@@ -312,7 +322,8 @@ public final class NativeExecution {
 
     /** Retain native value conversion, except for asset references that can wait for a server. */
     public static DataValue parseScriptDataValue(String name, Object value) {
-        if (activeCallback.get() != null && value instanceof String text && text.startsWith("asset://"))
+        if ((activeCallback.get() != null || OfflineLibraryActivation.inCallback())
+                && value instanceof String text && text.startsWith("asset://"))
             throw new IllegalArgumentException("Asset references are unsupported in controlled datastore writes");
         return new MTScriptDataConversion().parseMTScriptString(name, value);
     }
@@ -336,6 +347,21 @@ public final class NativeExecution {
 
     private static void completeScriptDataWrite(String type, String namespace, String property, Library library,
                                                 Supplier<CompletableFuture<?>> start) throws ParserException {
+        var offline = OfflineLibraryActivation.callbackSession();
+        if (offline != null) {
+            try {
+                offline.requireMarkerAccess(library instanceof AddOnLibrary addOn ? addOn : null, property);
+                start.get().get(5, TimeUnit.SECONDS);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                offline.recordCallbackFailure(error);
+                throw new ParserException(error);
+            } catch (ExecutionException | TimeoutException | RuntimeException error) {
+                offline.recordCallbackFailure(error);
+                throw new ParserException(error);
+            }
+            return;
+        }
         var initialization = activeCallback.get();
         if (initialization == null) {
             start.get(); // Preserve the ordinary native asynchronous call.

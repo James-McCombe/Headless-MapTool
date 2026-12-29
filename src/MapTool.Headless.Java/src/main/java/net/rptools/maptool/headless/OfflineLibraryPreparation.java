@@ -58,6 +58,7 @@ final class OfflineLibraryPreparation implements AutoCloseable {
     private final AtomicBoolean preparing = new AtomicBoolean();
     // Publication and disposal are confined to the EDT.
     private Prepared prepared;
+    private boolean activationFixture;
     private Map<MD5Key, Asset> preparedAssets;
     private boolean closed;
 
@@ -71,6 +72,16 @@ final class OfflineLibraryPreparation implements AutoCloseable {
     }
 
     Prepared prepare(Path source, Identity reviewed, String campaignId) throws IOException, InterruptedException {
+        return prepare(source, reviewed, campaignId, false);
+    }
+
+    Prepared prepareActivationFixture(Path source, Identity reviewed, String campaignId)
+            throws IOException, InterruptedException {
+        return prepare(source, reviewed, campaignId, true);
+    }
+
+    private Prepared prepare(Path source, Identity reviewed, String campaignId, boolean forActivation)
+            throws IOException, InterruptedException {
         if (EventQueue.isDispatchThread()) throw new IllegalStateException("Prepare libraries outside the EDT");
         if (Thread.interrupted()) throw new InterruptedException("Library preparation cancelled");
         Objects.requireNonNull(reviewed);
@@ -96,12 +107,12 @@ final class OfflineLibraryPreparation implements AutoCloseable {
                 byte[] stagedBytes = Files.readAllBytes(staged);
                 if (!sha256(stagedBytes).equals(reviewed.sha256()))
                     throw new IOException("Reviewed archive SHA-256 mismatch");
-                var existing = onEdt(() -> existing(reviewed, campaignId));
+                var existing = onEdt(() -> existing(reviewed, campaignId, forActivation));
                 if (existing != null) return existing;
 
                 String assetKey = new MD5Key(stagedBytes).toString();
                 NativeLibraryArchive.validateOffline(staged,
-                        new NativeAddOns.Reference(reviewed.namespace(), reviewed.version(), assetKey));
+                        new NativeAddOns.Reference(reviewed.namespace(), reviewed.version(), assetKey), forActivation);
                 var library = new AddOnLibraryImporter(assets).importFromFile(staged.toFile());
                 Asset nativeArchive = assets.get(library.getAssetKey());
                 if (!library.getNamespace().join().equals(reviewed.namespace())
@@ -126,6 +137,7 @@ final class OfflineLibraryPreparation implements AutoCloseable {
                         throw new IllegalStateException("Library preparation cancelled");
                     preparedAssets = assets;
                     prepared = candidate;
+                    activationFixture = forActivation;
                     pending.set(false);
                     return candidate;
                 }
@@ -139,9 +151,10 @@ final class OfflineLibraryPreparation implements AutoCloseable {
         }
     }
 
-    private Prepared existing(Identity reviewed, String campaignId) {
+    private Prepared existing(Identity reviewed, String campaignId, boolean forActivation) {
         requireOpen(campaignId);
-        if (prepared == null || prepared.identity().equals(reviewed)) return prepared;
+        if (prepared == null || (prepared.identity().equals(reviewed) && activationFixture == forActivation))
+            return prepared;
         if (prepared.identity().namespace().equalsIgnoreCase(reviewed.namespace()))
             throw new IllegalStateException("Prepared namespace conflicts with the reviewed library");
         throw new IllegalStateException("Offline session already owns one prepared library");
@@ -157,6 +170,10 @@ final class OfflineLibraryPreparation implements AutoCloseable {
         return prepared;
     }
 
+    boolean isActivationFixture(Prepared candidate) {
+        return current() == candidate && activationFixture;
+    }
+
     @Override
     public void close() {
         if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Close offline library state on the EDT");
@@ -164,6 +181,7 @@ final class OfflineLibraryPreparation implements AutoCloseable {
         if (preparedAssets != null) preparedAssets.clear();
         preparedAssets = null;
         prepared = null;
+        activationFixture = false;
     }
 
     private static <T> T onEdt(Callable<T> operation) throws InterruptedException {
