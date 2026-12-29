@@ -47,6 +47,21 @@ Proposed progression, subject to separate approval at each step:
 6. A second macro against the summoned creature.
 7. Initiative regression.
 
+### PF2e blank campaign prerequisites
+
+The exact 0.16.1 archive profile admits preparation. Blank-campaign
+qualification still needs verified native property loading and a separate
+initialization grant for local JavaScript and static resources, scoped
+datastore writes, map and macro-table effects, and deferred presentation
+work. Keep the historical initialized campaign as comparative evidence.
+
+After qualification, bind a deterministic native viewport for creature
+and item placement. For pickup, capture the actual inventory form and
+verify the creature and ground-token IDs before authorizing its real
+callback. The framework must resolve the bundled id versus pickup _id
+contract before pickup acceptance. See the
+[qualification record](docs/NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f-pf2e-blank-campaign-boundary).
+
 ## Proposed Stage 5D packaging
 
 After independent Stage 5C acceptance and before consumer migration,

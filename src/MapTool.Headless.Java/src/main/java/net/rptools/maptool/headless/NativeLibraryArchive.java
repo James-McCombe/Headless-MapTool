@@ -14,6 +14,11 @@ import net.rptools.lib.MD5Key;
 /** Static view of a verified MTLib asset. No importer, extracted files or runtime registration. */
 final class NativeLibraryArchive {
     static final long MAX_EXPANDED_BYTES = 64L * 1024 * 1024;
+    private static final long MAX_FRAMEWORK_EXPANDED_BYTES = 58L * 1024 * 1024;
+    private static final long MAX_FRAMEWORK_ENTRY_BYTES = 32L * 1024 * 1024;
+    private static final Set<String> FRAMEWORK_ROOT_FILES = Set.of("library.json", "events.json", "remaster_changes.json");
+    private static final Pattern FRAMEWORK_PATH = Pattern.compile("[A-Za-z0-9_./ -]{1,128}");
+    private static final Pattern FRAMEWORK_RESOURCE = Pattern.compile(".*\\.(?:js|mts|png|json|html|css|txt)");
     private static final int MAX_ENTRIES = 10_000;
     private static final int MAX_TEXT_BYTES = 1_048_576;
     private static final int MAX_TOTAL_TEXT_BYTES = 16 * MAX_TEXT_BYTES;
@@ -43,15 +48,36 @@ final class NativeLibraryArchive {
     private final Map<String, JsonElement> metadata = new TreeMap<>();
 
     static NativeLibraryArchive read(Path file, NativeAddOns.Reference reference) throws IOException {
-        return read(file, reference, false, false);
+        return read(file, reference, false, false, false);
     }
 
     static void validateOffline(Path file, NativeAddOns.Reference reference, boolean activation) throws IOException {
-        read(file, reference, true, activation);
+        read(file, reference, true, activation, false);
+    }
+
+    // Only call after OfflineLibraryPreparation has verified the exact staged SHA-256.
+    static void validateReviewedFramework(Path file, NativeAddOns.Reference reference) throws IOException {
+        var reviewed = OfflineLibraryPreparation.REVIEWED_FRAMEWORK;
+        if (!reviewed.namespace().equals(reference.namespace()) || !reviewed.version().equals(reference.version())
+                || !"5df93c52ce671e878631834e08521f2e".equals(reference.assetKey()))
+            throw new IOException("Unreviewed framework archive identity");
+        read(file, reference, true, false, true);
+    }
+
+    private static boolean frameworkPath(String path, boolean directory) {
+        if (!FRAMEWORK_PATH.matcher(path).matches()) return false;
+        String name = directory ? path.substring(0, path.length() - 1) : path;
+        for (String component : name.split("/", -1)) {
+            if (component.isEmpty() || component.equals(".") || component.equals("..")
+                    || !component.equals(component.strip()) || component.endsWith(".")) return false;
+        }
+        if (directory) return name.equals("library") || name.startsWith("library/");
+        return FRAMEWORK_ROOT_FILES.contains(name)
+                || name.startsWith("library/") && FRAMEWORK_RESOURCE.matcher(name).matches();
     }
 
     private static NativeLibraryArchive read(Path file, NativeAddOns.Reference reference, boolean offline,
-                                             boolean activation)
+                                             boolean activation, boolean framework)
             throws IOException {
         try (var input = Files.newInputStream(file)) {
             if (!new MD5Key(input).toString().equalsIgnoreCase(reference.assetKey()))
@@ -60,20 +86,23 @@ final class NativeLibraryArchive {
         var archive = new NativeLibraryArchive();
         var names = new HashSet<String>();
         var foldedNames = new HashSet<String>();
-        long expandedLimit = offline ? MAX_OFFLINE_EXPANDED_BYTES : MAX_EXPANDED_BYTES;
+        long expandedLimit = framework ? MAX_FRAMEWORK_EXPANDED_BYTES :
+                offline ? MAX_OFFLINE_EXPANDED_BYTES : MAX_EXPANDED_BYTES;
         int total = 0;
         long expanded = 0;
         try (var zip = new ZipFile(file.toFile())) {
-            if (zip.size() > (offline ? 36 : MAX_ENTRIES)) throw new IOException("Too many archive entries");
+            if (zip.size() > (framework ? 400 : offline ? 36 : MAX_ENTRIES)) throw new IOException("Too many archive entries");
             var entries = zip.entries();
             while (entries.hasMoreElements()) {
                 var entry = entries.nextElement();
                 String path = entry.getName();
                 if (!names.add(path)) throw new IOException("Duplicate archive entry");
                 if (offline) {
-                    if (!foldedNames.add(path.toLowerCase(Locale.ROOT)))
+                    String canonicalPath = entry.isDirectory() ? path.substring(0, path.length() - 1) : path;
+                    if (!foldedNames.add(canonicalPath.toLowerCase(Locale.ROOT)))
                         throw new IOException("Case-equivalent archive entries");
-                    boolean supported = entry.isDirectory() ? OFFLINE_DIRECTORIES.contains(path)
+                    boolean supported = framework ? frameworkPath(path, entry.isDirectory())
+                            : entry.isDirectory() ? OFFLINE_DIRECTORIES.contains(path)
                             : path.equals("library.json") || (activation
                                     ? ACTIVATION_ENTRIES.contains(path) : OFFLINE_SCRIPT.matcher(path).matches());
                     if (!supported) throw new IOException("Unsupported offline archive entry");
@@ -82,7 +111,8 @@ final class NativeLibraryArchive {
                     if (entry.getSize() != 0) throw new IOException("Invalid archive directory entry");
                     continue;
                 }
-                if (entry.getSize() < 0 || entry.getSize() > expandedLimit - expanded)
+                if (entry.getSize() < 0 || entry.getSize() > expandedLimit - expanded
+                        || framework && entry.getSize() > MAX_FRAMEWORK_ENTRY_BYTES)
                     throw new IOException("Archive expanded size exceeds limit");
                 expanded += entry.getSize();
                 // Validate every entry, including binary resources, before native import.
@@ -98,6 +128,7 @@ final class NativeLibraryArchive {
                     if (count != entry.getSize() || crc.getValue() != entry.getCrc())
                         throw new IOException("Archive entry integrity mismatch");
                 }
+                if (framework && !path.equals("library.json") && !path.equals("events.json")) continue;
                 boolean mts = path.startsWith("library/mtscript/") && path.toLowerCase(Locale.ROOT).endsWith(".mts");
                 boolean js = path.startsWith("library/") && path.toLowerCase(Locale.ROOT).endsWith(".js");
                 if (!mts && !js && !METADATA.contains(path)) continue;
@@ -132,7 +163,17 @@ final class NativeLibraryArchive {
                 || !reference.namespace().equals(metadataString(info.getAsJsonObject(), "namespace"))
                 || !reference.version().equals(metadataString(info.getAsJsonObject(), "version")))
             throw new IOException("Archive identity mismatch");
-        if (offline) archive.requireOfflineMetadata(info.getAsJsonObject());
+        if (framework) {
+            var expected = JsonParser.parseString("""
+                    {"events":[{"name":"onInit","mts":"onInit"},{"name":"onFirstInit","mts":"onFirstInit"}],
+                     "legacyEvents":[{"name":"onInitiativeChange","mts":"onInitiativeChange"},
+                                     {"name":"onTokenMove","mts":"onTokenMove"},
+                                     {"name":"onMouseOver","mts":"onMouseOver"}]}""");
+            if (!expected.equals(archive.metadata.get("events.json"))
+                    || !names.containsAll(Set.of("library/mtscript/public/onInit.mts",
+                            "library/mtscript/public/onFirstInit.mts")))
+                throw new IOException("Unexpected reviewed framework callbacks");
+        } else if (offline) archive.requireOfflineMetadata(info.getAsJsonObject());
         if (activation) {
             var expected = JsonParser.parseString("""
                     {"events":[{"name":"onFirstInit","js":"public/first.js","mts":"first"},

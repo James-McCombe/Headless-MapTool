@@ -422,3 +422,49 @@ passed. All six disposable JVMs exited and reported zero guarded network
 checks and protected writes. This evidence qualifies the project-owned
 inventory fixture for the tested offline path. Framework-specific
 creature setup and inventory behavior remain separate validation.
+
+## Stage 5E.7f PF2e blank campaign boundary
+
+The exact reviewed PF2e archive has 390 ZIP entries, 13,860,270 compressed
+bytes and 60,353,001 expanded bytes. The campaign property archive has
+SHA-256 5257A7A96CF21C4F5CAB64D62BBDF9C0F4E21C97FC36290729603CBA04B51DD8.
+It supplies Basic, PZ2E_Character, PZ2E_Item and PZ2E_Hazard, including
+Normal, Darkvision, Greater Darkvision and Low-light sight definitions.
+The existing initialized campaign remains comparison evidence. The
+desktop property loader can send assets via server command. The guarded
+probe uses native packed-model and asset readers with no server upload.
+
+The archive declares MTScript onFirstInit and onInit. It declares no
+standalone JavaScript initialization callbacks. Both MTScript callbacks
+load bundled JavaScript through lib://, populate library data and install
+campaign and GM macros. First initialization also seeds custom content,
+selects the theme, renames Grasslands or creates Player Characters, and
+calls Welcome. Welcome renders HTML and invokes the party overlay.
+Both callbacks schedule updateUI, which routes loadOverlays through
+execLink to all clients. Neither scheduling nor rendering proves the
+required native model work completed.
+
+The existing offline marker-write gate and static-data rejection block
+the framework's initialization path. Qualifying it requires a separate
+grant bound to the session, campaign and archive, scoped local JavaScript
+and static-data resolution, authorized library writes and model changes,
+and a bounded disposition for deferred work. Do not silently discard
+Welcome or the all-client overlay route.
+
+Spawn_NPC and Spawn_Item use getViewCenter(0) for native cell coordinates.
+A future offline placement context needs a fixed map and zone-pixel
+center, with native grid conversion and no renderer. For inventory, run
+the stored Inventory macro to invoke view_inventory, capture the native
+form, and verify its action, hidden tokenID, and pickup_<ground GUID>
+submit field. Dispatch Inventory_Form_To_JS under separate authority.
+Verify direct inventory readback, ground-token removal and refreshed HTML.
+The package's inline items contain id but lack _id, while pickup writes
+under itemData._id. The framework owns that unresolved identity contract.
+
+The first callback-free blank preparation probe timed out after 65 seconds.
+Its disposable stage was removed. The launcher did not retain the captured
+process streams or class trace on the timeout path, so the native property,
+resource and guard postconditions remain unverified. No PF2e callback was
+admitted. A diagnostic retry needs owner approval. Eleven independent inert preparation, authorization, calculation and
+activation cases passed with zero guarded network checks and protected
+writes.

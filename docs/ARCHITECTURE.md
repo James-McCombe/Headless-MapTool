@@ -94,6 +94,21 @@ projects will own their rules, scenarios, inputs and expected outcomes.
 The same tested archive should load in desktop MapTool for visual acceptance.
 See the proposed [progression](../BACKLOG.md#regression-session-management).
 
+### Framework initialization and placement
+
+Bind each reviewed archive and separate campaign property input by digest.
+Initialization needs explicit approval for registration, native model
+effects, and deferred work. Record presentation and interactive work
+separately from model completion.
+
+A future deterministic viewport should bind a native map ID and center
+in zone pixels. MapTool's grid conversion supplies cell coordinates
+when the macro requests them. Keep placement, executing token, and
+selection separate. The eventual inventory scenario should capture its
+actual HTML and dispatch only the separately authorized native callback.
+Frameworks retain their rules and assertions. Headless owns runtime
+authority, native state observation and disposal.
+
 ## Technical records
 
 - [Runtime investigation](HEADLESS-RUNTIME-INVESTIGATION.md) covers native state, add-ons, callbacks, lifecycle and historical regressions.

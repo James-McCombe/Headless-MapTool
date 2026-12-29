@@ -28,6 +28,7 @@ import net.rptools.maptool.model.library.addon.AddOnLibraryImporter;
 /** One prepared native add-on bound to an offline campaign. No active registration or IPC. */
 final class OfflineLibraryPreparation implements AutoCloseable {
     private static final int MAX_ARCHIVE_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_FRAMEWORK_ARCHIVE_BYTES = 14 * 1024 * 1024;
     private static final String PUBLIC_MTS = "mtscript/public/";
     // Pinned LibraryManager names and prefixes, without initializing its global managers.
     private static final Set<String> RESERVED_NAMES = Set.of("rptools", "maptool", "maptools", "internal",
@@ -47,6 +48,9 @@ final class OfflineLibraryPreparation implements AutoCloseable {
                 throw new IllegalArgumentException("Reserved library namespace");
         }
     }
+
+    static final Identity REVIEWED_FRAMEWORK = new Identity(
+            "F6D391CADA8DF0EAC9FD99DA907C8902089F5E60E958614DB0FE2AFC3C65BE86", "ca.pz2e", "0.16.1");
 
     record Prepared(String campaignId, Identity identity, String nativeAssetKey, AddOnLibrary library,
                     List<String> storedMacros) {
@@ -86,6 +90,10 @@ final class OfflineLibraryPreparation implements AutoCloseable {
         if (EventQueue.isDispatchThread()) throw new IllegalStateException("Prepare libraries outside the EDT");
         if (Thread.interrupted()) throw new InterruptedException("Library preparation cancelled");
         Objects.requireNonNull(reviewed);
+        boolean framework = REVIEWED_FRAMEWORK.equals(reviewed);
+        if (framework && forActivation)
+            throw new IOException("Reviewed framework profile permits preparation only");
+        int archiveLimit = framework ? MAX_FRAMEWORK_ARCHIVE_BYTES : MAX_ARCHIVE_BYTES;
         if (!preparing.compareAndSet(false, true)) throw new IllegalStateException("Library preparation is already in progress");
         var assets = new ConcurrentHashMap<MD5Key, Asset>();
         var pending = new AtomicBoolean(true);
@@ -100,8 +108,8 @@ final class OfflineLibraryPreparation implements AutoCloseable {
             Prepared candidate;
             try {
                 try (var input = Files.newInputStream(archive, LinkOption.NOFOLLOW_LINKS)) {
-                    byte[] bytes = input.readNBytes(MAX_ARCHIVE_BYTES + 1);
-                    if (bytes.length == 0 || bytes.length > MAX_ARCHIVE_BYTES)
+                    byte[] bytes = input.readNBytes(archiveLimit + 1);
+                    if (bytes.length == 0 || bytes.length > archiveLimit)
                         throw new IOException("Library archive exceeds the admitted size range");
                     Files.write(staged, bytes);
                 }
@@ -112,8 +120,9 @@ final class OfflineLibraryPreparation implements AutoCloseable {
                 if (existing != null) return existing;
 
                 String assetKey = new MD5Key(stagedBytes).toString();
-                NativeLibraryArchive.validateOffline(staged,
-                        new NativeAddOns.Reference(reviewed.namespace(), reviewed.version(), assetKey),
+                var reference = new NativeAddOns.Reference(reviewed.namespace(), reviewed.version(), assetKey);
+                if (framework) NativeLibraryArchive.validateReviewedFramework(staged, reference);
+                else NativeLibraryArchive.validateOffline(staged, reference,
                         forActivation && OfflineReviewedMacro.fixture(reviewed) == null);
                 var library = new AddOnLibraryImporter(assets).importFromFile(staged.toFile());
                 Asset nativeArchive = assets.get(library.getAssetKey());

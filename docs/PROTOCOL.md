@@ -88,6 +88,21 @@ after that acknowledgment. The supervisor should still check process exit.
 Prepared state stays private to the session and its native campaign.
 See [validation](PRODUCTION-VALIDATION.md#offline-library-preparation-ipc).
 
+### Reviewed framework preparation
+
+The PF2e 0.16.1 preparation profile binds namespace `ca.pz2e`, SHA-256
+`F6D391CADA8DF0EAC9FD99DA907C8902089F5E60E958614DB0FE2AFC3C65BE86` and
+native asset key `5df93c52ce671e878631834e08521f2e`. It admits only the
+exact staged bytes through the existing offline preparation operations.
+It bounds compressed bytes at 14 MiB, expanded bytes at 58 MiB, entries
+at 400, and any entry at 32 MiB. It verifies path boundaries, case
+collisions, size, CRC, and the reviewed callback inventory.
+
+The preparation profile grants no framework activation or script
+execution. Local packaged resources use the owning native asset map.
+The archive's URI metadata supplies no external network authority.
+See [the blank campaign boundary](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f-pf2e-blank-campaign-boundary).
+
 ### Offline library activation approval and lifecycle
 
 The trusted supervisor must approve the exact prepared library before
