@@ -3,10 +3,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import importlib.util
+import json
 from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
     "packager", Path(__file__).with_name("Build-HeadlessProductionJar.py")
@@ -26,7 +28,7 @@ class ProductionJarTests(unittest.TestCase):
         return shutil.copytree(self.original, self.root / packager.ARTIFACT, ignore=shutil.ignore_patterns("preview-*", "upstream", "sources-*", "session-*"))
 
     def test_accepted_tree_and_lock(self):
-        _, hashes = packager.load_accepted_classes(self.original)
+        _, hashes, _ = packager.load_accepted_classes(self.original)
         self.assertEqual(len(hashes), 259)
         self.assertEqual(packager.verify_dependency_lock(packager.LOCK_ID)["companions"], [])
 
@@ -44,6 +46,44 @@ class ProductionJarTests(unittest.TestCase):
         (artifact / "classes" / "External.class").write_bytes(accepted)
         with self.assertRaisesRegex(ValueError, "inventory or bytes differ"):
             packager.load_accepted_classes(artifact)
+
+    def test_new_version_requires_reviewed_clean_standalone_manifest(self):
+        artifact = self.copied_tree()
+        manifest_path = artifact / "production.json"
+        manifest = json.loads(manifest_path.read_bytes())
+        version = "0.2.0-dev.9"
+
+        def write_manifest():
+            data = json.dumps(manifest).encode("utf-8")
+            manifest_path.write_bytes(data)
+            return packager.sha256(data)
+
+        with self.assertRaisesRegex(ValueError, "exact SHA-256"):
+            packager.load_accepted_classes(artifact, version)
+        with self.assertRaisesRegex(ValueError, "dependency baseline"):
+            packager.load_accepted_classes(artifact, version, packager.MANIFEST_SHA)
+        manifest["companions"] = []
+        manifest["dirty"] = True
+        with self.assertRaisesRegex(ValueError, "clean production manifest"):
+            packager.load_accepted_classes(artifact, version, write_manifest())
+        manifest["dirty"] = False
+        approved = write_manifest()
+        with self.assertRaisesRegex(ValueError, "differs from the selected identity"):
+            packager.load_accepted_classes(artifact, version, packager.MANIFEST_SHA)
+        with self.assertRaisesRegex(ValueError, "exact accepted Stage 5A"):
+            packager.load_accepted_classes(artifact, packager.VERSION, approved)
+
+        (self.root / "artifacts").mkdir()
+        with patch.object(packager, "REPO", self.root):
+            output = packager.package(artifact, packager.LOCK_ID, version, approved)
+        package = json.loads((output / "package.json").read_bytes())
+        verification = json.loads((output / "verification.json").read_bytes())
+        self.assertEqual(package["headlessVersion"], version)
+        self.assertEqual(package["acceptedProductionManifestSha256"], approved)
+        self.assertEqual(package["maptool"]["dependencyLockId"], packager.LOCK_ID)
+        self.assertEqual(package["headlessJar"]["sha256"], output.name)
+        self.assertEqual(verification["compatibilityStatus"], "partially-validated")
+        self.assertFalse(verification["packagedRuntimeExecuted"])
 
     def test_archive_determinism_and_extra_content_rejection(self):
         payload = {"org/example/Z.class": b"\xca\xfe\xba\xbe"}

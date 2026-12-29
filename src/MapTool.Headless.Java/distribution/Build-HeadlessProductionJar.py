@@ -1,4 +1,4 @@
-"""Package the reviewed Stage 5A classes without recompiling or bundling MapTool."""
+"""Package a verified Headless production class tree without recompiling or bundling MapTool."""
 
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -22,6 +22,8 @@ VERSION = "0.1.0-dev.1"
 JAR_NAME = "headless-production.jar"
 CLASS_PATH = re.compile(r"(?:[A-Za-z0-9_$]+/)*[A-Za-z0-9_$]+\.class")
 TIMESTAMP = (1980, 1, 1, 0, 0, 0)
+UPSTREAM_REVISION = "0016acbddd8958a588caa0c8faaee862420251e9"
+PRODUCTION_SOURCE_SETS = ["upstream overlay", "generated preview walkers", "src/main/java", "src/isolatedPathfinding/java"]
 REPO = Path(__file__).resolve().parents[3]
 
 
@@ -43,20 +45,52 @@ def assert_plain(path):
 def check_class(name, data):
     if not CLASS_PATH.fullmatch(name) or not data.startswith(b"\xca\xfe\xba\xbe"):
         raise ValueError(f"Unexpected production payload entry: {name}")
-    if b"OfflineGameplayScope" in data:
+    if (b"OfflineGameplayScope" in data or
+            name.rsplit("/", 1)[-1].split("$", 1)[0].removesuffix(".class")
+            in {"IsolatedNetworkGuard", "IsolatedPreferencesFactory", "OfflineLifecycleMonitor", "OfflineBootstrapProbe"}):
         raise ValueError(f"Restricted gameplay hook in class: {name}")
     # Reject common build-machine paths without rejecting JVM internal package names.
     if re.search(rb"[A-Za-z]:[\\/](?:Users|GitHub|Headless-Runtimes)[\\/]", data, re.I):
         raise ValueError(f"Machine-specific path in class: {name}")
 
 
-def load_accepted_classes(artifact):
+def load_accepted_classes(artifact, version=VERSION, manifest_sha=None):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-dev\.[1-9][0-9]*", version):
+        raise ValueError("Select an explicit development version")
+    legacy = version == VERSION
+    if legacy:
+        if artifact.name != ARTIFACT or manifest_sha not in (None, MANIFEST_SHA):
+            raise ValueError("Expected the exact accepted Stage 5A production manifest")
+        manifest_sha = MANIFEST_SHA
+    elif not manifest_sha or not re.fullmatch(r"[A-F0-9]{64}", manifest_sha):
+        raise ValueError("Select the reviewed production manifest by its exact SHA-256")
+
     assert_plain(artifact)
     manifest_path = artifact / "production.json"
     assert_plain(manifest_path)
     manifest_bytes = manifest_path.read_bytes()
-    if artifact.name != ARTIFACT or sha256(manifest_bytes) != MANIFEST_SHA:
-        raise ValueError("Expected the exact accepted Stage 5A production manifest")
+    if sha256(manifest_bytes) != manifest_sha:
+        raise ValueError("Production manifest SHA-256 differs from the selected identity")
+    manifest = json.loads(manifest_bytes)
+    if (
+        manifest["schema"] != 1
+        or not re.fullmatch(r"production-[a-f0-9]{32}", artifact.name)
+        or manifest["artifact"] != artifact.name
+        or manifest["classes"] != "classes"
+        or manifest["dirty"] is not False
+        or not re.fullmatch(r"[a-f0-9]{40}", manifest["headlessRevision"])
+        or not re.fullmatch(r"[A-F0-9]{64}", manifest["classesSha256"])
+        or not re.fullmatch(r"[A-F0-9]{64}", manifest["compiledSourceSha256"])
+        or manifest["mapToolVersion"] != "1.18.9"
+        or manifest["mapToolJarSha256"] != MAPTOOL_SHA
+        or manifest["upstreamRevision"] != UPSTREAM_REVISION
+        or manifest["sourceSets"] != PRODUCTION_SOURCE_SETS
+        or manifest["compilerFlags"] != ["-proc:none", "-encoding", "UTF-8"]
+        or not re.fullmatch(r"javac 21(?:\.[0-9]+)*(?:\+[0-9]+)?", manifest["javac"])
+        or (legacy and (manifest["headlessRevision"] != SOURCE_REVISION or manifest["classesSha256"] != TREE_SHA))
+        or (not legacy and manifest["companions"] != [])
+    ):
+        raise ValueError("Expected a clean production manifest for the selected dependency baseline")
     root = artifact / "classes"
     assert_plain(root)
     payload = {}
@@ -69,9 +103,9 @@ def load_accepted_classes(artifact):
         check_class(name, data)
         payload[name] = data
     hashes = {name: sha256(data) for name, data in payload.items()}
-    if len(payload) != 259 or tree_digest(hashes) != TREE_SHA:
-        raise ValueError("Class inventory or bytes differ from the accepted Stage 5A tree")
-    return payload, hashes
+    if not payload or (legacy and len(payload) != 259) or tree_digest(hashes) != manifest["classesSha256"]:
+        raise ValueError("Class inventory or bytes differ from the accepted production tree")
+    return payload, hashes, manifest
 
 
 def verify_dependency_lock(lock_id):
@@ -87,7 +121,7 @@ def verify_dependency_lock(lock_id):
         or lock["lockId"] != LOCK_ID
         or target["kind"] != "release"
         or target["version"] != "1.18.9"
-        or target["upstreamRevision"] != "0016acbddd8958a588caa0c8faaee862420251e9"
+        or target["upstreamRevision"] != UPSTREAM_REVISION
         or standalone != {"name": "MapTool-1.18.9.jar", "sha256": MAPTOOL_SHA, "manifestClassPath": []}
         or lock["companions"] != []
         or type(java) is not int
@@ -146,9 +180,9 @@ def verify_jar(path, expected):
     return sha256(path.read_bytes())
 
 
-def package(artifact, lock_id):
+def package(artifact, lock_id, version=VERSION, manifest_sha=None):
     lock = verify_dependency_lock(lock_id)
-    payload, hashes = load_accepted_classes(artifact)
+    payload, hashes, manifest = load_accepted_classes(artifact, version, manifest_sha)
     artifacts = REPO / "artifacts"
     assert_plain(artifacts)
     base = artifacts / "distribution"
@@ -171,13 +205,13 @@ def package(artifact, lock_id):
         shutil.move(first / JAR_NAME, package_dir / JAR_NAME)
         metadata = {
             "schemaVersion": 1,
-            "headlessVersion": VERSION,
+            "headlessVersion": version,
             "status": "prototype",
-            "source": {"revision": SOURCE_REVISION, "dirty": False},
-            "acceptedProductionArtifact": ARTIFACT,
-            "acceptedProductionManifestSha256": MANIFEST_SHA,
-            "productionClassCount": 259,
-            "productionClassTreeSha256": TREE_SHA,
+            "source": {"revision": manifest["headlessRevision"], "dirty": manifest["dirty"]},
+            "acceptedProductionArtifact": manifest["artifact"],
+            "acceptedProductionManifestSha256": MANIFEST_SHA if version == VERSION else manifest_sha,
+            "productionClassCount": len(hashes),
+            "productionClassTreeSha256": manifest["classesSha256"],
             "headlessJar": {"name": JAR_NAME, "sha256": first_sha},
             "maptool": {
                 "version": lock["target"]["version"],
@@ -198,10 +232,19 @@ def package(artifact, lock_id):
             "referenceValidatedEnvironment": java_policy["referenceValidatedEnvironment"],
             "packagedRuntimeExecuted": False,
         }
+        if version != VERSION:
+            metadata["ipcContract"] = "native-adapter-json-lines-v1"
+            evidence["compatibilityStatus"] = "partially-validated"
+            evidence["validationScope"] = "Archive integrity and reproducibility"
+            evidence["productionCompiler"] = {
+                "version": manifest["javac"],
+                "flags": manifest["compilerFlags"],
+                "compiledSourceSha256": manifest["compiledSourceSha256"],
+            }
         for name, contents in (("package.json", metadata), ("verification.json", evidence)):
             (package_dir / name).write_bytes((json.dumps(contents, indent=2) + "\n").encode("utf-8"))
         # Never overwrite an earlier review. The parent is uniquely owned.
-        output = Path(tempfile.mkdtemp(prefix=f"headless-{VERSION}-", dir=base)) / first_sha
+        output = Path(tempfile.mkdtemp(prefix=f"headless-{version}-", dir=base)) / first_sha
         package_dir.rename(output)
     return output
 
@@ -210,9 +253,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--production-artifact", required=True, type=Path)
     parser.add_argument("--dependency-lock", required=True)
+    parser.add_argument("--version", default=VERSION)
+    parser.add_argument("--manifest-sha256", help="Required reviewed production manifest digest for a new version")
     args = parser.parse_args()
     try:
-        output = package(args.production_artifact.absolute(), args.dependency_lock)
+        output = package(args.production_artifact.absolute(), args.dependency_lock, args.version, args.manifest_sha256)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
         parser.exit(1, f"Packaging failed: {error}\n")
     print(output)

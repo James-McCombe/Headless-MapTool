@@ -134,3 +134,29 @@ Propose `0.1.0-dev.2` as a separate development package for this capability.
 Packaging, installed offline startup, framework loading and macro
 execution remain pending. The installed `0.1.0-dev.1` package remains
 immutable.
+
+## Clean offline development package
+
+Stage 5E.3a rebuilt from clean Headless checkpoint
+`d4d52925ffd16dc5700452f7580943259663f601`, with the same pinned upstream
+source, javac 21.0.13.1, and the verified official MapTool 1.18.9
+standalone JAR as the sole compiler classpath entry. All 83 production
+units compiled. All 262 class paths and individual hashes matched the
+accepted Stage 5E.2b development build. The class-tree SHA-256 is
+`5AAC42B9E4B87793B1A41FA14717866BB0299C02BE4A443AF9DAFBC386BDE6F5`.
+
+The new local `0.1.0-dev.2` development package has SHA-256
+`967AA1F0562C5131F6C2616CC1C81CEEDFF400E9B73FB6F02D8E4D2E19AC7385`.
+Both deterministic builds matched, and all archived class bytes were
+independently compared with the clean production class tree. The archive
+contains only production classes. The dependency lock and external Java
+requirement remain unchanged. See [packaging and selection](DISTRIBUTION.md#headless-010-dev2-development-package).
+
+The package remains partially validated. The accepted 11 guarded offline
+scenarios and 10 matching socket-free connected fixture messages belong
+to the equivalent development class tree. Stage 5E.3a establishes
+clean-build equivalence and archive integrity. Installed offline execution,
+packaged live connected lifecycle, and packaged macro execution are
+pending. The installed `0.1.0-dev.1` package, its development baseline,
+the Stage 5A artifact, the official standalone JAR, and both dependency
+locks were preserved.

@@ -1,8 +1,9 @@
 # Dependency lock and version resolution
 
 Stage 5D.2a supplies a read-only resolver and the first MapTool dependency
-lock. Headless `0.1.0-dev.1` is a proposed development version. A local class-only prototype exists.
-The prototype has passed packaged socket-free IPC validation. The current
+lock. The local Headless `0.1.0-dev.1` prototype passed packaged socket-free
+IPC validation. Stage 5E.3a produced a separate, archive-verified
+`0.1.0-dev.2` development package with the native offline lifecycle. The current
 production launcher and accepted loose-class artifact are unchanged.
 
 ## Baseline and acquisition metadata
@@ -176,6 +177,42 @@ reproducibility. Stage 5D.3b.1 matched all nine parsed JSON-lines messages
 from the accepted loose-class smoke, including passive readiness,
 NPC inspection and shutdown. Packaged connected operation and macro execution
 remain untested.
+
+### Headless 0.1.0-dev.2 development package
+
+Stage 5E.3a compiled checkpoint `d4d52925ffd16dc5700452f7580943259663f601`
+against the verified MapTool 1.18.9 standalone asset using Temurin
+`javac 21.0.13.1`. All 262 class paths and hashes matched the accepted
+Stage 5E.2b development build. New development versions require an
+explicit version and the reviewed clean production manifest digest.
+The existing Stage 5A packaging invocation retains its original pin.
+
+```powershell
+python -B .\src\MapTool.Headless.Java\distribution\Build-HeadlessProductionJar.py `
+    --production-artifact .\artifacts\native-headless\production-33c3a2c66adc4af9b6ede52aa012a96c `
+    --version 0.1.0-dev.2 `
+    --manifest-sha256 C019764CD8E97E802B9E03BA8D6582EE04FBD7DF6213F4F8495D6E033670F6E9 `
+    --dependency-lock 1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F
+```
+
+The two archives produced identical SHA-256
+`967AA1F0562C5131F6C2616CC1C81CEEDFF400E9B73FB6F02D8E4D2E19AC7385`.
+The retained development JAR and its metadata reside under the ignored
+`artifacts/distribution/` tree. Each class matches the clean class tree,
+and the classpath remains the Headless JAR followed by the official
+standalone MapTool JAR. The existing standalone lock and Java 21
+requirement apply. The package records the
+`native-adapter-json-lines-v1` profile.
+
+The package is partially validated for archive integrity and
+reproducibility. The [validation record](PRODUCTION-VALIDATION.md#clean-offline-development-package)
+distinguishes accepted development-build offline IPC and connected
+fixture evidence from pending installed offline execution, packaged live
+connected lifecycle, and packaged macro execution. Promotion and an
+independent launcher that forwards explicit offline selection are
+required for the installed offline check. The installed `0.1.0-dev.1`
+prototype remains the comparison baseline within the same single-root
+installation design.
 
 ## Portable installation boundary
 
