@@ -959,10 +959,15 @@ stage was removed.
 
 Add `-ProductionArtifact 'C:\path\to\production-<id>'` to the reviewed
 offline initialization or Use Action command to use the Java-only restricted
-test-support build. Keep the selected artifact's original compiler argument
-file and source inputs available in the checkout. The builder verifies the
-production manifest, class tree, pinned JAR, companion JARs and compiled
-source inputs before compiling the restricted layer in the owned stage.
+test-support build. The builder verifies the selected manifest, class tree,
+pinned JAR and companion JARs. The reviewed Use Action build also verifies its
+`NativeTokenDeltas.java` input against the source digest in the production
+manifest. Rebuild older production artifacts that lack this digest before
+using them for reviewed Use Action. The restricted build does not read the
+production compiler argument file or generated production sources.
+
+The [restricted input inventory](RESTRICTED-INPUTS.md) lists the files needed
+to run the same launcher from a disposable source bundle outside the checkout.
 
 The restricted class directory comes first, followed by the selected
 production classes, the pinned JAR and its ordered companions. The existing

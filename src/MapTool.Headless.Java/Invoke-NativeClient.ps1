@@ -117,6 +117,8 @@ if ($productionBuild) {
         dirty = $changes.Count -gt 0
         sourceSets = @('upstream overlay', 'generated preview walkers', 'src/main/java', 'src/isolatedPathfinding/java')
         compiledSourceSha256 = Get-ProductionFileSetHash $repo $sources
+        nativeTokenDeltasSourceSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (
+            Join-Path $PSScriptRoot 'src/main/java/net/rptools/maptool/headless/NativeTokenDeltas.java')).Hash
         javac = $compilerVersion
         compilerFlags = $compilerFlags
     }

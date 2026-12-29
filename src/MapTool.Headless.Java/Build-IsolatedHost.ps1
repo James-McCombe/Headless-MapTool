@@ -11,8 +11,6 @@ param(
     [string] $ProductionArtifact
 )
 $ErrorActionPreference = 'Stop'
-$repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
-$sourceRepo = $repo
 $hostSource = Join-Path $PSScriptRoot 'src/isolatedHost'
 $patch = Join-Path $hostSource 'host.patch'
 $expected = 'E3C4E7602007C08EBDBBEB73CD11C7E451D5614E19616A618EDD96AE90DC7EE5'
@@ -22,12 +20,14 @@ if ($Rehearsal) {
     $UpstreamSource = Join-Path $UpstreamSource 'src/main/java'
     $expected = '8F80CA8E5D5C3CDDBFC4DB26F0BAF104B0408413289642A850CB381D87C85E4C'
 }
-$jar = Join-Path $repo 'MapTool-1.18.9.jar'
 if ($ReviewedBuildRoot -or $ReviewedJar) {
     if (!$Rehearsal -or $Mutation -or !$ReviewedBuildRoot -or !$ReviewedJar) { throw 'Expected an isolated rehearsal build' }
     $repo = (Resolve-Path -LiteralPath $ReviewedBuildRoot).Path
     if ((Split-Path -Leaf $repo) -cnotmatch '^maptool-isolated-[0-9a-f]{32}$') { throw 'Expected an owned build directory' }
     $jar = (Resolve-Path -LiteralPath $ReviewedJar).Path
+} else {
+    $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+    $jar = Join-Path $repo 'MapTool-1.18.9.jar'
 }
 $java = (Resolve-Path -LiteralPath (Join-Path $JavaHome 'bin/java.exe')).Path
 $javac = (Resolve-Path -LiteralPath (Join-Path $JavaHome 'bin/javac.exe')).Path
@@ -39,19 +39,21 @@ $version = & $javac -version
 if ($LASTEXITCODE -ne 0 -or $version -notmatch '^javac 21(\.|$)') { throw 'Java 21 JDK required' }
 if ($ReviewedGameplay -and !$ReviewedBuildRoot) { throw 'Reviewed gameplay requires an owned rehearsal stage' }
 $production = $null
+$deltaSource = Join-Path $PSScriptRoot 'src/main/java/net/rptools/maptool/headless/NativeTokenDeltas.java'
 if ($PSBoundParameters.ContainsKey('ProductionArtifact')) {
     if (!$ReviewedBuildRoot -or !$Rehearsal -or $Mutation) {
         throw 'Production-backed test support requires an owned reviewed rehearsal stage.'
     }
     . (Join-Path $PSScriptRoot 'ProductionArtifact.ps1')
     $production = Resolve-ProductionArtifact $ProductionArtifact $jar $MapToolApp
-    $inputs = @(Get-ChildItem -LiteralPath $production.Root -File -Filter 'sources-*.args')
-    if ($inputs.Count -ne 1) { throw 'The selected production build must retain its compiler source list.' }
-    $compiledSources = @(Get-Content -LiteralPath $inputs[0].FullName | ForEach-Object { $_.Trim('"').Replace('/', '\') })
-    if ((Get-ProductionFileSetHash $sourceRepo $compiledSources) -cne $production.Manifest.compiledSourceSha256 -or
-            (Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash -cne $production.Manifest.nativePatchSha256 -or
+    if ((Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash -cne $production.Manifest.nativePatchSha256 -or
             $expected -cne $production.Manifest.upstreamOverlaySha256) {
         throw 'The restricted overlay inputs do not match the selected production build.'
+    }
+    if ($ReviewedGameplay -and
+            (!$production.Manifest.nativeTokenDeltasSourceSha256 -or
+             (Get-FileHash -LiteralPath $deltaSource -Algorithm SHA256).Hash -cne $production.Manifest.nativeTokenDeltasSourceSha256)) {
+        throw 'The selected artifact must record the matching NativeTokenDeltas source. Rebuild with BuildProduction.'
     }
 }
 $buildPath = if ($ReviewedBuildRoot) { 'build' } else { 'artifacts/isolated-host/' + [Guid]::NewGuid().ToString('N') }
@@ -106,7 +108,7 @@ try {
     } else {
         if ($ReviewedGameplay) {
             # Hook only the staged test build. Leave the production and legacy delta paths intact.
-            $original = Join-Path $PSScriptRoot 'src/main/java/net/rptools/maptool/headless/NativeTokenDeltas.java'
+            $original = $deltaSource
             $stagedOriginals += $original
             $target = Join-Path $sources 'NativeTokenDeltas.java'
             $body = [IO.File]::ReadAllText($original)
@@ -144,13 +146,9 @@ if ($Mutation) {
     $roots += (Join-Path $PSScriptRoot "src/isolatedMutation/$side")
 }
 if ($production) {
-    $roots = @(
-        (Join-Path $sources 'net/rptools/maptool/model/library/addon/AddOnLibrary.java'),
-        (Join-Path $hostSource 'java'),
-        (Join-Path $PSScriptRoot 'src/isolatedRehearsal/java'),
-        # Pf2eFrameEligibility shares registration checks with IsolatedPf2eClient.
-        (Join-Path $PSScriptRoot 'src/test/java/net/rptools/maptool/headless/NativeServerSnapshot.java')
-    )
+    $roots = @((Join-Path $sources 'net/rptools/maptool/model/library/addon/AddOnLibrary.java'))
+    $roots += Get-Content -LiteralPath (Join-Path $PSScriptRoot 'ReviewedTestSources.txt') |
+        Where-Object { $_ -and !$_.StartsWith('#') } | ForEach-Object { Join-Path $PSScriptRoot $_ }
     if ($ReviewedGameplay) { $roots += (Join-Path $sources 'NativeTokenDeltas.java') }
 } elseif ($Rehearsal) {
     . (Join-Path $PSScriptRoot 'PathPreviewBuild.ps1')
@@ -172,7 +170,11 @@ $quoted = $files | ForEach-Object { '"' + $_.Replace('\', '/') + '"' }
 & $javac '-proc:none' '-encoding' 'UTF-8' '-cp' $classpath '-d' $classes "@$sourceList"
 if ($LASTEXITCODE -ne 0) { throw 'Isolated host compilation failed' }
 if ($Rehearsal -and !$production) { Assert-NoStockWalkerClasses $classes }
-if (!$Mutation) {
+if ($production) {
+    $profileTarget = Join-Path $classes 'fixture-profiles'
+    New-Item -ItemType Directory -Path $profileTarget | Out-Null
+    Copy-Item -LiteralPath (Join-Path $hostSource 'fixture-profiles/pf2e-custom-v0-16-1.profile') -Destination $profileTarget
+} elseif (!$Mutation) {
     Copy-Item -LiteralPath (Join-Path $hostSource 'fixture-profiles') -Destination $classes -Recurse
 }
 if ($production) {

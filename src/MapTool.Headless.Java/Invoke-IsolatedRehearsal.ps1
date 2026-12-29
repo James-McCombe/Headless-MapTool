@@ -46,7 +46,7 @@ if ($initialize) { . (Join-Path $PSScriptRoot 'IsolatedRehearsalReport.ps1') }
 $buildOptions = @{ JavaHome = $JavaHome; MapToolApp = $MapToolApp; UpstreamSource = $UpstreamSource; Rehearsal = $true }
 if (!$reviewed) { $build = & (Join-Path $PSScriptRoot 'Build-IsolatedHost.ps1') @buildOptions }
 . (Join-Path $PSScriptRoot 'Invoke-IsolatedCampaign.ps1')
-$fixtures = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$fixtures = if (!$reviewed) { (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path }
 $name = if ($CompareHostCopy) { $CompareHostCopy } else { 'pf2eTestCampaign.cmpgn' }
 $main = if ($CompareHostCopy) { 'HostCopyCheck' } else { 'Pf2eRehearsal' }
 $stage = New-IsolatedCampaignStage $fixtures $name ([IO.Path]::GetTempPath()) $reviewedSource

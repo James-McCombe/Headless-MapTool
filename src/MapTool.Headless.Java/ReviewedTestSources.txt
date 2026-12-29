@@ -1,0 +1,27 @@
+# Generic reviewed archive admission and Java isolation
+src/isolatedHost/java/CampaignPreflight.java
+src/isolatedHost/java/ReviewedFixtureProfile.java
+src/isolatedHost/java/IsolatedNetworkGuard.java
+src/isolatedHost/java/IsolatedPreferencesFactory.java
+# Shared fixture resource-order, write and snapshot support
+src/isolatedHost/java/PursuitResourceOrder.java
+src/isolatedHost/java/IsolatedPf2eWrites.java
+src/test/java/net/rptools/maptool/headless/NativeServerSnapshot.java
+# PF2e scenario sources, still maintained here pending framework migration
+src/isolatedRehearsal/java/IsolatedPf2eClient.java
+src/isolatedRehearsal/java/OfflineGameplayScope.java
+src/isolatedRehearsal/java/Pf2eAdaptiveResourceOrder.java
+src/isolatedRehearsal/java/Pf2eEffects.java
+src/isolatedRehearsal/java/Pf2eFog.java
+src/isolatedRehearsal/java/Pf2eFogReceiver.java
+src/isolatedRehearsal/java/Pf2eFrameEligibility.java
+src/isolatedRehearsal/java/Pf2eFrameTransfer.java
+src/isolatedRehearsal/java/Pf2eGameplayEncoder.java
+src/isolatedRehearsal/java/Pf2eGameplayReceiver.java
+src/isolatedRehearsal/java/Pf2eMaskBudget.java
+src/isolatedRehearsal/java/Pf2eMovement.java
+src/isolatedRehearsal/java/Pf2ePursuit.java
+src/isolatedRehearsal/java/Pf2eRehearsal.java
+src/isolatedRehearsal/java/Pf2eTurns.java
+src/isolatedRehearsal/java/Pf2eUseAction.java
+src/isolatedRehearsal/java/Pf2eWriteEvidence.java
