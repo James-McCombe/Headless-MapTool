@@ -44,11 +44,15 @@ that identity and the native campaign ID. A worker stages and prepares
 the archive with the native importer. The event dispatch thread publishes
 the prepared record and disposes of the scoped assets at shutdown.
 
-A prepared record provides native metadata and stored macro names.
-Registration would make the library visible to active namespace lookup.
-Initialization would invoke library callbacks. Macro execution is a
-further authority boundary. Each requires separate authorization.
-See [offline library authorization](PROTOCOL.md#offline-library-authorization-and-preparation).
+A separately approved offline request can activate the digest-pinned
+marker library. The approval binds the prepared archive, native asset
+key and campaign to the owning process. The control reader stays
+available for lifecycle inspection and shutdown while native
+registration and callbacks run on the EDT. The awaited result reports
+registration and initialization separately. The same session owns the
+native datastore, context and prepared assets through bounded disposal.
+Initialization leaves the macro-execution authority closed.
+See [offline library activation](PROTOCOL.md#offline-library-activation-approval-and-lifecycle).
 
 ## Execution and mutation boundaries
 

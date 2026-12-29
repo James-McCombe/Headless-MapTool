@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from queue import Queue
 import re
+import secrets
 import subprocess
 import tempfile
 from threading import Thread
@@ -89,9 +90,12 @@ class Protocol:
         assert line is not None, "Unexpected end of protocol output"
         return json.loads(line)
 
-    def request(self, request_id, operation, **parameters):
+    def send(self, request_id, operation, **parameters):
         self.child.stdin.write(json.dumps(dict(id=request_id, operation=operation, parameters=parameters)) + "\n")
         self.child.stdin.flush()
+
+    def request(self, request_id, operation, **parameters):
+        self.send(request_id, operation, **parameters)
         result = self.next()
         assert result["id"] == request_id, result
         return result
@@ -207,7 +211,107 @@ def library_cases(session, ready, mode, fixture):
     assert digest(fixture).upper() == LIBRARY_SHA
 
 
-def run_cases(classes, standalone, java, evidence, library_fixture=None):
+def activation_cases(session, ready, mode, fixture):
+    sha = "1408FACED784D39C56F14C331DF86577938283E2A0F5A5D1AB312447E6334F40"
+    asset = "61c47033f8061a6507529515d5eeac7c"
+    namespace = "org.headless.activation"
+    assert digest(fixture).upper() == sha
+    assert hashlib.md5(fixture.read_bytes(), usedforsecurity=False).hexdigest() == asset
+    args = ["--library-input", str(fixture), "--library-sha256", sha,
+            "--library-namespace", namespace, "--library-version", "1.0.0"]
+    activation = "activate_prepared_library"
+
+    def respond(protocol, request_id, operation, **parameters):
+        response = protocol.request(request_id, operation, **parameters)
+        assert response["success"] is True, response
+        return response["result"]
+
+    def reject(protocol, request_id, operation, code, **parameters):
+        response = protocol.request(request_id, operation, **parameters)
+        assert response["success"] is False and response["error"]["code"] == code, response
+
+    def identity(campaign):
+        return dict(campaignId=campaign["id"], sha256=sha, namespace=namespace, version="1.0.0")
+
+    def shutdown(protocol):
+        assert respond(protocol, "shutdown", "shutdown") == {"accepted": True}
+
+    def disposal(protocol):
+        event = protocol.next()
+        assert event["event"] == "library_disposal" and event["version"] == 1
+        result = event["data"]
+        assert result["state"] == "disposed" and not result["prepared"] and not result["registered"], result
+        return result
+
+    with session("activation-without-approval", mode + args, expect_release=True) as (protocol, _):
+        campaign, ready_state = ready(protocol)
+        base = identity(campaign)
+        target = base | dict(assetKey=asset)
+        reject(protocol, "before-preparation", "get_library_status", "library_not_prepared", **target)
+        prepared = respond(protocol, "prepare", "prepare_library", **base)
+        assert prepared["assetKey"] == asset and prepared["state"] == "prepared"
+        reject(protocol, "missing-approval", activation, "activation_not_authorized", **target)
+        reject(protocol, "no-trusted-grant", activation, "activation_not_authorized",
+               **target, approval=secrets.token_hex(32))
+        assert respond(protocol, "readiness", "get_status") == ready_state
+        shutdown(protocol)
+
+    approval = secrets.token_hex(32)
+    trusted = ["--library-activation-asset-key", asset]
+    env = {"MAPTOOL_OFFLINE_ACTIVATION_APPROVAL": approval}
+    with session("connected-rejects-activation-options", args + trusted, expected_exit=1,
+                 extra_env=env) as (protocol, _):
+        assert protocol.next() == dict(event="runtime_error", data={"reason": "IllegalArgumentException"}, version=1)
+
+    with session("activation-success", mode + args + trusted, extra_env=env, expect_release=True) as (protocol, _):
+        campaign, ready_state = ready(protocol)
+        base = identity(campaign)
+        target = base | dict(assetKey=asset)
+        maps = respond(protocol, "maps-before", "list_maps")
+        assert len(maps) == 1 and maps[0]["tokenCount"] == 0
+        respond(protocol, "prepare", "prepare_library", **base)
+        assert respond(protocol, "prepared-status", "get_library_status", **target)["state"] == "prepared"
+        reject(protocol, "wrong-token", activation, "activation_not_authorized", **target, approval=secrets.token_hex(32))
+        reject(protocol, "wrong-campaign", activation, "library_not_authorized",
+               **(target | {"campaignId": "0"*32}), approval=approval)
+        reject(protocol, "wrong-version", activation, "library_not_authorized",
+               **(target | {"version": "2.0.0"}), approval=approval)
+        reject(protocol, "wrong-asset", activation, "library_not_authorized",
+               **(target | {"assetKey": "0"*32}), approval=approval)
+        reject(protocol, "path-in-activation", activation, "invalid_request", **target, approval=approval, path=str(fixture))
+
+        protocol.send("activate", activation, **target, approval=approval)
+        interim = respond(protocol, "initializing-status", "get_library_status", **target)
+        assert interim["state"] in {"activating", "registered", "initializing"} and not interim["initialized"], interim
+        assert respond(protocol, "offline-readiness", "get_status") == ready_state
+        completed = protocol.next()
+        assert completed["id"] == "activate" and completed["success"] is True, completed
+        assert completed["result"]["state"] == "initialized" and completed["result"]["initialized"], completed
+        assert completed["result"]["registered"] and completed["result"]["activationOutcome"] == "initialized"
+        assert respond(protocol, "initialized-status", "get_library_status", **target) == completed["result"]
+        assert respond(protocol, "get-prepared", "get_prepared_library", **base)["initialized"]
+        reject(protocol, "duplicate", activation, "activation_consumed", **target, approval=approval)
+        reject(protocol, "no-macro", "execute_macro", "unsupported_operation")
+        assert respond(protocol, "campaign-after", "get_campaign_info") == campaign
+        assert respond(protocol, "maps-after", "list_maps") == maps
+        assert respond(protocol, "tokens-after", "list_tokens", mapId=maps[0]["id"]) == []
+        shutdown(protocol)
+        assert disposal(protocol)["activationOutcome"] == "initialized"
+
+    approval = secrets.token_hex(32)
+    with session("activation-pipelined-shutdown", mode + args + trusted,
+                 extra_env={"MAPTOOL_OFFLINE_ACTIVATION_APPROVAL": approval}, expect_release=True) as (protocol, _):
+        campaign, _ = ready(protocol)
+        base = identity(campaign)
+        respond(protocol, "prepare", "prepare_library", **base)
+        protocol.send("activate", activation, **base, assetKey=asset, approval=approval)
+        shutdown(protocol)
+        final = disposal(protocol)
+        assert final["activationOutcome"] == "cancelled" and not final["initialized"], final
+    assert digest(fixture).upper() == sha
+
+
+def run_cases(classes, standalone, java, evidence, library_fixture=None, activation_fixture=None):
     assert digest(standalone) == STANDALONE_SHA
     module = Path(__file__).resolve().parent
     fixture = module / "src/isolatedHost/java/IsolatedNetworkGuard.java"
@@ -278,6 +382,13 @@ def run_cases(classes, standalone, java, evidence, library_fixture=None):
                 if library_fixture is not None:
                     assert not any(cls.rsplit("/", 1)[-1] in {"LibraryManager", "AddOnLibraryManager",
                                                                "JSScriptEngine"} for cls in initialized)
+                if activation_fixture is not None:
+                    native_names = {cls.rsplit("/", 1)[-1] for cls in initialized}
+                    assert not native_names.intersection({"DataStoreManager", "DataStoreUpdateClientsProxy",
+                                                          "ServerCommandClientImpl"}), diagnostics
+                    if name == "activation-success":
+                        assert "Reviewed native callback order: first-js|first-mts|init-js|init-mts" in diagnostics
+                        assert {"MemoryDataStore", "AddOnLibraryManager", "JSScriptEngine"} <= native_names
                 if inspect_library:
                     assert "LIBRARY datastore=0 archiveGlobal=false macroGlobal=false" in diagnostics, diagnostics
                 if expect_release:
@@ -304,7 +415,9 @@ def run_cases(classes, standalone, java, evidence, library_fixture=None):
             assert readiness["data"] == status
             return initialized["data"], status
 
-        if library_fixture is not None:
+        if activation_fixture is not None:
+            activation_cases(session, ready, mode, activation_fixture)
+        elif library_fixture is not None:
             library_cases(session, ready, mode, library_fixture)
         else:
             with session("offline-shutdown", mode) as (protocol, stage):
@@ -356,10 +469,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for argument in ("classes", "standalone", "java-home", "evidence-dir"):
         parser.add_argument("--" + argument, type=Path, required=True)
-    parser.add_argument("--library-fixture", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--library-fixture", type=Path)
+    mode.add_argument("--activation-fixture", type=Path)
     args = parser.parse_args()
     run_cases(args.classes.resolve(), args.standalone.resolve(), args.java_home.resolve(), args.evidence_dir.resolve(),
-              args.library_fixture.resolve() if args.library_fixture else None)
+              args.library_fixture.resolve() if args.library_fixture else None,
+              args.activation_fixture.resolve() if args.activation_fixture else None)
 
 
 if __name__ == "__main__":

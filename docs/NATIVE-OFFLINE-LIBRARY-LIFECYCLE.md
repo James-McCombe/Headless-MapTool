@@ -273,3 +273,43 @@ compiled 89 units into 277 classes. Class-tree SHA-256 is
 `E76CEC9D2BECEFD4AEA972FF04ABCB8D674F7AA403E8D9649CE026FE8836EE63`.
 Local evidence is under `artifacts/stage-5e5d`. The accepted activation
 build, both dependency locks and installed dev.1 and dev.2 were preserved.
+
+## Stage 5E.5e production activation IPC
+
+The [offline IPC contract](PROTOCOL.md#offline-library-activation-approval-and-lifecycle)
+adds an exact, one-use activation approval. The launcher supplies its
+asset key and token separately from preparation. IPC admission checks
+the actual campaign ID and prepared identity. Only the reviewed inert
+marker archive is admitted. The installed launchers and packages are
+outside this increment.
+
+The real production adapter passed four guarded cases. It prepared the
+reviewed archive without granting execution, rejected missing and wrong
+approval, rejected wrong campaign, version, asset and added path
+fields, and rejected the offline configuration in connected mode before
+native startup. The authorized case reported `activating` before its
+terminal result, then `registered: true` and `initialized: true` after
+the native datastore recorded `first-js|first-mts|init-js|init-mts`.
+The campaign, map and tokens were unchanged. Duplicate activation and
+ordinary macro execution were rejected. `executionReady` remained
+`false`. Shutdown reported `disposed` after initialized teardown and
+after a pipelined shutdown cancelled activation before callback entry.
+All guarded cases had zero network checks and protected writes.
+
+The nine existing guarded preparation IPC cases passed on the same
+artifact. In-callback shutdown, deliberate callback failure and
+uncertain drain remain covered by the accepted Stage 5E.5d coordinator
+cases. The production IPC run did not inject those outcomes. Connected
+validation was limited to configuration rejection before startup.
+Optional sheet and listener cleanup and broader library compatibility
+remain partially validated.
+
+The standalone-only development artifact
+`production-0a447d3108084f5186c45a972d7b988d` contains 282 classes from
+90 source units. Class-tree SHA-256 is
+`5FBA1C680A2CFEF29DFD5489632F43338A32080C5EA99C32D247C465B9CB56DF`.
+Evidence is under `artifacts/stage-5e5e`. Installed dev.1 and dev.2,
+both dependency locks and the previous production artifact were
+preserved. A clean development build and proposed dev.3 package should
+follow owner acceptance. Controlled macro execution requires a separate
+authority and validation increment.

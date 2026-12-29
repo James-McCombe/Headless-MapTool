@@ -23,12 +23,22 @@ import net.rptools.maptool.model.library.LibraryManager;
 import net.rptools.maptool.model.library.addon.AddOnLibrary;
 import org.graalvm.polyglot.Context;
 
-/** Internal activation authority for a single, disposable offline JVM. No IPC entry point. */
+/** Native activation and disposal authority for a single, disposable offline JVM. */
 public final class OfflineLibraryActivation {
     enum Outcome { INITIALIZED, FAILED, CANCELLED, UNCERTAIN }
     enum Lifecycle { PREPARED, ACTIVATING, INITIALIZED, FAILED, CANCELLING, DISPOSING, DISPOSED, UNCERTAIN }
 
     record Disposal(Lifecycle state, String failureType) {}
+
+    record Snapshot(Lifecycle lifecycle, boolean registered, String phase) {}
+
+    Snapshot snapshot() {
+        return new Snapshot(lifecycle.get(), registered, phase);
+    }
+
+    Result completedResult() {
+        return completion.getNow(null);
+    }
 
     private static boolean cancellable(Lifecycle state) {
         return switch (state) {
@@ -83,8 +93,7 @@ public final class OfflineLibraryActivation {
         if (admissionSpent || lifecycle.get() != Lifecycle.PREPARED)
             throw new IllegalStateException("Offline activation already attempted or closed");
         var candidate = preparation.current();
-        if (!Boolean.getBoolean("maptool.stageOne") || !"offline".equals(System.getProperty("isolated.mode"))
-                || candidate == null || !preparation.isActivationFixture(candidate)
+        if (!Boolean.getBoolean("maptool.stageOne") || candidate == null || !preparation.isActivationFixture(candidate)
                 || !reviewed.equals(identity) || !reviewed.equals(candidate.identity())
                 || !campaign.getId().toString().equals(campaignId) || !candidate.campaignId().equals(campaignId)
                 || campaign.getZone(map.getId()) != map) {
@@ -105,6 +114,10 @@ public final class OfflineLibraryActivation {
         } finally {
             admissionOpen = false;
         }
+    }
+
+    void failAdmission(RuntimeException failure) {
+        complete(failure);
     }
 
     private void advance(String next) {

@@ -53,8 +53,11 @@ are rejected before campaign initialization. Malformed authorization returns
 the existing `runtime_error` event with `reason: IllegalArgumentException`.
 Authorization records the reviewed input for one session. Preparation
 later checks that the path identifies a regular file without links and
-verifies the SHA-256 of the bounded staged copy. The offline archive
-profile accepts only basic library metadata and public MTScript files.
+verifies the SHA-256 of the bounded staged copy. The ordinary preparation
+profile accepts basic metadata and public MTScript files. The exact
+reviewed Stage 5E.5e marker archive uses a separate digest-pinned profile
+with its four initialization callbacks. It can be prepared without
+granting activation.
 
 | Offline operation | Parameters and successful result |
 | --- | --- |
@@ -82,10 +85,73 @@ can precede the shutdown acknowledgment. Pending preparation has no reply
 after that acknowledgment. The supervisor should still check process exit.
 
 Prepared state stays private to the session and its native campaign.
-Active namespace registration, initialization callbacks, macro and
-JavaScript execution, datastore and gameplay mutation, and persistence
-remain unavailable through offline IPC. `executionReady` remains `false`.
 See [validation](PRODUCTION-VALIDATION.md#offline-library-preparation-ipc).
+
+### Offline library activation approval and lifecycle
+
+The trusted supervisor must approve the exact prepared library before
+exposing the activation capability to its consumer. At startup it
+supplies `--library-activation-asset-key` and sets
+`MAPTOOL_OFFLINE_ACTIVATION_APPROVAL` in the child's environment. The
+approval value is a fresh 64-hex-character token selected by the
+supervisor. Keep it out of command-line arguments and logs. Supply the
+two settings together with the four preparation arguments. The approval
+expires two minutes after the session's library controller starts.
+The installed launchers have no forwarding for this workflow.
+
+This increment admits one reviewed archive for activation.
+
+| Field | Reviewed value |
+| --- | --- |
+| Namespace and version | `org.headless.activation`, `1.0.0` |
+| Archive SHA-256 | `1408FACED784D39C56F14C331DF86577938283E2A0F5A5D1AB312447E6334F40` |
+| Native asset key | `61c47033f8061a6507529515d5eeac7c` |
+
+| Offline operation | Parameters |
+| --- | --- |
+| `activate_prepared_library` | `campaignId`, `sha256`, `namespace`, `version`, `assetKey` and the exact `approval` token |
+| `get_library_status` | `campaignId`, `sha256`, `namespace`, `version` and `assetKey` |
+
+Wrong identity returns `library_not_authorized`. A missing or incorrect
+approval returns `activation_not_authorized` and expired approval returns
+`activation_expired`. Reusing a consumed approval returns
+`activation_consumed`. An approved request consumes the grant before
+native registration is scheduled. A new attempt requires a new JVM and
+a new approval. IPC takes no archive path or URL.
+
+Status includes the prepared identity, native phase, and separate
+`registered` and `initialized` flags. State can be `prepared`, `activating`,
+`registered`, `initializing`, `initialized`, `failed`, `cancelling`,
+`disposing`, `disposed`, or `uncertain`. Preparation inspection retains
+its existing fields and reflects activation when one is present.
+Read or correlate status and activation replies by request ID because
+an inspection reply can arrive before activation completes.
+
+The activation response is sent after native completion or the 15-second
+activation deadline. Its result carries `activationOutcome` and a
+sanitized `failureType` when applicable. Envelope `success: true` means
+the request was admitted and the lifecycle outcome is being reported.
+Use `initialized: true` to establish successful initialization.
+Registry presence and the native added event alone are insufficient.
+The successful marker fixture executes JavaScript and MTScript for
+`onFirstInit`, then JavaScript and MTScript for `onInit`. The adapter
+verifies the resulting native datastore marker order and flag.
+
+The control reader handles status and shutdown while callbacks run on the
+EDT. `shutdown` acknowledges acceptance, fences the session, and starts
+a bounded drain. EOF also starts disposal. An activation reply completed
+before shutdown can arrive before the acknowledgment. Pending activation
+does not get a reply after the acknowledgment. After an activation
+attempt, `library_disposal` reports the terminal cleanup state. Check the
+event and process exit. An uncertain outcome requires termination and a
+fresh JVM. If the process does not exit within the supervisor's own
+deadline, the supervisor must terminate its owned JVM and verify exit.
+
+Separate approval covers initialization callbacks for the pinned
+fixture only. `executionReady` stays `false`. General macro or JavaScript
+execution, gameplay mutation, campaign persistence, and connected
+activation remain outside this interface. See the
+[offline add-on lifecycle](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e5e-production-activation-ipc).
 
 ## Request, response and event envelopes
 

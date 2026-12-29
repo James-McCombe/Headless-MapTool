@@ -32,7 +32,7 @@ public final class NativeAdapter {
             var env = System.getenv();
             if (Configuration.offlineRequested(args, env)) {
                 requireIsolatedLauncher();
-                exit = runOffline(OfflineLibraryIpc.authorize(args));
+                exit = runOffline(OfflineLibraryIpc.authorize(args, env));
             } else {
                 exit = run(Configuration.load(args, env));
             }
@@ -121,10 +121,13 @@ public final class NativeAdapter {
         }
     }
 
+    private record OfflineLine(String value) {}
+
+    private record OfflineRequest(String id, String operation, JsonObject parameters) {}
+
     private static int runOffline(OfflineLibraryIpc.Authorization authorization) throws Exception {
         var data = OfflineBootstrap.requireEmptyDataDirectory();
-        try (var logging = OfflineBootstrap.initialize();
-             var input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+        try (var logging = OfflineBootstrap.initialize()) {
             var bootstrap = new FutureTask<>(() -> OfflineBootstrap.createCampaign(data));
             Thread.ofPlatform().daemon().name("offline-bootstrap").start(bootstrap);
             final Campaign campaign;
@@ -140,15 +143,59 @@ public final class NativeAdapter {
                 event("ready", offlineStatus());
             });
 
-            try (var libraries = new OfflineLibraryIpc(authorization, campaign, data)) {
-                for (String line; (line = input.readLine()) != null;) {
-                    var request = line;
-                    var response = new FutureTask<>(() -> respondOffline(campaign, libraries, request));
-                    EventQueue.invokeAndWait(response);
-                    if (response.get()) break;
+            var lines = new LinkedBlockingQueue<OfflineLine>(64);
+            var nativeRequests = new java.util.concurrent.Semaphore(64);
+            Thread.ofPlatform().daemon().name("offline-input").start(() -> readOffline(lines));
+            var libraries = new OfflineLibraryIpc(authorization, campaign, data);
+            try (libraries) {
+                while (!libraries.requiresExit()) {
+                    var input = lines.poll(100, TimeUnit.MILLISECONDS);
+                    if (input == null) continue;
+                    if (input.value() == null) break;
+                    var request = parseOffline(input.value());
+                    if (request == null) continue;
+                    if (request.operation().equals("shutdown")) {
+                        libraries.stop();
+                        send(Map.of("id", request.id(), "success", true, "result", Map.of("accepted", true)));
+                        break;
+                    }
+                    if (Set.of("get_library_status", "get_status").contains(request.operation())) {
+                        respondOffline(campaign, libraries, request);
+                    } else if (libraries.activatingOrActive()) {
+                        if (!nativeRequests.tryAcquire()) {
+                            send(Map.of("id", request.id(), "success", false, "error",
+                                    Map.of("code", "state_unavailable", "message", "Native request queue is full")));
+                            continue;
+                        }
+                        EventQueue.invokeLater(() -> {
+                            try {
+                                respondOffline(campaign, libraries, request);
+                            } finally {
+                                nativeRequests.release();
+                            }
+                        });
+                    } else {
+                        EventQueue.invokeAndWait(() -> respondOffline(campaign, libraries, request));
+                    }
                 }
             }
-            return 0;
+            var disposal = libraries.disposalStatus();
+            if (disposal != null) event("library_disposal", disposal);
+            return libraries.requiresExit() ? 1 : 0;
+        }
+    }
+
+    private static void readOffline(BlockingQueue<OfflineLine> lines) {
+        try (var input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+            try {
+                for (String line; (line = input.readLine()) != null;) lines.put(new OfflineLine(line));
+            } finally {
+                lines.put(new OfflineLine(null));
+            }
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+        } catch (IOException failure) {
+            // An unavailable stdin is equivalent to EOF for the offline owner.
         }
     }
 
@@ -157,43 +204,56 @@ public final class NativeAdapter {
                 "synchronizing", false, "executionReady", false, "windows", Window.getWindows().length);
     }
 
-    private static boolean respondOffline(Campaign campaign, OfflineLibraryIpc libraries, String line) {
+    private static OfflineRequest parseOffline(String line) {
         String id = "";
         try {
             var request = JsonParser.parseString(line).getAsJsonObject();
             id = requireString(request, "id");
             if (id.isBlank()) throw new IllegalArgumentException("Request ID required");
-            String operation = requireString(request, "operation");
+            var operation = requireString(request, "operation");
             var parameters = request.getAsJsonObject("parameters");
             if (parameters == null) throw new IllegalArgumentException("Parameters required");
+            return new OfflineRequest(id, operation, parameters);
+        } catch (RuntimeException error) {
+            send(offlineInvalidRequest(id));
+            return null;
+        }
+    }
+
+    private static Map<String, Object> offlineInvalidRequest(String id) {
+        return Map.of("id", id, "success", false, "error", Map.of("code", "invalid_request",
+                "message", "Invalid or unsupported request"));
+    }
+
+    private static void respondOffline(Campaign campaign, OfflineLibraryIpc libraries, OfflineRequest request) {
+        if (libraries.closed()) return;
+        String id = request.id();
+        String operation = request.operation();
+        try {
             if (OfflineLibraryIpc.handles(operation)) {
-                libraries.respond(id, operation, parameters, NativeAdapter::send);
-                return false;
-            }
-            if (!Set.of("get_status", "get_campaign_info", "list_maps", "list_tokens", "shutdown").contains(operation)) {
-                send(Map.of("id", id, "success", false, "error", Map.of(
-                        "code", "unsupported_operation", "message", "Operation unavailable in offline mode")));
-                return false;
+                libraries.respond(id, operation, request.parameters(),
+                        response -> libraries.sendIfOpen(() -> send(response)));
+                return;
             }
             Object result = switch (operation) {
                 case "get_status" -> offlineStatus();
                 case "get_campaign_info" -> campaign(campaign);
                 case "list_maps" -> listMaps(campaign);
-                case "list_tokens" -> listTokens(campaign, parameters);
-                case "shutdown" -> {
-                    libraries.stop();
-                    yield Map.of("accepted", true);
-                }
-                default -> throw new IllegalArgumentException("Unknown offline operation");
+                case "list_tokens" -> listTokens(campaign, request.parameters());
+                default -> null;
             };
+            if (result == null) {
+                libraries.sendIfOpen(() -> send(Map.of("id", id, "success", false, "error", Map.of(
+                        "code", "unsupported_operation", "message", "Operation unavailable in offline mode"))));
+                return;
+            }
             var response = Map.of("id", id, "success", true, "result", result);
-            if (operation.equals("list_tokens")) sendObserverStatus(response);
-            else send(response);
-            return operation.equals("shutdown");
+            libraries.sendIfOpen(() -> {
+                if (operation.equals("list_tokens")) sendObserverStatus(response);
+                else send(response);
+            });
         } catch (RuntimeException error) {
-            send(Map.of("id", id, "success", false,
-                    "error", Map.of("code", "invalid_request", "message", "Invalid or unsupported request")));
-            return false;
+            libraries.sendIfOpen(() -> send(offlineInvalidRequest(id)));
         }
     }
 
