@@ -906,6 +906,30 @@ one withheld UI dispatch, zero outbound fixture attempts, and zero
 presentation observations. The campaign hashes matched and the disposable
 stage was removed.
 
+### Reviewed PF2e Use Action regression
+
+Use the reviewed PF2e v0.16.1 qualification command above with the additional
+`-UseActionRegression` switch. This selects one named case in a fresh offline
+JVM after ordinary initialization. It runs the stored Use Action button at
+index 5 on TammyTest02 through the native parser with the original button
+context. The case preserves the fixture GM identity and checks the linked
+character record on the Player Characters map.
+
+Only this build stages the offline gameplay hook. Native trust and ownership
+checks still precede token changes. The scope accepts native property and
+Boolean state updates for tokens attached to the disposable campaign.
+The assertions compare the resulting campaign to a baseline adjusted for the
+expected Use Action effects. An intentional property write to an unrelated
+token proves the preservation check detects unintended changes. The changed
+model is discarded at the end of the case.
+
+The scope denies file writes, including save and export, and socket I/O.
+The case probes those denials, checks closure of its mutation scope, and
+requires no unexpected presentation or external effects during the macro.
+The launcher checks the source and copy hashes and removes the temporary
+build and campaign stage. This regression covers native command execution
+and local model effects in the fixture GM session.
+
 ## Isolated pursuit rehearsal (MVP 2H)
 
 With separate permission to rehearse the actual framework on the pinned

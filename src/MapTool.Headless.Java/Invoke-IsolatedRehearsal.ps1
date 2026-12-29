@@ -9,7 +9,8 @@ param(
     [switch] $PursuitGameplay,
     [switch] $CampaignDtoRoundTrip,
     [string] $ReviewedCampaignPath,
-    [string] $ReviewedRuntimeJar
+    [string] $ReviewedRuntimeJar,
+    [switch] $UseActionRegression
 )
 $ErrorActionPreference = 'Stop'
 $reviewed = $PSBoundParameters.ContainsKey('ReviewedCampaignPath') -or $PSBoundParameters.ContainsKey('ReviewedRuntimeJar')
@@ -17,6 +18,8 @@ if ($reviewed -and (!$ReviewedCampaignPath -or !$ReviewedRuntimeJar -or !$Ordina
     $CompareHostCopy -or $PursuitProfile -or $PursuitGameplay -or $CampaignDtoRoundTrip)) {
     throw 'Reviewed PF2e qualification requires ordinary initialization with the reviewed campaign and runtime paths'
 }
+if ($UseActionRegression -and !$reviewed) { throw 'Use Action requires the reviewed PF2e qualification' }
+$reviewedUseAction = $UseActionRegression.IsPresent
 $reviewedSource = $ReviewedCampaignPath
 $reviewedJar = $ReviewedRuntimeJar
 if ($CampaignDtoRoundTrip -and !$PursuitGameplay) { throw 'The DTO round trip requires pursuit gameplay.' }
@@ -46,13 +49,16 @@ try {
     if ($reviewed) {
         $stage.ReviewedProfile = 'pf2e-custom-v0-16-1'
         $stage | Add-Member -NotePropertyName ReviewedInitialization -NotePropertyValue $true
+        $stage | Add-Member -NotePropertyName ReviewedUseAction -NotePropertyValue $reviewedUseAction
+        if ($reviewedUseAction) { $buildOptions['ReviewedGameplay'] = $true }
         $build = & (Join-Path $PSScriptRoot 'Build-IsolatedHost.ps1') @buildOptions -ReviewedBuildRoot $stage.Root -ReviewedJar $reviewedJar
     }
     if ($usePursuitProfile) { Enable-IsolatedPursuitProfile $stage }
     Invoke-IsolatedPreflight $build $stage
     $report = Join-Path $stage.Root 'rehearsal.json'
     $childArguments = @($stage.Copy, $report)
-    if ($reviewed) { $childArguments += 'reviewed-pf2e-0.16.1-oninit' }
+    if ($reviewedUseAction) { $childArguments += 'reviewed-pf2e-0.16.1-use-action' }
+    elseif ($reviewed) { $childArguments += 'reviewed-pf2e-0.16.1-oninit' }
     elseif ($roundTrip) { $childArguments += 'pursuit-dto' }
     elseif ($play) { $childArguments += 'pursuit' }
     elseif ($OrdinaryInitialization) { $childArguments += 'ordinary-initialization' }
@@ -67,7 +73,7 @@ try {
                 if ((Get-Item -LiteralPath $report).Length -gt 16384) { throw 'Report exceeds maximum size' }
                 $reportJson = [IO.File]::ReadAllText($report)
             } catch { throw 'Ordinary initialization result was malformed. Outcome uncertain.' }
-            $result = ConvertFrom-OrdinaryRehearsalReport $reportJson $child.Process.ExitCode -PursuitGameplay:$play -CampaignDtoRoundTrip:$roundTrip
+            $result = ConvertFrom-OrdinaryRehearsalReport $reportJson $child.Process.ExitCode -PursuitGameplay:$play -CampaignDtoRoundTrip:$roundTrip -UseActionRegression:$reviewedUseAction
         } else {
             $result = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($report))
         }

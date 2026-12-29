@@ -73,7 +73,7 @@ function Select-PursuitMovementFields($Record, $Progress) {
 }
 
 function ConvertFrom-OrdinaryRehearsalReport([string] $Json, [int] $ExitCode, [switch] $PursuitGameplay,
-        [switch] $CampaignDtoRoundTrip) {
+        [switch] $CampaignDtoRoundTrip, [switch] $UseActionRegression) {
     if ($CampaignDtoRoundTrip -and !$PursuitGameplay) { throw 'The DTO round trip requires pursuit gameplay.' }
     if (!$Json -or $Json.Length -gt 16384 -or !$Json.TrimStart().StartsWith('{') -or !$Json.TrimEnd().EndsWith('}')) {
         throw 'Ordinary initialization result was malformed. Outcome uncertain.'
@@ -94,11 +94,11 @@ function ConvertFrom-OrdinaryRehearsalReport([string] $Json, [int] $ExitCode, [s
         outcome = @($success, 'unexpected-result', 'failed', 'uncertain-timeout', 'preparation-timeout', 'preparation-failed')
         stage = @('guard', 'archive-preflight', 'passive-runtime', 'packed-campaign-read', 'passive-campaign-install',
             'adaptive-resource-order', 'static-library-preparation', 'ordinary-effects-baseline', 'ordinary-initialization',
-            'ordinary-effects-verification', 'pursuit', 'ordinary-cleanup', 'complete')
+            'ordinary-effects-verification', 'use-action-regression', 'pursuit', 'ordinary-cleanup', 'complete')
         nativeState = @('PREPARED', 'INITIALIZING', 'READY', 'FAILED', 'STALE')
         callbackPhase = $phases
     } @('nativeFinished', 'uncertain', 'executionReady', 'nativeInitializationFlagFalse', 'runtimeHealthy',
-        'withheldUiDispatch', 'transportAlive', 'effectsVerified', 'campaignCopyUnchanged') @{
+        'withheldUiDispatch', 'transportAlive', 'effectsVerified', 'campaignCopyUnchanged', 'useActionVerified') @{
         fixtureAttempts = 10000; dispatchAttempts = 10000; presentationObservations = 10000
     }
     $effectsRecord = $null
@@ -196,6 +196,7 @@ function ConvertFrom-OrdinaryRehearsalReport([string] $Json, [int] $ExitCode, [s
         runtimeHealthy = $true; fixtureAttempts = 0; dispatchAttempts = 1; withheldUiDispatch = $true
         presentationObservations = 0; transportAlive = $false; effectsVerified = $true; campaignCopyUnchanged = $true
     }
+    if ($UseActionRegression) { $expected.useActionVerified = $true }
     $expectedEffects = @{
         verified = $true; failed = $false; begun = $true; failureStage = 'none'; acceptedWrites = 23
         completedWrites = 23; distinctProperties = 22; withheldSelfCalls = 1

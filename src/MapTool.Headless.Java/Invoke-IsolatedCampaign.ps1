@@ -170,7 +170,8 @@ function New-IsolatedJavaLaunch($Build, $Stage, [string] $Mode, [string] $MainCl
             $Stage.ReviewedProfile -ceq 'pf2e-custom-v0-16-1' -and $Mode -ceq 'rehearsal' -and
             $MainClass -ceq 'net.rptools.maptool.headless.Pf2eRehearsal' -and $Arguments.Count -eq 3 -and
             $Arguments[0] -ceq $Stage.Copy -and $Arguments[1] -ceq (Join-Path $Stage.Root 'rehearsal.json') -and
-            $Arguments[2] -ceq 'reviewed-pf2e-0.16.1-oninit'
+            (($Arguments[2] -ceq 'reviewed-pf2e-0.16.1-oninit' -and !$Stage.ReviewedUseAction) -or
+             ($Arguments[2] -ceq 'reviewed-pf2e-0.16.1-use-action' -and $Stage.ReviewedUseAction -eq $true))
         if (!$preflight -and !$qualification) {
             throw 'Reviewed fixture profile authorizes offline archive preflight only unless separately selected for initialization qualification'
         }

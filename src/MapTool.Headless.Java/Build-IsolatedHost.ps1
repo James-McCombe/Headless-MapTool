@@ -6,7 +6,8 @@ param(
     [switch] $Rehearsal,
     [switch] $Mutation,
     [string] $ReviewedBuildRoot,
-    [string] $ReviewedJar
+    [string] $ReviewedJar,
+    [switch] $ReviewedGameplay
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
@@ -34,6 +35,7 @@ if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne
 }
 $version = & $javac -version
 if ($LASTEXITCODE -ne 0 -or $version -notmatch '^javac 21(\.|$)') { throw 'Java 21 JDK required' }
+if ($ReviewedGameplay -and !$ReviewedBuildRoot) { throw 'Reviewed gameplay requires an owned rehearsal stage' }
 $buildPath = if ($ReviewedBuildRoot) { 'build' } else { 'artifacts/isolated-host/' + [Guid]::NewGuid().ToString('N') }
 $output = Join-Path $repo $buildPath
 $sources = Join-Path $output 'upstream'
@@ -84,6 +86,19 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "Synthetic initialization overlay did not apply ($extra)" }
         }
     } else {
+        if ($ReviewedGameplay) {
+            # Hook only the staged test build. Leave the production and legacy delta paths intact.
+            $original = Join-Path $PSScriptRoot 'src/main/java/net/rptools/maptool/headless/NativeTokenDeltas.java'
+            $stagedOriginals += $original
+            $target = Join-Path $sources 'NativeTokenDeltas.java'
+            $body = [IO.File]::ReadAllText($original)
+            $needle = 'public static void apply(Token token, Token.Update update, String name, Object value) {'
+            if ($body.IndexOf($needle) -lt 0 -or $body.IndexOf($needle) -ne $body.LastIndexOf($needle)) {
+                throw 'Unexpected native token delta entry point'
+            }
+            $body = $body.Replace($needle, $needle + "`n        if (OfflineGameplayScope.applyIfActive(token, update, name, value)) return;")
+            [IO.File]::WriteAllText($target, $body, [Text.UTF8Encoding]::new($false))
+        }
         # Only the campaign-based staged JVMs may use the reviewed pursuit resource order.
         $resourceDirectory = if ($Rehearsal) { "$buildPath/upstream" } else { "$buildPath/upstream/src/main/java" }
         & git apply --no-index "--directory=$resourceDirectory" (Join-Path $hostSource 'resource-order.patch')

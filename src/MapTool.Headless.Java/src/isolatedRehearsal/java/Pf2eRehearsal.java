@@ -40,6 +40,8 @@ import net.rptools.maptool.util.PersistenceUtil;
 /** One-process offline rehearsal using only the original reviewed PF2e campaign bytes. */
 public final class Pf2eRehearsal {
     private static final String REVIEWED_MODE = "reviewed-pf2e-0.16.1-oninit";
+    private static final String USE_ACTION_MODE = "reviewed-pf2e-0.16.1-use-action";
+    private static boolean useAction;
     private static ReviewedFixtureProfile reviewed;
     private static final String ORDINARY_MODE = "ordinary-initialization";
     private static final String PURSUIT_MODE = "pursuit";
@@ -87,7 +89,8 @@ public final class Pf2eRehearsal {
         Path report;
         try {
             IsolatedNetworkGuard.requireMode("offline");
-            if (args.length == 3 && REVIEWED_MODE.equals(args[2])) {
+            useAction = args.length == 3 && USE_ACTION_MODE.equals(args[2]);
+            if (args.length == 3 && (REVIEWED_MODE.equals(args[2]) || useAction)) {
                 reviewed = ReviewedFixtureProfile.load("pf2e-custom-v0-16-1");
                 // The archive preflight registry does not grant runtime authority.
                 require("774af724e9cf875a5d8ad8bcafe39a33a2d95aad80331ea61767f5511d1eb219"
@@ -448,6 +451,12 @@ public final class Pf2eRehearsal {
                 });
             }
             summary.add("pursuit", gameplay.progress());
+        }
+        if (useAction) {
+            stage = "use-action-regression";
+            EventQueue.invokeAndWait(() -> Pf2eUseAction.verify(client, grant.get()));
+            require(after.equals(settledData()) && initializedFlag());
+            summary.addProperty("useActionVerified", true);
         }
         verifyFixture(path);
         summary.addProperty("campaignCopyUnchanged", true);
