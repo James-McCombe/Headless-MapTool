@@ -29,30 +29,55 @@ final class NativeLibraryArchive {
                     "qualifiedMacroName", qualifiedMacroName, "literalRegistrationCandidates", literalRegistrationCandidates);
         }
     }
+    private static final long MAX_OFFLINE_EXPANDED_BYTES = 8L * 1024 * 1024;
+    private static final Set<String> OFFLINE_DIRECTORIES = Set.of("library/", "library/mtscript/",
+            "library/mtscript/public/");
+    private static final Pattern OFFLINE_SCRIPT = Pattern.compile("library/mtscript/public/[A-Za-z][A-Za-z0-9_-]{0,63}\\.mts");
+    private static final Set<String> OFFLINE_METADATA = Set.of("name", "namespace", "version", "authors",
+            "license", "description", "shortDescription", "allowsUriAccess");
+
     private final Map<String, Script> scripts = new TreeMap<>();
     private final Map<String, JsonElement> metadata = new TreeMap<>();
 
     static NativeLibraryArchive read(Path file, NativeAddOns.Reference reference) throws IOException {
+        return read(file, reference, false);
+    }
+
+    static void validateOffline(Path file, NativeAddOns.Reference reference) throws IOException {
+        read(file, reference, true);
+    }
+
+    private static NativeLibraryArchive read(Path file, NativeAddOns.Reference reference, boolean offline)
+            throws IOException {
         try (var input = Files.newInputStream(file)) {
             if (!new MD5Key(input).toString().equalsIgnoreCase(reference.assetKey()))
                 throw new IOException("Asset digest mismatch");
         }
         var archive = new NativeLibraryArchive();
         var names = new HashSet<String>();
+        var foldedNames = new HashSet<String>();
+        long expandedLimit = offline ? MAX_OFFLINE_EXPANDED_BYTES : MAX_EXPANDED_BYTES;
         int total = 0;
         long expanded = 0;
         try (var zip = new ZipFile(file.toFile())) {
-            if (zip.size() > MAX_ENTRIES) throw new IOException("Too many archive entries");
+            if (zip.size() > (offline ? 36 : MAX_ENTRIES)) throw new IOException("Too many archive entries");
             var entries = zip.entries();
             while (entries.hasMoreElements()) {
                 var entry = entries.nextElement();
                 String path = entry.getName();
                 if (!names.add(path)) throw new IOException("Duplicate archive entry");
+                if (offline) {
+                    if (!foldedNames.add(path.toLowerCase(Locale.ROOT)))
+                        throw new IOException("Case-equivalent archive entries");
+                    boolean supported = entry.isDirectory() ? OFFLINE_DIRECTORIES.contains(path)
+                            : path.equals("library.json") || OFFLINE_SCRIPT.matcher(path).matches();
+                    if (!supported) throw new IOException("Unsupported offline archive entry");
+                }
                 if (entry.isDirectory()) {
                     if (entry.getSize() != 0) throw new IOException("Invalid archive directory entry");
                     continue;
                 }
-                if (entry.getSize() < 0 || entry.getSize() > MAX_EXPANDED_BYTES - expanded)
+                if (entry.getSize() < 0 || entry.getSize() > expandedLimit - expanded)
                     throw new IOException("Archive expanded size exceeds limit");
                 expanded += entry.getSize();
                 // Validate every entry, including binary resources, before native import.
@@ -102,7 +127,17 @@ final class NativeLibraryArchive {
                 || !reference.namespace().equals(metadataString(info.getAsJsonObject(), "namespace"))
                 || !reference.version().equals(metadataString(info.getAsJsonObject(), "version")))
             throw new IOException("Archive identity mismatch");
+        if (offline) archive.requireOfflineMetadata(info.getAsJsonObject());
         return archive;
+    }
+
+    private void requireOfflineMetadata(JsonObject info) throws IOException {
+        if (!OFFLINE_METADATA.containsAll(info.keySet()) || metadataString(info, "name").isBlank())
+            throw new IOException("Unsupported offline library metadata");
+        var uri = info.get("allowsUriAccess");
+        if (uri != null && (!uri.isJsonPrimitive() || !uri.getAsJsonPrimitive().isBoolean() || uri.getAsBoolean()))
+            throw new IOException("Offline libraries cannot enable URI access");
+        if (scripts.isEmpty()) throw new IOException("Offline library has no stored public MTScript");
     }
 
     private static String metadataString(JsonObject metadata, String name) throws IOException {

@@ -160,3 +160,55 @@ packaged live connected lifecycle, and packaged macro execution are
 pending. The installed `0.1.0-dev.1` package, its development baseline,
 the Stage 5A artifact, the official standalone JAR, and both dependency
 locks were preserved.
+
+## Installed offline default-campaign acceptance
+
+Stage 5E.3c accepted native offline startup and read-only IPC for installed
+Headless `0.1.0-dev.2`, package SHA-256
+`967AA1F0562C5131F6C2616CC1C81CEEDFF400E9B73FB6F02D8E4D2E19AC7385`,
+under standalone lock
+`1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F`.
+The detached launcher used `-Mode Offline` and only the installed
+Headless JAR and official MapTool 1.18.9 JAR. Native startup created an
+unsaved default campaign with one Grasslands map and zero tokens. Read-only
+IPC, unsupported-operation rejection, shutdown, and owned cleanup passed.
+Four TCP samples contained no rows for the owned Java PID. The installed
+process used no test guard, and the samples do not establish OS-level
+network containment.
+
+The local capability evidence is in `artifacts/stage-5e3c/result.json`
+and its companion IPC and process logs. The immutable installed index
+and payload remain unchanged. The package stays partially validated.
+Packaged live connected lifecycle, native macro execution, and installed
+external-library preparation remain pending.
+
+## Guarded offline library preparation
+
+Stage 5E.4b verified internal preparation of a reviewed external
+`.mtlib` using the scoped native importer. The deterministic fixture
+`Headless preparation fixture` uses namespace `org.headless.preparation`,
+version `1.0.0`, and one inert stored MTScript macro named `probe`.
+Its SHA-256 is
+`7DAF9302401D02C50DB07EA5954570E043DDB7CECE0595F103C93DFF3981747A`;
+its native archive asset key is `7e082385d9de6358d65128705e39244b`.
+The fixture generator and guarded process driver are in
+[Test-NativeOfflineLibraryPreparation.py](../src/MapTool.Headless.Java/Test-NativeOfflineLibraryPreparation.py).
+
+The prepared model binds the exact staged archive to one owned session
+and its native campaign. The initial local profile admits bounded public
+MTScript files and basic metadata. It rejects lifecycle metadata, URI
+access, path ambiguity and unapproved identity changes before native
+preparation. Native assets stay in a scoped lookup. Preparation and
+inspection leave the campaign, maps, tokens and datastore unchanged.
+Guarded tests observed no registration, execution, client, server,
+or desktop renderer initialization. The production offline IPC allowlist
+is unchanged. The test fixture and guard remain outside production output.
+
+The separate development build compiled 84 units into 265 classes using
+the verified standalone MapTool JAR. Three preparation classes were
+added and only the shared archive reader changed relative to `dev.2`.
+The change has no new runtime dependency or packaged identity. The next
+increment can add explicit preparation authorization and read-only
+prepared-state inspection to the offline adapter. Active registration,
+initialization and macro execution require separate authority and
+validation.
