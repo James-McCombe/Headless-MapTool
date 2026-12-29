@@ -86,6 +86,7 @@ Those remain [backlog work](../BACKLOG.md#framework-regression).
 - [Pathfinding](NATIVE-PATHFINDING.md) explains preview walkers, topology, movement work limits and offline parity evidence.
 - [Mutation assessment](NATIVE-MUTATION-ASSESSMENT.md) records movement, initiative, refresh guarantees and limitations.
 - [Framework compatibility](NATIVE-FRAMEWORK-COMPATIBILITY.md) retains initialization, resource ordering, asset and presentation findings.
+- [Offline add-on lifecycle](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md) records native registration, callback completion, datastore ownership and teardown.
 - [Reuse assessment](REUSE-ASSESSMENT.md), [native Headless reuse](REUSE-HEADLESS.md), [upstream reuse](REUSE-UPSTREAM.md) and [Burguer assessment](REUSE-BURGUER.md) preserve evaluated options and upstream contribution opportunities.
 
 These records include earlier experiments and known failures. Treat their historical claims as scoped to the stated revision and test. See [historical provenance](../CHANGELOG.md#historical-reference-index) for decisions and records that remain cross-project.
