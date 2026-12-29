@@ -56,7 +56,7 @@ public final class CampaignPreflight {
         }
     }
 
-    private static String verifyReviewed(Path campaign, ReviewedFixtureProfile profile) throws IOException {
+    static String verifyReviewed(Path campaign, ReviewedFixtureProfile profile) throws IOException {
         require(System.getProperty(FIXTURE_PROFILE_PROPERTY) == null, "legacy profile cannot be combined");
         Path root = Path.of(System.getProperty("isolated.root")).toRealPath();
         require(campaign.toAbsolutePath().normalize().equals(root.resolve("campaign/ReviewedCampaign.cmpgn"))

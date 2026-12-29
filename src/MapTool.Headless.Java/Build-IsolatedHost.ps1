@@ -4,7 +4,9 @@ param(
     [Parameter(Mandatory)] [string] $MapToolApp,
     [Parameter(Mandatory)] [string] $UpstreamSource,
     [switch] $Rehearsal,
-    [switch] $Mutation
+    [switch] $Mutation,
+    [string] $ReviewedBuildRoot,
+    [string] $ReviewedJar
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
@@ -18,6 +20,12 @@ if ($Rehearsal) {
     $expected = '8F80CA8E5D5C3CDDBFC4DB26F0BAF104B0408413289642A850CB381D87C85E4C'
 }
 $jar = Join-Path $repo 'MapTool-1.18.9.jar'
+if ($ReviewedBuildRoot -or $ReviewedJar) {
+    if (!$Rehearsal -or $Mutation -or !$ReviewedBuildRoot -or !$ReviewedJar) { throw 'Expected an isolated rehearsal build' }
+    $repo = (Resolve-Path -LiteralPath $ReviewedBuildRoot).Path
+    if ((Split-Path -Leaf $repo) -cnotmatch '^maptool-isolated-[0-9a-f]{32}$') { throw 'Expected an owned build directory' }
+    $jar = (Resolve-Path -LiteralPath $ReviewedJar).Path
+}
 $java = (Resolve-Path -LiteralPath (Join-Path $JavaHome 'bin/java.exe')).Path
 $javac = (Resolve-Path -LiteralPath (Join-Path $JavaHome 'bin/javac.exe')).Path
 if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne
@@ -26,7 +34,7 @@ if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne
 }
 $version = & $javac -version
 if ($LASTEXITCODE -ne 0 -or $version -notmatch '^javac 21(\.|$)') { throw 'Java 21 JDK required' }
-$buildPath = 'artifacts/isolated-host/' + [Guid]::NewGuid().ToString('N')
+$buildPath = if ($ReviewedBuildRoot) { 'build' } else { 'artifacts/isolated-host/' + [Guid]::NewGuid().ToString('N') }
 $output = Join-Path $repo $buildPath
 $sources = Join-Path $output 'upstream'
 $classes = Join-Path $output 'classes'

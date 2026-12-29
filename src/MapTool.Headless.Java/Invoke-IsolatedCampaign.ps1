@@ -163,10 +163,17 @@ function New-IsolatedJavaLaunch($Build, $Stage, [string] $Mode, [string] $MainCl
     if ($Mode -cnotin @('offline', 'host', 'rehearsal', 'client')) { throw 'Invalid isolated process mode' }
     if (($Mode -ceq 'client' -and ($Port -lt 1 -or $Port -gt 65535)) -or
         ($Mode -cne 'client' -and $Port -ne 0)) { throw 'Invalid isolated client port' }
-    if ($Stage.PSObject.Properties['ReviewedProfile'] -and $Stage.ReviewedProfile -and
-        ($Mode -cne 'offline' -or $MainClass -cne 'net.rptools.maptool.headless.CampaignPreflight' -or
-         $Arguments.Count -ne 2 -or $Arguments[0] -cne $Stage.Copy -or $Arguments[1] -cne $Stage.ReviewedProfile)) {
-        throw 'Reviewed fixture profile authorizes offline archive preflight only'
+    if ($Stage.PSObject.Properties['ReviewedProfile'] -and $Stage.ReviewedProfile) {
+        $preflight = $Mode -ceq 'offline' -and $MainClass -ceq 'net.rptools.maptool.headless.CampaignPreflight' -and
+            $Arguments.Count -eq 2 -and $Arguments[0] -ceq $Stage.Copy -and $Arguments[1] -ceq $Stage.ReviewedProfile
+        $qualification = $Stage.PSObject.Properties['ReviewedInitialization'] -and $Stage.ReviewedInitialization -eq $true -and
+            $Stage.ReviewedProfile -ceq 'pf2e-custom-v0-16-1' -and $Mode -ceq 'rehearsal' -and
+            $MainClass -ceq 'net.rptools.maptool.headless.Pf2eRehearsal' -and $Arguments.Count -eq 3 -and
+            $Arguments[0] -ceq $Stage.Copy -and $Arguments[1] -ceq (Join-Path $Stage.Root 'rehearsal.json') -and
+            $Arguments[2] -ceq 'reviewed-pf2e-0.16.1-oninit'
+        if (!$preflight -and !$qualification) {
+            throw 'Reviewed fixture profile authorizes offline archive preflight only unless separately selected for initialization qualification'
+        }
     }
     $processRoot = Join-Path $Stage.Root $Mode
     $processData = Join-Path $processRoot 'data'

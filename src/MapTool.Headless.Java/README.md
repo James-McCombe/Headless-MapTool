@@ -875,6 +875,37 @@ execution. Stop on any failure or uncertain outcome. The synthetic tests run
 under `Test-IsolatedCampaign.ps1 @native`. See the
 [effect checks](../../docs/HEADLESS-RUNTIME-INVESTIGATION.md#offline-pf2e-ordinary-initialization-6c3c).
 
+### Reviewed PF2e v0.16.1 initialization qualification
+
+The separate qualification command below uses the existing socket-free
+ordinary rehearsal. It requires explicit approval for the reviewed save and
+the pinned MCP MapTool 1.18.9 JAR. The archive profile itself remains
+preflight only. The native entry point separately pins the approved campaign
+digest before reading or installing the campaign.
+
+```powershell
+.\src\MapTool.Headless.Java\Invoke-IsolatedRehearsal.ps1 @native -OrdinaryInitialization `
+    -ReviewedCampaignPath 'C:\path\to\pf2eTestCampaign-current-v0.16.1.cmpgn' `
+    -ReviewedRuntimeJar 'C:\path\to\MapTool-1.18.9.jar'
+```
+
+The launcher stages the save and build together and checks both campaign
+copies during cleanup. Reviewed qualification uses a short build path inside
+the disposable stage to stay within Windows path limits when patching walker
+sources. Legacy rehearsals use their existing build path. The reviewed artifact uses the
+existing ordinary effect contract. The native rehearsal checks completion,
+representative MTScript and JavaScript registrations, restored enabled
+sources, the withheld self-targeted UI refresh, and preservation of other
+campaign state. A deviation stops qualification. A successful report covers
+ordinary offline initialization only.
+
+The first qualification of the reviewed v0.16.1 save on the pinned runtime
+completed with 23 writes to 22 distinct properties, 50 reused GM buttons,
+one reused campaign button, and no created buttons. The report recorded
+one withheld UI dispatch, zero outbound fixture attempts, and zero
+presentation observations. The campaign hashes matched and the disposable
+stage was removed.
+
 ## Isolated pursuit rehearsal (MVP 2H)
 
 With separate permission to rehearse the actual framework on the pinned

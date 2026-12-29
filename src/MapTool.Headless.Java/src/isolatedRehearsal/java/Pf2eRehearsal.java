@@ -39,6 +39,8 @@ import net.rptools.maptool.util.PersistenceUtil;
 
 /** One-process offline rehearsal using only the original reviewed PF2e campaign bytes. */
 public final class Pf2eRehearsal {
+    private static final String REVIEWED_MODE = "reviewed-pf2e-0.16.1-oninit";
+    private static ReviewedFixtureProfile reviewed;
     private static final String ORDINARY_MODE = "ordinary-initialization";
     private static final String PURSUIT_MODE = "pursuit";
     private static final String NAMESPACE = "ca.pz2e";
@@ -85,6 +87,14 @@ public final class Pf2eRehearsal {
         Path report;
         try {
             IsolatedNetworkGuard.requireMode("offline");
+            if (args.length == 3 && REVIEWED_MODE.equals(args[2])) {
+                reviewed = ReviewedFixtureProfile.load("pf2e-custom-v0-16-1");
+                // The archive preflight registry does not grant runtime authority.
+                require("774af724e9cf875a5d8ad8bcafe39a33a2d95aad80331ea61767f5511d1eb219"
+                        .equals(reviewed.campaignSha256()) && !reviewed.needsInit()
+                        && "ca.pz2e".equals(reviewed.namespace()) && "0.16.1".equals(reviewed.version())
+                        && System.getProperty("isolated.fixture.profile") == null);
+            }
             campaignDtoRoundTrip = args.length == 3 && "pursuit-dto".equals(args[2]);
             pursuit = campaignDtoRoundTrip || (args.length == 3 && PURSUIT_MODE.equals(args[2]));
             if (args.length == 4) {
@@ -94,7 +104,7 @@ public final class Pf2eRehearsal {
                 require(!adaptiveTransfer || System.getProperty("isolated.pursuit.nativeResourceOrder") == null);
                 transfer = adaptiveTransfer ? args[3].substring("adaptive-".length()) : args[3];
             }
-            require((args.length == 2 || (args.length == 3 && (ORDINARY_MODE.equals(args[2]) || pursuit))
+            require((args.length == 2 || (args.length == 3 && (ORDINARY_MODE.equals(args[2]) || pursuit || reviewed != null))
                     || transfer != null) && ((!pursuit && transfer == null)
                     || "pf2e-pursuit".equals(System.getProperty("isolated.fixture.profile")))
                     && GraphicsEnvironment.isHeadless()
@@ -154,11 +164,19 @@ public final class Pf2eRehearsal {
         System.exit(exit);
     }
 
+    private static void verifyFixture(Path path) throws java.io.IOException {
+        if (reviewed == null) CampaignPreflight.verify(path);
+        else CampaignPreflight.verifyReviewed(path, reviewed);
+    }
+
+    private static String addonVersion() { return reviewed == null ? VERSION : reviewed.version(); }
+    private static String assetKey() { return reviewed == null ? ASSET : reviewed.assetKey(); }
+
     private static JsonObject run(Path path) throws Exception {
         stage = "archive-preflight";
         require(path.toAbsolutePath().normalize().startsWith(Path.of(System.getProperty("isolated.root")))
-                && path.getFileName().toString().equals("pf2eTestCampaign.cmpgn"));
-        CampaignPreflight.verify(path);
+                && path.getFileName().toString().equals(reviewed == null ? "pf2eTestCampaign.cmpgn" : "ReviewedCampaign.cmpgn"));
+        verifyFixture(path);
         var effects = ordinary ? new Pf2eEffects(transfer != null) : null;
         var client = pursuit ? new NativeFixtureClient.Pursuit(effects) : new NativeFixtureClient(effects);
         if (ordinary) {
@@ -191,16 +209,17 @@ public final class Pf2eRehearsal {
                 JsonFormat.parser().merge(input, manifestBuilder);
             }
             manifest = manifestBuilder.build();
-            try (var input = packed.getFileAsInputStream("libraries/assets/" + ASSET)) {
+            try (var input = packed.getFileAsInputStream("libraries/assets/" + assetKey())) {
                 archive = input.readAllBytes();
             }
         }
-        require(manifest.getLibrariesCount() == 1 && manifest.getLibraries(0).getMd5Hash().equals(ASSET)
+        require(manifest.getLibrariesCount() == 1 && manifest.getLibraries(0).getMd5Hash().equals(assetKey())
                 && manifest.getLibraries(0).getDetails().getNamespace().equals(NAMESPACE)
-                && manifest.getLibraries(0).getDetails().getVersion().equals(VERSION));
+                && manifest.getLibraries(0).getDetails().getVersion().equals(addonVersion()));
+        if (reviewed != null) require(reviewed.librarySha256().equals(NativeConnectedFixtureClient.sha256(archive)));
         if (pursuit || transfer != null) require(NativeConnectedFixtureClient.PF2E_ARCHIVE_SHA256.equals(
                 NativeConnectedFixtureClient.sha256(archive)));
-        CampaignPreflight.verify(path);
+        verifyFixture(path);
         if ("consumer".equals(transfer)) {
             var saved = data;
             data = Pf2eFrameTransfer.read(System.in, saved);
@@ -241,16 +260,16 @@ public final class Pf2eRehearsal {
         stage = "static-library-preparation";
         var parameters = new JsonObject();
         parameters.addProperty("namespace", NAMESPACE);
-        parameters.addProperty("assetKey", ASSET);
+        parameters.addProperty("assetKey", assetKey());
         long deadline = Math.min(System.nanoTime() + TimeUnit.SECONDS.toNanos(ordinary ? 130 : 55),
                 processDeadline - TimeUnit.SECONDS.toNanos(ordinary ? 140 : 30));
         EventQueue.invokeAndWait(() -> {
             lastPreparation = readPreparationStatus(parameters, archive.length);
-            NativeLibraryAssets.header(AssetTransferHeaderDto.newBuilder().setId(ASSET).setName("reviewed-addon")
+            NativeLibraryAssets.header(AssetTransferHeaderDto.newBuilder().setId(assetKey()).setName("reviewed-addon")
                     .setSize(archive.length).build());
             lastPreparation = readPreparationStatus(parameters, archive.length);
             if (!lastPreparation.state().equals("receiving")) return;
-            NativeLibraryAssets.chunk(AssetChunkDto.newBuilder().setId(ASSET)
+            NativeLibraryAssets.chunk(AssetChunkDto.newBuilder().setId(assetKey())
                     .setData(ByteString.copyFrom(archive)).build());
             lastPreparation = readPreparationStatus(parameters, archive.length);
         });
@@ -278,7 +297,7 @@ public final class Pf2eRehearsal {
         var nativeResult = new AtomicReference<NativeExecution.Initialization>();
         EventQueue.invokeAndWait(() -> {
             existingButtons.set(buttonInventory(persisted.campaign));
-            var identity = new NativeAddOns.Reference(NAMESPACE, VERSION, ASSET);
+            var identity = new NativeAddOns.Reference(NAMESPACE, addonVersion(), assetKey());
             var authorization = NativeExecution.authorize(client, parameters, Set.of(identity),
                     NativeExecution.Scope.ORDINARY_ONLY);
             nativeResult.set(NativeExecution.initialize(authorization));
@@ -325,7 +344,7 @@ public final class Pf2eRehearsal {
             summary.addProperty("macroInventoriesUnchanged", buttonsUnchanged.get());
             summary.addProperty("runtimeHealthy", runtimeHealthy);
             if (expected) observeRejectedWrite(summary, attempts.getFirst(), data);
-            CampaignPreflight.verify(path);
+            verifyFixture(path);
             summary.addProperty("campaignCopyUnchanged", true);
             EventQueue.invokeAndWait(NativeLibraryAssets::close);
             client.close();
@@ -348,11 +367,12 @@ public final class Pf2eRehearsal {
         EventQueue.invokeAndWait(() -> {
             require(client.attempts().isEmpty() && StageOne.failure.get() == null && client.getCampaign() == campaign);
             requirePursuitMap(client);
-            var identity = new NativeAddOns.Reference(NAMESPACE, VERSION, ASSET);
+            var identity = new NativeAddOns.Reference(NAMESPACE, addonVersion(), assetKey());
             require(NativeAddOns.isOnlyReference(identity));
             var authorization = NativeExecution.authorize(client, parameters, Set.of(identity),
                     NativeExecution.Scope.ORDINARY_ONLY);
             grant.set(authorization);
+            if (reviewed != null) verifyRegistration(false);
             effects.begin(baseline, campaign);
             stage = "ordinary-initialization";
             ordinaryInitialization = NativeExecution.initialize(authorization);
@@ -385,8 +405,9 @@ public final class Pf2eRehearsal {
                     initialization.uncertain(), executionReady.get(), flagFalse, StageOne.failure.get() == null,
                     client.attempts().isEmpty(), expectedWithholding(initialization.dispatchAttempts()), observations.get()));
             require(client.getCampaign() == campaign && NativeAddOns.isOnlyReference(
-                    new NativeAddOns.Reference(NAMESPACE, VERSION, ASSET)));
+                    new NativeAddOns.Reference(NAMESPACE, addonVersion(), assetKey())));
             effects.verify(after, campaign);
+            if (reviewed != null) verifyRegistration(true);
             requirePursuitMap(client);
             if (transfer != null) {
                 var evidence = effects.frameEligibility(after);
@@ -428,7 +449,7 @@ public final class Pf2eRehearsal {
             }
             summary.add("pursuit", gameplay.progress());
         }
-        CampaignPreflight.verify(path);
+        verifyFixture(path);
         summary.addProperty("campaignCopyUnchanged", true);
 
         stage = "ordinary-cleanup";
@@ -443,6 +464,16 @@ public final class Pf2eRehearsal {
         summary.addProperty("outcome", pursuit ? "pursuit-complete" : "ordinary-complete");
         summary.addProperty("stage", "complete");
         return summary;
+    }
+
+    private static void verifyRegistration(boolean expected) {
+        var functions = net.rptools.maptool.client.functions.UserDefinedMacroFunctions.getInstance();
+        for (String name : List.of("ca.pz2e.Roll_Initiative", "ca.pz2e.Load_Addon_JSON")) {
+            require(functions.isFunctionDefined(name) == expected);
+        }
+        for (String name : List.of("js.ca.pz2e.generic_use_action", "js.ca.pz2e.view_inventory")) {
+            require(net.rptools.maptool.client.script.javascript.JSMacro.isFunctionDefined(name) == expected);
+        }
     }
 
     private static void addAdaptiveEvidence(JsonObject evidence, boolean target) {
