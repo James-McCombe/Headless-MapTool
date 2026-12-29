@@ -11,6 +11,7 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $buildPath = 'artifacts/native-headless'
 $productionBuild = $Action -eq 'BuildProduction'
+$upstreamOverlaySha256 = '8F80CA8E5D5C3CDDBFC4DB26F0BAF104B0408413289642A850CB381D87C85E4C'
 $livePhases = @{ LiveObserve = 'observe'; LiveRun = 'run'; LiveVerify = 'verify' }
 $livePhase = $livePhases[$Action]
 $restrictedOffline = $Action -in @('TestMutationSafety', 'TestInitiativeAdvance', 'TestTokenMovement', 'TestGameplay', 'TestLauncher', 'ExportProbe')
@@ -58,8 +59,7 @@ try {
         if ($sourceHash) { $sourceHash.AppendData($bytes) }
         [IO.File]::WriteAllBytes($target, $bytes)
     }
-    if ($sourceHash -and [BitConverter]::ToString($sourceHash.GetHashAndReset()).Replace('-', '') -ne
-            '8F80CA8E5D5C3CDDBFC4DB26F0BAF104B0408413289642A850CB381D87C85E4C') {
+    if ($sourceHash -and [BitConverter]::ToString($sourceHash.GetHashAndReset()).Replace('-', '') -ne $upstreamOverlaySha256) {
         throw 'Native overlay inputs do not match the pinned MapTool source'
     }
 } finally { if ($sourceHash) { $sourceHash.Dispose() } }
@@ -87,11 +87,43 @@ if (!$productionBuild) {
 # Use a source argument file to keep all native and preview paths within Windows command limits.
 $sourceList = Join-Path $build ('sources-' + [Guid]::NewGuid().ToString('N') + '.args')
 [IO.File]::WriteAllLines($sourceList, [string[]]($sources | ForEach-Object { '"' + $_.Replace('\', '/') + '"' }), [Text.UTF8Encoding]::new($false))
-& $javac '-proc:none' '-encoding' 'UTF-8' '-cp' $classpath '-d' $classes "@$sourceList"
+$compilerFlags = @('-proc:none', '-encoding', 'UTF-8')
+& $javac @compilerFlags '-cp' $classpath '-d' $classes "@$sourceList"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Assert-NoStockWalkerClasses $classes
 if ($productionBuild) {
+    . (Join-Path $PSScriptRoot 'ProductionArtifact.ps1')
+    $revision = & git -C $repo rev-parse HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the Headless MapTool source revision' }
+    $changes = @(& git --no-optional-locks -C $repo status --porcelain=v1 --untracked-files=normal)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot determine the Headless MapTool source state' }
+    $compilerVersion = & $javac -version
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the Java compiler' }
+    $manifest = [ordered]@{
+        schema = 1
+        artifact = Split-Path -Leaf $build
+        classes = 'classes'
+        classesSha256 = Get-ProductionTreeHash $classes
+        mapToolVersion = '1.18.9'
+        mapToolJarSha256 = (Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash
+        companions = @($dependencies | ForEach-Object {
+            [ordered]@{ name = Split-Path -Leaf $_; sha256 = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash }
+        })
+        upstreamRevision = '0016acbddd8958a588caa0c8faaee862420251e9'
+        upstreamOverlaySha256 = $upstreamOverlaySha256
+        nativePatchSha256 = (Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash
+        walkerPatchSha256 = (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $previewSources) 'walker.patch') -Algorithm SHA256).Hash
+        headlessRevision = $revision
+        dirty = $changes.Count -gt 0
+        sourceSets = @('upstream overlay', 'generated preview walkers', 'src/main/java', 'src/isolatedPathfinding/java')
+        compiledSourceSha256 = Get-ProductionFileSetHash $repo $sources
+        javac = $compilerVersion
+        compilerFlags = $compilerFlags
+    }
+    $manifestPath = Join-Path $build 'production.json'
+    [IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
     Write-Host "Production classes: $classes"
+    Write-Host "Production manifest: $manifestPath"
     return
 }
 if ($Action -eq 'Build') { return }

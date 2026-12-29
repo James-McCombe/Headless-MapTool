@@ -84,6 +84,35 @@ flags and isolated session paths. The C# launcher continues to use
 `artifacts/native-headless/classes` from `Build`. Development, test and
 restricted launch actions keep their existing source inputs and output paths.
 
+### Select and launch a production artifact
+
+`BuildProduction` also prints the path to `production.json`. The manifest
+records the class tree digest, pinned MapTool JAR and ordered companion JAR
+hashes, upstream revision and overlay hashes, and the Headless MapTool Git
+revision, dirty state, compiled-source digest and Java compiler settings.
+An artifact marked dirty represents the compiled working-tree inputs.
+
+Pass the directory containing that manifest to the standalone launcher.
+Use the existing `MAPTOOL_HOST`, `MAPTOOL_PORT`, `MAPTOOL_USERNAME` and
+`MAPTOOL_GM_PASSWORD` environment settings for an authorized session.
+
+```powershell
+.\src\MapTool.Headless.Java\Start-NativeProduction.ps1 `
+    -ProductionArtifact 'C:\path\to\production-<id>' `
+    -JavaHome $javaHome -MapToolApp $mapToolApp
+```
+
+The launcher verifies the selected classes, standalone JAR and companion JARs
+before starting the read-only native adapter. Stdin and stdout carry its
+existing JSON-lines protocol. Send the `shutdown` request or close stdin to
+end the session. Each launch creates a separate session data directory under
+the selected artifact for diagnostics.
+
+The manifest is a local integrity and provenance record. Independent
+distribution still requires the standalone release JAR, the matching
+companion JARs and a Java 21 installation. The two fixture client types
+referenced by production code remain in the production source set.
+
 `TestGameplay` takes no client arguments. It runs the [synthetic callback
 proofs](../../docs/NATIVE-MUTATION-ASSESSMENT.md#offline-synthetic-gameplay-evidence-mvp-2h)
 with isolated preferences and the Java 21 offline network guard. It then
