@@ -210,6 +210,21 @@
             "enum": ["connected", "offline"]
           }
         },
+        "implementedCapabilities": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "nativeDefaultCampaign",
+              "libraryPreparation",
+              "preparedLibraryInspection",
+              "explicitLibraryActivation",
+              "initializationLifecycleReporting",
+              "nativeTeardown"
+            ]
+          }
+        },
         "status": {
           "enum": [
             "untested",

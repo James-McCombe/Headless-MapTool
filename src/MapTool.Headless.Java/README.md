@@ -1,9 +1,12 @@
 # Native MapTool GM client
 
 For the portable installed runtime, see [installed launcher selection](../../docs/DISTRIBUTION.md#start-the-installed-prototype).
-Connected mode is the default. Explicit offline mode requires the exact
-admitted `0.1.0-dev.2` installation and excludes connection settings and
-credential forwarding.
+Connected mode is the default. Explicit offline mode accepts the exact
+admitted `0.1.0-dev.2` or `0.1.0-dev.3` installation and excludes
+connection settings and credential forwarding. Dev.3 selection and mode
+forwarding have process-double coverage. Library activation and teardown
+have guarded development evidence. Installed dev.3 runtime qualification
+is pending, and mode selection supplies no activation grant.
 
 Use the [Headless root README](../../README.md) for standalone build and launch,
 [the process interface](../../docs/PROTOCOL.md) for JSON lines, and

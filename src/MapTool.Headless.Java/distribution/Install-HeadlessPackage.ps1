@@ -29,6 +29,15 @@ $admissions = @{
         StartupModes = @('connected', 'offline')
         LegacyIndex = $false
     }
+    '0.1.0-dev.3' = @{
+        PackageSha256 = '79E9B926752BF5FCB0F2CE5F18B13676DE93E700B7579705AD1BFF76029EBE44'
+        ManifestSha256 = 'C937D5D3EE431DE53C0A31F64267036E232608C8010D5CD09AD9EF0FE0112E42'
+        LockId = '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F'
+        StartupModes = @('connected', 'offline')
+        ImplementedCapabilities = @('nativeDefaultCampaign', 'libraryPreparation', 'preparedLibraryInspection',
+            'explicitLibraryActivation', 'initializationLifecycleReporting', 'nativeTeardown')
+        LegacyIndex = $false
+    }
 }
 $admission = $admissions[$Version]
 if ($Version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+-dev\.[1-9][0-9]*$' -or
@@ -58,6 +67,14 @@ function Read-VerifiedHeadlessPackage([string] $Directory) {
         throw 'Headless package metadata does not bind the selected installation.'
     }
     $metadata
+}
+
+function New-HeadlessCapability([string] $Status, [string] $Scope, [string] $EvidenceRef) {
+    [ordered]@{
+        status = $Status
+        scope = $Scope
+        evidence = @(if ($EvidenceRef) { [ordered]@{ kind = 'automated'; ref = $EvidenceRef } })
+    }
 }
 
 function New-HeadlessCompatibilityIndex {
@@ -95,7 +112,32 @@ function New-HeadlessCompatibilityIndex {
     }
     # Keep the original immutable index and its evidence verbatim. Only new
     # indexes carry explicit startup modes and the evidence for their own bytes.
-    if (!$admission.LegacyIndex) {
+    if ($admission.ContainsKey('ImplementedCapabilities')) {
+        $entry = $index.combinations[0]
+        $entry.startupModes = $admission.StartupModes
+        $entry.implementedCapabilities = $admission.ImplementedCapabilities
+        $entry.capabilities.Remove('socketFreeIpc')
+        $entry.capabilities.archiveIntegrity = New-HeadlessCapability 'validated' `
+            'Deterministic package and exact equivalence to the accepted development class tree.' `
+            'Stage 5E.6a clean build and package verification'
+        $entry.capabilities.developmentOfflineIpc = New-HeadlessCapability 'validated' `
+            'Guarded native offline startup and preparation and inspection IPC in the equivalent development class tree.' `
+            'Stage 5E.5e preparation IPC regression'
+        $entry.capabilities.developmentActivationIpc = New-HeadlessCapability 'validated' `
+            'Guarded approved activation and actual callback completion for the reviewed marker archive.' `
+            'Stage 5E.5e activation IPC validation'
+        $entry.capabilities.developmentTeardown = New-HeadlessCapability 'validated' `
+            'Guarded native disposal with bounded cancellation and documented uncertain outcomes.' `
+            'Stage 5E.5d guarded teardown'
+        $entry.capabilities.installedOfflineStartup = New-HeadlessCapability 'untested' `
+            'Native offline startup through the dev.3 installed launcher.'
+        $entry.capabilities.installedLibraryLifecycle = New-HeadlessCapability 'untested' `
+            'Preparation, activation, initialization reporting and teardown through the dev.3 installed launcher.'
+        $entry.capabilities.macroExecution = New-HeadlessCapability 'unsupported' `
+            'General-purpose native macro execution is outside this package contract.'
+        $entry.limitations[0] = 'Reference development validation used Eclipse Adoptium Temurin 21.0.13.1+2-LTS on Windows x64.'
+        $entry.limitations += 'Installed dev.3 runtime qualification is pending.'
+    } elseif (!$admission.LegacyIndex) {
         $entry = $index.combinations[0]
         $entry.startupModes = $admission.StartupModes
         $entry.capabilities.Remove('socketFreeIpc')
@@ -148,7 +190,7 @@ function Read-HeadlessInstallation([string] $Directory, [string] $Outcome) {
     $entry = $index.combinations[0]
     $startupModes = if ($entry.PSObject.Properties['startupModes']) { $entry.startupModes } else { 'connected' }
     $dependency = Resolve-HeadlessStandalone $manifest $Directory
-    [pscustomobject]@{
+    $resolved = [ordered]@{
         Outcome = $Outcome
         Version = $Version
         PackageSha256 = $PackageSha256
@@ -163,6 +205,12 @@ function Read-HeadlessInstallation([string] $Directory, [string] $Outcome) {
         CompanionCount = $dependency.Companions.Count
         ClassPath = (Join-Path $Directory $jarName) + ';' + $dependency.ClassPath
     }
+    if ($admission.ContainsKey('ImplementedCapabilities')) {
+        $resolved.ImplementedCapabilities = @($entry.implementedCapabilities)
+        $resolved.Capabilities = $entry.capabilities
+        $resolved.ValidationStatus = $entry.status
+    }
+    [pscustomobject]$resolved
 }
 
 $root = (Get-MapToolPlainItem $InstallationRoot $true).FullName

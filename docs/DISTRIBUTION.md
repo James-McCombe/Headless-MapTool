@@ -238,9 +238,10 @@ Overall compatibility is **partially validated**. The package has verified
 class equivalence, archive integrity and reproducibility. Installed
 `dev.3` startup and activation and packaged live connected lifecycle are
 pending. Accepted installed default-campaign startup belongs to
-`dev.2`. The Stage 5E.5e activation arguments and separate approval still
-need forwarding and acceptance through the installed launcher.
-Promotion remains a separate increment under the same selectable
+`dev.2`. The installed tools admit the exact dev.3 tuple and expose its
+implementation capabilities separately from validation evidence. Startup
+selection forwards only native mode. Library startup arguments and
+approval forwarding remain separate work. Promotion remains a separate increment under the same selectable
 installation root. Installed `dev.1` and `dev.2` remain selectable by
 their own identities. See [dev.3 validation](PRODUCTION-VALIDATION.md#headless-dev3-package-validation)
 and the [offline activation contract](PROTOCOL.md#offline-library-activation-approval-and-lifecycle).
@@ -362,7 +363,7 @@ from the distribution directory into `<installation-root>/tools/`.
 - `MapToolDependencies.ps1`
 - `StandaloneAcquisition.ps1`
 
-Use the same revision of all four tools for either installed version.
+Use the same revision of all four tools for every selected package.
 The launcher uses the installed package's lock and index. Launch tooling
 does not need the development package, source checkout or desktop MapTool.
 From any working directory, start Windows PowerShell 5.1 with the
@@ -391,10 +392,11 @@ verified installed Headless JAR followed by the locked standalone JAR.
 
 ### Select offline mode
 
-Connected is the default for both versions. Use `-Mode Connected` to
-select it explicitly. Use `-Mode Offline` with the reviewed `dev.2` pin
-to forward the native `--mode offline` argument. Use the configured
-installation root and tools shown above.
+Connected remains the default. Use `-Mode Connected` to select it
+explicitly. Use `-Mode Offline` with the exact reviewed `dev.2` or `dev.3`
+selection to forward the native `--mode offline` argument. The example
+uses the accepted installed `dev.2` pin. Select the [dev.3 tuple](#headless-010-dev3-development-package)
+only after owner-authorized promotion.
 
 ```powershell
 & $powershell -NoProfile -NonInteractive -File $script `
@@ -410,6 +412,25 @@ fails before a session is created. The launcher prepares a fresh, empty
 native data directory and keeps launcher diagnostics and Java temporary
 files in separate session locations. See the
 [offline IPC contract](PROTOCOL.md#explicit-offline-mode).
+
+### Dev.3 capability metadata
+
+Resolution returns `StartupModes` and, for dev.3,
+`ImplementedCapabilities`, `Capabilities`, and `ValidationStatus`. The
+installed compatibility index distinguishes native default-campaign
+creation, library preparation and inspection, explicit activation,
+initialization reporting, and teardown from their validation status.
+The guarded development cases supply the activation and teardown
+evidence. Installed dev.3 startup and library lifecycle and packaged
+live connected lifecycle remain pending. General-purpose macro
+execution is unsupported. The launcher checks the exact admitted index
+before starting Java, so edited capability claims cannot grant authority.
+
+The independently copied launcher tools still use the same two-JAR
+classpath beneath the selected root. Offline mode forwards no
+connection settings, GM credential, library path, or activation
+approval. A future installed library workflow requires explicit,
+separately reviewed forwarding and acceptance.
 
 ### Process and session contract
 

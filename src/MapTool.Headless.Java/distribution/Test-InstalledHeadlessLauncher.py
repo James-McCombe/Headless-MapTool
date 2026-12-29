@@ -13,10 +13,12 @@ import tempfile
 
 PACKAGE = "E724DC195C03E4ACCB553C44F78BA6969891A90CB46D9BECC3D7AFB02ED51072"
 DEV2 = "967AA1F0562C5131F6C2616CC1C81CEEDFF400E9B73FB6F02D8E4D2E19AC7385"
+DEV3 = "79E9B926752BF5FCB0F2CE5F18B13676DE93E700B7579705AD1BFF76029EBE44"
 LOCK = "1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F"
 ASSET = "23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9"
 RELEASE = Path("headless") / "0.1.0-dev.1" / PACKAGE
 DEVELOPMENT_RELEASE = Path("headless") / "0.1.0-dev.2" / DEV2
+ACTIVATION_RELEASE = Path("headless") / "0.1.0-dev.3" / DEV3
 MAPTOOL = Path("maptool") / "1.18.9"
 STANDALONE = MAPTOOL / "assets" / ASSET / "MapTool-1.18.9.jar"
 PS = str(Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe")
@@ -33,7 +35,8 @@ public static class JavaDouble {
         string exe = Process.GetCurrentProcess().MainModule.FileName;
         bool probe = args.Length == 2 && args[0] == "-XshowSettings:properties" && args[1] == "-version";
         string[] blocked = {"CLASSPATH", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS",
-            "JDK_JAVA_OPTIONS", "JDK_JAVAC_OPTIONS", "MAPTOOL_MUTATION_CONTROL", "UNRELATED_SENTINEL"};
+            "JDK_JAVA_OPTIONS", "JDK_JAVAC_OPTIONS", "MAPTOOL_MUTATION_CONTROL",
+            "MAPTOOL_OFFLINE_ACTIVATION_APPROVAL", "UNRELATED_SENTINEL"};
         foreach (string key in blocked)
             if (Environment.GetEnvironmentVariable(key) != null) return 32;
         if (probe) {
@@ -189,7 +192,124 @@ def verify_selection(root, elsewhere, launch, java, arguments, environment, sche
     print("PASS incompatible-mode and tampered-index rejection, UTF-8 IPC, shutdown and owned cleanup")
 
 
-def run_checks(scratch, installed, offline_package=None, schema_powershell=None):
+def verify_dev3_selection(root, elsewhere, launch, java, arguments, environment, schema_powershell, original):
+    installer = root / "tools/Install-HeadlessPackage.ps1"
+    launcher = root / "tools/Start-Headless.ps1"
+    schema = Path(__file__).with_name("compatibility-index.schema.json")
+    expected_features = ["nativeDefaultCampaign", "libraryPreparation", "preparedLibraryInspection",
+                         "explicitLibraryActivation", "initializationLifecycleReporting", "nativeTeardown"]
+    shutdown = '{"id":"\u00e9","operation":"shutdown"}\n'
+
+    def selection(version, sha):
+        values = arguments.copy()
+        values[values.index("-Version") + 1] = version
+        values[values.index("-PackageSha256") + 1] = sha
+        return values
+
+    def resolve(version, sha):
+        script = ("$ErrorActionPreference = 'Stop'; $sample = [pscustomobject]@{}; "
+                  "$selection = & " + quote(installer)
+                  + " -InstallationRoot " + quote(root) + " -Version " + quote(version)
+                  + " -PackageSha256 " + quote(sha) + " -LockId " + quote(LOCK)
+                  + "; if ($null -ne $sample.Production -or (Get-Command Resolve-MapToolDependencies "
+                  "-ErrorAction SilentlyContinue)) { throw 'Resolver leaked caller scope' }; "
+                  "$selection | ConvertTo-Json -Depth 12 -Compress")
+        result = subprocess.run(command(script), env=environment, cwd=elsewhere, timeout=20,
+                                capture_output=True, text=True, check=True)
+        return json.loads(result.stdout)
+
+    def schema_check(index_file, valid=True):
+        script = ("$ErrorActionPreference = 'Stop'; $valid = Test-Json -LiteralPath "
+                  + quote(index_file) + " -SchemaFile " + quote(schema)
+                  + "; if (!$valid) { exit 1 }")
+        encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+        result = subprocess.run([str(schema_powershell), "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                                cwd=elsewhere, env=environment, timeout=20, capture_output=True, text=True)
+        assert (result.returncode == 0) == valid, result
+
+    def reject(result, text):
+        assert result.returncode == 1 and not result.stdout and text in result.stderr, result
+        assert "; session " not in result.stderr, result
+
+    cases = (
+        ("0.1.0-dev.1", PACKAGE, RELEASE, ["connected"], []),
+        ("0.1.0-dev.2", DEV2, DEVELOPMENT_RELEASE, ["connected", "offline"], ["-Mode", "Offline"]),
+        ("0.1.0-dev.3", DEV3, ACTIVATION_RELEASE, ["connected", "offline"], ["-Mode", "Offline"]),
+        ("0.1.0-dev.3", DEV3, ACTIVATION_RELEASE, ["connected", "offline"], []),
+    )
+    resolved = {}
+    for version, sha, relative, modes, options in cases:
+        if version not in resolved:
+            info = resolve(version, sha)
+            assert info["Version"] == version and info["PackageSha256"] == sha and info["Outcome"] == "resolved"
+            assert info["StartupModes"] == modes and info["LockId"] == LOCK
+            assert info["StandaloneJar"] == str(root / STANDALONE) and info["StandaloneSha256"] == ASSET
+            assert info["CompanionCount"] == 0
+            assert info["ClassPath"].split(";") == [str(root / relative / "headless-production.jar"),
+                                                     str(root / STANDALONE)]
+            schema_check(Path(info["IndexPath"]))
+            resolved[version] = info
+        info = resolved[version]
+        result = launch(java + options, selections=selection(version, sha), input_data=shutdown)
+        assert result.returncode == 0, result
+        ready, reply = [json.loads(line) for line in result.stdout.splitlines()]
+        assert ready["event"] == "ready" and reply == {"id": "\u00e9", "success": True}
+        mode = "offline" if options else "connected"
+        assert f"double mode={mode} classpath={info['ClassPath']}" in result.stderr, result
+        assert "Eclipse Adoptium 21.0.7+6 amd64" in result.stderr, result
+        assert "synthetic-fixture-only" not in result.stdout + result.stderr
+    print("PASS relocated dev.1/dev.2/dev.3 exact selection, Java 21, two-JAR classpaths and offline forwarding")
+
+    third = resolved["0.1.0-dev.3"]
+    index_file = Path(third["IndexPath"])
+    original_bytes = index_file.read_bytes()
+    index = json.loads(original_bytes)
+    entry, = index["combinations"]
+    assert third["ClassTreeSha256"] == "5FBA1C680A2CFEF29DFD5489632F43338A32080C5EA99C32D247C465B9CB56DF"
+    assert entry["implementedCapabilities"] == third["ImplementedCapabilities"] == expected_features
+    assert entry["status"] == third["ValidationStatus"] == "partially-validated"
+    assert entry["capabilities"] == third["Capabilities"]
+    for category in ("developmentOfflineIpc", "developmentActivationIpc", "developmentTeardown"):
+        assert third["Capabilities"][category]["status"] == "validated"
+    for category in ("installedOfflineStartup", "installedLibraryLifecycle", "connectedLifecycle"):
+        assert third["Capabilities"][category]["status"] == "untested"
+    assert third["Capabilities"]["macroExecution"]["status"] == "unsupported"
+    assert all("ImplementedCapabilities" not in info for version, info in resolved.items()
+               if version != "0.1.0-dev.3")
+
+    exact = selection("0.1.0-dev.3", DEV3)
+    reject(launch(java, selections=selection("0.1.0-dev.3", DEV2)), "exact admitted Headless version")
+    reject(launch(java, selections=[("0" * 64) if x == LOCK else x for x in exact]), "exact admitted Headless version")
+    reject(launch(java + ["-Mode", "Offline", "-ForwardGmCredential"], selections=exact),
+           "Offline mode cannot forward a GM credential")
+    try:
+        entry["implementedCapabilities"].append("macroExecution")
+        index_file.write_text(json.dumps(index), encoding="utf-8")
+        schema_check(index_file, valid=False)
+        reject(launch(java, selections=exact), "Compatibility index does not match")
+        entry["implementedCapabilities"].pop()
+        entry["capabilities"]["macroExecution"]["status"] = "validated"
+        index_file.write_text(json.dumps(index), encoding="utf-8")
+        reject(launch(java, selections=exact), "Compatibility index does not match")
+    finally:
+        index_file.write_bytes(original_bytes)
+    print("PASS capability and validation separation, unsupported macro claim rejection, wrong digest/lock and offline credential rejection")
+
+    scope = ("$null = ([pscustomobject]@{}).Production; & " + quote(launcher) + " "
+             + " ".join(quote(arg) if not arg.startswith("-") else arg for arg in exact + java)
+             + " -Mode Offline -ForwardGmCredential; if ($LASTEXITCODE -ne 1 "
+             "-or $null -ne ([pscustomobject]@{}).Production "
+             "-or (Get-Command Resolve-MapToolDependencies -ErrorAction SilentlyContinue)) { exit 9 }; exit 0")
+    subprocess.run(command(scope), env=environment, cwd=elsewhere, timeout=20,
+                   capture_output=True, check=True)
+    assert not list((root / "sessions").iterdir())
+    assert not (root / "tools/locks").exists()
+    for relative, files in original.items():
+        assert {f.name: f.read_bytes() for f in (root / relative).iterdir()} == files
+    print("PASS detached launcher, caller scope, no activation or credential forwarding, session cleanup and unchanged older releases")
+
+
+def run_checks(scratch, installed, offline_package=None, schema_powershell=None, dev3_package=None):
     root = scratch / "initial install"
     tools = root / "tools"
     tools.mkdir(parents=True)
@@ -197,21 +317,38 @@ def run_checks(scratch, installed, offline_package=None, schema_powershell=None)
                  "MapToolDependencies.ps1", "StandaloneAcquisition.ps1"):
         shutil.copyfile(Path(__file__).with_name(name), tools / name)
     shutil.copytree(installed / RELEASE, root / RELEASE)
+    original = {}
+    if dev3_package:
+        shutil.copytree(installed / DEVELOPMENT_RELEASE, root / DEVELOPMENT_RELEASE)
+        original = {relative: {f.name: f.read_bytes() for f in (root / relative).iterdir()}
+                    for relative in (RELEASE, DEVELOPMENT_RELEASE)}
     companions = MAPTOOL / "dependencies" / LOCK / "companions"
     (root / companions).mkdir(parents=True)
     (root / STANDALONE).parent.mkdir(parents=True)
-    os.link(installed / STANDALONE, root / STANDALONE)
+    if dev3_package:
+        shutil.copyfile(installed / STANDALONE, root / STANDALONE)
+    else:
+        os.link(installed / STANDALONE, root / STANDALONE)
     elsewhere = scratch / "unrelated"
     elsewhere.mkdir()
 
-    env = {key: os.environ[key] for key in os.environ if key.upper() != "PSMODULEPATH"
-           and not key.upper().startswith("MAPTOOL_") and key.upper() != "JAVA_HOME"}
+    if dev3_package:
+        system = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "TEMP", "TMP", "USERPROFILE", "APPDATA",
+                  "LOCALAPPDATA", "COMSPEC", "PATH", "PATHEXT", "PROGRAMFILES", "PROGRAMDATA"}
+        env = {key: os.environ[key] for key in os.environ if key.upper() in system}
+    else:
+        env = {key: os.environ[key] for key in os.environ if key.upper() != "PSMODULEPATH"
+               and not key.upper().startswith("MAPTOOL_") and key.upper() != "JAVA_HOME"}
     env.update({key: "synthetic-poison" for key in
                 ("CLASSPATH", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS",
                  "JDK_JAVAC_OPTIONS", "MAPTOOL_MUTATION_CONTROL", "UNRELATED_SENTINEL")})
     env.update(MAPTOOL_HOST="example.invalid", MAPTOOL_PORT="1", MAPTOOL_USERNAME="double",
                MAPTOOL_GM_PASSWORD="synthetic-fixture-only")
-    if offline_package:
+    if dev3_package:
+        env["MAPTOOL_OFFLINE_ACTIVATION_APPROVAL"] = "synthetic-fixture-only"
+    if offline_package or dev3_package:
+        version = "0.1.0-dev.3" if dev3_package else "0.1.0-dev.2"
+        digest = DEV3 if dev3_package else DEV2
         catalog = tools / "locks"
         catalog.mkdir()
         trusted = catalog / f"{LOCK}.json"
@@ -219,11 +356,13 @@ def run_checks(scratch, installed, offline_package=None, schema_powershell=None)
         dev1_index = root / RELEASE / "compatibility-index.json"
         original_index = hashlib.sha256(dev1_index.read_bytes()).digest()
         script = ("$ErrorActionPreference = 'Stop'; & " + quote(tools / "Install-HeadlessPackage.ps1")
-                  + " -InstallationRoot " + quote(root) + " -Version 0.1.0-dev.2 -PackageSha256 "
-                  + quote(DEV2) + " -LockId " + quote(LOCK) + " -PackageDirectory " + quote(offline_package)
+                  + " -InstallationRoot " + quote(root) + " -Version " + quote(version) + " -PackageSha256 "
+                  + quote(digest) + " -LockId " + quote(LOCK) + " -PackageDirectory "
+                  + quote(dev3_package or offline_package)
                   + " | ConvertTo-Json -Compress")
-        promotion = subprocess.run(command(script), env=env, check=True, capture_output=True, text=True,
+        promotion = subprocess.run(command(script), env=env, capture_output=True, text=True,
                                    timeout=30, cwd=elsewhere)
+        assert promotion.returncode == 0, promotion.stderr
         assert json.loads(promotion.stdout)["Outcome"] == "promoted"
         assert hashlib.sha256(dev1_index.read_bytes()).digest() == original_index
         trusted.unlink()
@@ -256,6 +395,9 @@ def run_checks(scratch, installed, offline_package=None, schema_powershell=None)
                               input=input_data, text=True, encoding="utf-8", capture_output=True,
                               env=env if environment is None else environment, cwd=elsewhere, timeout=25)
 
+    if dev3_package:
+        verify_dev3_selection(root, elsewhere, launch, java, arguments, env, schema_powershell, original)
+        return
     if offline_package:
         verify_selection(root, elsewhere, launch, java, arguments, env, schema_powershell)
         return
@@ -362,13 +504,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installed-root", type=Path, required=True)
     parser.add_argument("--scratch-parent", type=Path, required=True)
-    parser.add_argument("--offline-package-directory", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--offline-package-directory", type=Path)
+    mode.add_argument("--dev3-package-directory", type=Path)
     parser.add_argument("--schema-powershell", type=Path)
     args = parser.parse_args()
-    if bool(args.offline_package_directory) != bool(args.schema_powershell):
+    if bool(args.offline_package_directory or args.dev3_package_directory) != bool(args.schema_powershell):
         parser.error("Offline package selection requires both the package directory and PowerShell 7 for schema validation.")
     with tempfile.TemporaryDirectory(prefix="headless-launch-test-", dir=args.scratch_parent) as work:
-        run_checks(Path(work), args.installed_root.resolve(), args.offline_package_directory, args.schema_powershell)
+        run_checks(Path(work), args.installed_root.resolve(), args.offline_package_directory,
+                   args.schema_powershell, args.dev3_package_directory)
 
 
 if __name__ == "__main__":
