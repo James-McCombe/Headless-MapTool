@@ -251,3 +251,43 @@ JAR. Class-tree SHA-256 is
 The evidence is under `artifacts/stage-5e4c1`. Installed dev.1 and dev.2
 remain unchanged. Study native registration and teardown under separate
 authority before considering a dev.3 package or an initialization step.
+
+## Headless dev.3 package validation
+
+Stage 5E.6a rebuilt the clean Stage 5E.5e checkpoint
+`865ec24826659a69d10bfb68608d8472b7c9af76` with the pinned MapTool
+1.18.9 upstream revision and the official standalone JAR as the only
+external compiler classpath entry. Eclipse Temurin `javac 21.0.13.1`
+used `-proc:none -encoding UTF-8`. The 90 production units comprised
+43 upstream overlay sources, two generated preview walkers, 42 main
+sources and three isolated pathfinding production sources. All source
+paths and hashes matched after normalizing the generated directory names.
+All 282 individual class paths and hashes matched the accepted Stage 5E.5e
+artifact. Class-tree SHA-256 is
+`5FBA1C680A2CFEF29DFD5489632F43338A32080C5EA99C32D247C465B9CB56DF`.
+
+Both independent staging builds of the local `0.1.0-dev.3` JAR yielded
+`79E9B926752BF5FCB0F2CE5F18B13676DE93E700B7579705AD1BFF76029EBE44`.
+Read-back verified sorted production class paths, fixed entry metadata,
+and exact class bytes. The JAR contains production classes only. The
+package binds to the existing standalone-only lock and external Java 21
+runtime. The generated package and verification metadata are under
+`artifacts/distribution/`. The source comparison and capability record
+are under `artifacts/stage-5e6a/`. See [distribution identity](DISTRIBUTION.md#headless-010-dev3-development-package).
+
+| Capability | Qualification |
+| --- | --- |
+| Installed offline default campaign startup | Accepted on dev.2 in Stage 5E.3c |
+| Native library preparation | Accepted in guarded development runtime |
+| Preparation IPC | Accepted in guarded development runtime |
+| Native activation and activation IPC | Accepted in guarded development runtime for the reviewed marker archive |
+| Initialization completion | Accepted in guarded development runtime with the four recorded native callbacks |
+| Native teardown | Accepted in guarded development runtime. Callback timeout retains an uncertain outcome and uses supervised process termination. |
+| Installed dev.3 startup and activation | Pending |
+| General macro execution | Unsupported |
+| Packaged live connected lifecycle | Pending |
+
+The package remains partially validated. Stage 5E.6a performed compilation
+and archive verification. Runtime evidence is reused from accepted prior
+increments. Installed dev.1 and dev.2, previous development packages, the
+official standalone JAR, and both dependency locks were preserved.

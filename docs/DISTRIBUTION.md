@@ -3,8 +3,9 @@
 Stage 5D.2a supplies a read-only resolver and the first MapTool dependency
 lock. The local Headless `0.1.0-dev.1` prototype passed packaged socket-free
 IPC validation. Stage 5E.3a produced a separate, archive-verified
-`0.1.0-dev.2` development package with the native offline lifecycle. The current
-production launcher and accepted loose-class artifact are unchanged.
+`0.1.0-dev.2` development package with the native offline lifecycle.
+Stage 5E.6a produced the local `0.1.0-dev.3` development package with native
+offline preparation, approved activation, and teardown IPC.
 
 ## Baseline and acquisition metadata
 
@@ -213,6 +214,37 @@ connected lifecycle, and packaged macro execution. Stage 5E.3b promoted
 offline launcher selection with a process double. Actual installed
 offline execution remains pending.
 
+### Headless `0.1.0-dev.3` development package
+
+The deterministic packager produced the local prototype under
+`artifacts/distribution/`. Select the following identities together.
+
+| Field | Value |
+| --- | --- |
+| Headless version | `0.1.0-dev.3` |
+| Clean Headless revision | `865ec24826659a69d10bfb68608d8472b7c9af76` |
+| Package SHA-256 | `79E9B926752BF5FCB0F2CE5F18B13676DE93E700B7579705AD1BFF76029EBE44` |
+| Production class-tree SHA-256 | `5FBA1C680A2CFEF29DFD5489632F43338A32080C5EA99C32D247C465B9CB56DF` |
+| MapTool version and lock | `1.18.9`, `1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F` |
+| Java requirement | External Java 21. Reference Eclipse Temurin `21.0.13.1+2-LTS` on Windows x64. |
+
+The 282-class JAR uses the separate official standalone MapTool JAR.
+Its native adapter implements connected and explicit offline startup,
+offline library preparation and inspection, and approved activation of
+the reviewed marker fixture with bounded teardown. General macro execution
+remains unsupported and offline `executionReady` stays `false`.
+
+Overall compatibility is **partially validated**. The package has verified
+class equivalence, archive integrity and reproducibility. Installed
+`dev.3` startup and activation and packaged live connected lifecycle are
+pending. Accepted installed default-campaign startup belongs to
+`dev.2`. The Stage 5E.5e activation arguments and separate approval still
+need forwarding and acceptance through the installed launcher.
+Promotion remains a separate increment under the same selectable
+installation root. Installed `dev.1` and `dev.2` remain selectable by
+their own identities. See [dev.3 validation](PRODUCTION-VALIDATION.md#headless-dev3-package-validation)
+and the [offline activation contract](PROTOCOL.md#offline-library-activation-approval-and-lifecycle).
+
 ## Portable installation boundary
 
 Use one configurable, user-selected installation root for runtime assets.
@@ -418,5 +450,6 @@ Stage 5D.4b used a process double for supervision. Stage 5D.4c verified
 native entry-point execution with a controlled missing-configuration
 rejection. Stage 5E.3b used a process double for explicit offline
 selection, then independently resolved both installed prototypes.
-Installed offline execution, packaged live connected lifecycle, and
-packaged macro execution remain pending.
+Stage 5E.3c accepted installed offline startup for `dev.2`.
+Installed `dev.3` startup and activation and packaged live connected
+lifecycle remain pending. General macro execution is unsupported.
