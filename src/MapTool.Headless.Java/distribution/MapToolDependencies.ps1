@@ -35,8 +35,8 @@ function Get-MapToolDependencyLockId($Lock) {
     $records.Add("target $($Lock.target.kind) $($Lock.target.version) $($Lock.target.upstreamRevision)")
     $records.Add("java $($Lock.requirements.javaMajor)")
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    if ($Lock.companions -isnot [array] -or !$Lock.companions.Count) {
-        throw 'An ordered companion inventory is required.'
+    if (!$Lock.PSObject.Properties['companions'] -or $Lock.companions -isnot [array]) {
+        throw 'An explicit companion inventory array is required.'
     }
     $ordinal = 0
     foreach ($jar in (@($Lock.standalone) + $Lock.companions)) {

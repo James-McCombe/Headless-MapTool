@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "lockId": "1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F",
+  "target": {
+    "kind": "release",
+    "version": "1.18.9",
+    "upstreamRevision": "0016acbddd8958a588caa0c8faaee862420251e9"
+  },
+  "requirements": {
+    "javaMajor": 21,
+    "observedEnvironment": {
+      "os": "windows",
+      "architecture": "x64"
+    }
+  },
+  "standalone": {
+    "name": "MapTool-1.18.9.jar",
+    "sha256": "23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9",
+    "manifestClassPath": []
+  },
+  "companions": [],
+  "acquisition": {
+    "release": "https://github.com/RPTools/maptool/releases/tag/1.18.9",
+    "assetEvidence": "https://github.com/RPTools/maptool/releases/expanded_assets/1.18.9",
+    "standalone": {
+      "url": "https://github.com/RPTools/maptool/releases/download/1.18.9/MapTool-1.18.9.jar",
+      "sha256": "23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9",
+      "status": "published-hash-matches-accepted-local-bytes"
+    }
+  },
+  "provenance": {
+    "stage": "5A",
+    "productionManifestSha256": "7AD6F7A5A10E2A785FE4722FD49A45400A63B102F44A9851627EBAE23E026EFC",
+    "standaloneOnlyEvidence": [
+      "5D.2b.2",
+      "5D.2b.3",
+      "5D.2b.4",
+      "5D.2b.5"
+    ]
+  }
+}

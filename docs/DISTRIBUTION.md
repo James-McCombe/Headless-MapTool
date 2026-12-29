@@ -7,18 +7,29 @@ and accepted loose-class artifact are unchanged.
 
 ## Baseline and acquisition metadata
 
-The [1.18.9 lock](../src/MapTool.Headless.Java/distribution/locks/9A5FB5AE7D73965A0F20A208C215790260D42C03BF7089F100DC24D0D23E0314.json)
-is derived from the [accepted Stage 5A manifest](PRODUCTION-VALIDATION.md#selected-artifact).
-It records the full upstream revision, official standalone JAR, all 297
-ordered companion filenames and hashes, expected manifest lookups and Java
-21. Windows x64 is the observed baseline. The layout does not presume that
-dependency sets for different platforms must differ.
+The [standalone-only lock](../src/MapTool.Headless.Java/distribution/locks/1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F.json)
+is the preferred production dependency baseline. It pins the official MapTool
+1.18.9 standalone JAR, upstream revision, and Java 21, with an explicitly empty
+companion inventory. Windows x64 is the validated environment. The
+[accepted standalone-only checks](PRODUCTION-VALIDATION.md#standalone-jar-only-validation)
+cover the loose-class artifact. Packaging equivalence remains untested.
 
-Official RPTools release metadata supplies the standalone JAR URL and hash.
-The Windows ZIP URL and published archive hash describe the candidate.
-ZIP bytes, extracted member paths and their match to the 297 files remain
-unverified. Acquisition is not implemented here. Acquisition metadata does
-not establish redistribution clearance.
+The [full companion lock](../src/MapTool.Headless.Java/distribution/locks/9A5FB5AE7D73965A0F20A208C215790260D42C03BF7089F100DC24D0D23E0314.json)
+preserves the original 297 ordered companion identities from the Stage 5A
+manifest for comparison and rollback. Both locks target MapTool 1.18.9 and
+share the same standalone asset. MapTool version alone does not select a lock.
+
+The preferred acquisition step will download only the official standalone JAR
+from RPTools GitHub and verify its exact SHA-256 before cache admission.
+Acquisition is not implemented here. The Windows ZIP candidate and published
+hash remain in the historical full lock. Its extracted members were never
+verified, and the ZIP is outside the preferred acquisition plan. Any additional
+dependency requires demonstrated need, a pinned identity, and owner approval.
+The intended distribution uses a separate Headless JAR, the official standalone
+JAR with its embedded native libraries and resources, external Java, and
+verification and launch metadata. Restricted test support remains optional
+and separately selected. Acquisition metadata does not confer redistribution
+clearance.
 
 ## Identity and explicit selection
 
@@ -42,7 +53,7 @@ From the Headless root in Windows PowerShell 5.1:
 
 ```powershell
 . .\src\MapTool.Headless.Java\distribution\MapToolDependencies.ps1
-$lockId = '9A5FB5AE7D73965A0F20A208C215790260D42C03BF7089F100DC24D0D23E0314'
+$lockId = '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F'
 Resolve-MapToolDependencies -TargetKind release -Target 1.18.9 -LockId $lockId -CacheRoot 'C:\Headless-Runtimes'
 ```
 
@@ -64,7 +75,10 @@ revision fields. No fallback or experimental version selection is implicit.
 
 Use an external cache outside source repositories. Consumers can reuse the
 same verified target and lock. This resolver only reads and verifies cache
-contents. Session storage and acquisition are separate.
+contents. For the standalone-only lock, create the lock-specific
+`companions` directory with no entries. The resolver checks that directory
+and returns only the standalone JAR. It does not consult an installed app
+directory or try the full lock. Session storage and acquisition are separate.
 
 ## Verification behavior
 
@@ -74,7 +88,7 @@ substituted bytes and reparse points. Manifest references are evaluated
 against the actual declaring JAR directory. Schema 1 accepts simple sibling
 JAR names only. It rejects URL, directory and traversal forms.
 
-Nine accepted JAR manifests declare thirteen distinct relative names.
+The original full lock includes nine manifests with thirteen distinct relative names.
 Twelve are absent. `languagesupport-3.3.0.jar` references `rhino-1.7.14.jar`,
 which already belongs to the accepted inventory and must resolve to that
 verified companion. Other aliases must remain absent. The returned explicit
@@ -97,5 +111,6 @@ shape. No packaged compatibility record is emitted in this increment.
 
 `Test-MapToolDependencies.ps1` uses disposable synthetic inputs.
 `-VerifyStage5ABaseline` also copies the accepted standalone JAR and companions
-into a disposable external cache and verifies the exact Stage 5A inventory.
+into a disposable external cache, verifies the exact Stage 5A inventory, and
+resolves both lock identities against the same standalone file.
 It does not download or execute MapTool or populate a permanent cache.

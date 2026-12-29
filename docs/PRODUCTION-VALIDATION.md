@@ -73,3 +73,26 @@ owner-designated desktop test server. It does not establish mutation,
 macro execution, comprehensive network containment, or full gameplay
 acceptance. Its owner observations are separate from the automated
 socket-free and synthetic connected results.
+
+
+## Standalone JAR-only validation
+
+The owner accepted four separate checks using the selected Stage 5A loose
+production classes or their exact source inputs, the official MapTool 1.18.9
+standalone JAR, and external Java 21 on Windows x64. No companion dependency
+was demonstrated within the tested scopes. The
+[standalone-only lock](DISTRIBUTION.md#baseline-and-acquisition-metadata)
+records the preferred dependency baseline. The full lock remains comparison
+and rollback evidence.
+
+| Stage | Accepted evidence | Retained local evidence |
+|---|---|---|
+| 5D.2b.2 | Socket-free production IPC against the existing synthetic fixture. Disposable support remained separate from production. The list and both NPC details passed, origin observations came from the intended entries, and shutdown, exit, and cleanup passed. | `artifacts/stage-5d2b2/jar-only-smoke.log` |
+| 5D.2b.3 | All 81 production units compiled with the standalone JAR as the only external compiler entry. All 259 output classes matched Stage 5A by path and bytes. | `artifacts/stage-5d2b3/comparison.json` |
+| 5D.2b.4 | The production client used only Stage 5A classes and the standalone JAR. The owned synthetic host admitted the GM, synchronized the campaign, and the client returned the expected map. Native shutdown and independent TCP closure passed. The server retained its full dependency set. | `artifacts/stage-5d2b4/lifecycle-378d74dd0db54b6a9689aa8ea5990476.jsonl` |
+| 5D.2b.5 | All 26 reviewed support units compiled against production classes and the standalone JAR. The restricted rehearsal retained only the approved overrides. Reviewed initialization, stored Use Action, negative control and preservation passed, matching the accepted Stage 5B.4 report field for field. | `artifacts/stage-5d2b5/comparison.json` |
+
+These checks do not establish packaged Headless JAR equivalence, a reduced
+synthetic server closure, connected mutation, normal default-campaign
+startup, arbitrary external .mtlib import, generic framework regression,
+cross-platform compatibility, or comprehensive network containment.

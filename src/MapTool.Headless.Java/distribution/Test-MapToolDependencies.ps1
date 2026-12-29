@@ -118,6 +118,37 @@ try {
     Assert-DependencyRejection { Resolve-MapToolDependencies @argsForLock } 'Duplicate dependency filename'
     Write-Host 'PASS synthetic dependency selection, identity, inventory, ordering, substitution and manifest alias checks'
 
+    $lock.companions = @()
+    $emptyId = Get-MapToolDependencyLockId $lock
+    if ($emptyId -ceq $id) { throw 'Empty and full inventories share a lock identity' }
+    $lock.lockId = $emptyId
+    Write-DependencyTestLock $lock $catalog $emptyId
+    $emptyRoot = (New-Item -ItemType Directory -Path (Join-Path $base "dependencies/$emptyId/companions") -Force).FullName
+    $emptyArgs = @{TargetKind='release';Target='1.18.9';LockId=$emptyId;CacheRoot=$cache;LockDirectory=$catalog}
+    $minimal = Resolve-MapToolDependencies @emptyArgs
+    if ($minimal.Companions.Count -ne 0 -or $minimal.ClassPath -cne $resolved.StandaloneJar) {
+        throw 'Empty inventory must resolve only the standalone JAR'
+    }
+    foreach ($bad in @($null, '', [pscustomobject]@{})) {
+        $lock.companions = $bad
+        Write-DependencyTestLock $lock $catalog $emptyId
+        Assert-DependencyRejection { Resolve-MapToolDependencies @emptyArgs } 'explicit companion inventory array'
+    }
+    $lock.PSObject.Properties.Remove('companions')
+    Write-DependencyTestLock $lock $catalog $emptyId
+    Assert-DependencyRejection { Resolve-MapToolDependencies @emptyArgs } 'explicit companion inventory array'
+    $lock | Add-Member -NotePropertyName companions -NotePropertyValue @()
+    Write-DependencyTestLock $lock $catalog $emptyId
+    Copy-Item -LiteralPath (Join-Path $inputs 'b.jar') -Destination $emptyRoot
+    Assert-DependencyRejection { Resolve-MapToolDependencies @emptyArgs } 'Unexpected dependency entry'
+    Remove-Item -LiteralPath (Join-Path $emptyRoot 'b.jar')
+    Copy-Item -LiteralPath (Join-Path $inputs 'z.jar') -Destination $resolved.StandaloneJar -Force
+    Assert-DependencyRejection { Resolve-MapToolDependencies @emptyArgs } 'Dependency identity mismatch'
+    $attribute = (Get-Command Resolve-MapToolDependencies).Parameters['LockId'].Attributes |
+        Where-Object { $_ -is [Management.Automation.ParameterAttribute] }
+    if (!$attribute.Mandatory) { throw 'Version-only selection must require an explicit lock ID' }
+    Write-Host 'PASS explicit empty inventory, invalid inventories, standalone hash and exact lock selection'
+
     if ($VerifyStage5ABaseline) {
         $repo = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
         $accepted = Join-Path $repo 'artifacts/native-headless/production-3f7d1b175d3a41769350ea5bb8d5eb5f/production.json'
@@ -145,6 +176,13 @@ try {
         $result = Resolve-MapToolDependencies -TargetKind release -Target '1.18.9' -LockId $baselineId -CacheRoot $cache
         if ($result.Companions.Count -ne 297) { throw 'Unexpected baseline classpath size' }
         Write-Host 'PASS accepted Stage 5A standalone JAR and 297 ordered companions in a disposable external cache'
+        $standaloneId = '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $base "dependencies/$standaloneId/companions")
+        $standaloneOnly = Resolve-MapToolDependencies -TargetKind release -Target '1.18.9' -LockId $standaloneId -CacheRoot $cache
+        if ($standaloneOnly.Companions.Count -ne 0 -or $standaloneOnly.ClassPath -cne $result.StandaloneJar) {
+            throw 'The two accepted locks must resolve separately and share the verified standalone asset'
+        }
+        Write-Host 'PASS both accepted MapTool 1.18.9 locks coexist with the same standalone asset'
     }
 } finally {
     Remove-IsolatedCampaignStage $stage.Root $stage.Parent
