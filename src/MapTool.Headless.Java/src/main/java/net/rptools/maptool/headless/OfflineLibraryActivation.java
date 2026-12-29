@@ -60,6 +60,7 @@ public final class OfflineLibraryActivation {
     private OfflineLibraryPreparation preparation;
     private final OfflineLibraryPreparation.Identity reviewed;
     private Object scriptMarkers;
+    private ScopedInitializationScripts scopedScripts;
     private final MemoryDataStore store = OfflineMemoryDataStore.create();
     private final CompletableFuture<Result> completion = new CompletableFuture<>();
     private final AtomicReference<Lifecycle> lifecycle = new AtomicReference<>(Lifecycle.PREPARED);
@@ -84,6 +85,21 @@ public final class OfflineLibraryActivation {
         this.scriptMarkers = scriptMarkers;
     }
 
+    OfflineLibraryActivation(Campaign campaign, Zone map, OfflineLibraryPreparation preparation,
+                             OfflineLibraryPreparation.Identity reviewed,
+                             ScopedInitializationScripts.Effects effects, Duration budget) {
+        this(campaign, map, preparation, reviewed, null);
+        scopedScripts = new ScopedInitializationScripts(this, Objects.requireNonNull(effects), budget);
+    }
+
+    ScopedInitializationScripts scopedScripts() {
+        return scopedScripts;
+    }
+
+    void retainScriptDenial(RuntimeException failure) {
+        if (callbackFailure == null) callbackFailure = failure;
+    }
+
     DataStore datastore() {
         return store;
     }
@@ -99,6 +115,7 @@ public final class OfflineLibraryActivation {
                 || campaign.getZone(map.getId()) != map) {
             throw new IllegalArgumentException("Prepared identity is not authorized for this offline campaign and map");
         }
+        if (scopedScripts != null) scopedScripts.checkDeadline();
         if (!lifecycle.compareAndSet(Lifecycle.PREPARED, Lifecycle.ACTIVATING))
             throw new IllegalStateException("Offline activation was cancelled before admission");
         admissionSpent = true;
@@ -144,9 +161,18 @@ public final class OfflineLibraryActivation {
                 || campaign.getZone(map.getId()) != map
                 || !prepared.campaignId().equals(campaign.getId().toString()))
             throw new IllegalStateException("Offline activation authority expired");
+        if (scopedScripts != null) scopedScripts.checkDeadline();
     }
 
     private void complete(Throwable failure) {
+        if (failure == null && scopedScripts != null) failure = callbackFailure;
+        if (failure == null && scopedScripts != null) {
+            try {
+                scopedScripts.checkDeadline();
+            } catch (java.util.concurrent.CompletionException expired) {
+                failure = expired;
+            }
+        }
         if (failure == null && registered) {
             if (lifecycle.compareAndSet(Lifecycle.ACTIVATING, Lifecycle.INITIALIZED)) {
                 completion.complete(new Result(true, true, true, Outcome.INITIALIZED, "complete", ""));
@@ -236,6 +262,7 @@ public final class OfflineLibraryActivation {
         try {
             if (scriptContext != null && !JSScriptEngine.ownsAddOnContext(scriptContextName, scriptContext))
                 throw new IllegalStateException("Native add-on context ownership changed");
+            if (scopedScripts != null) scopedScripts.dispose();
             if (registered) {
                 var registry = new LibraryManager();
                 if (registry.getLibrary(reviewed.namespace()).orElse(null) != library)
@@ -261,9 +288,10 @@ public final class OfflineLibraryActivation {
             map = null;
             preparation = null;
             scriptMarkers = null;
+            scopedScripts = null;
             if (lifecycle.compareAndSet(Lifecycle.DISPOSING, Lifecycle.DISPOSED))
                 disposal.complete(new Disposal(Lifecycle.DISPOSED, ""));
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | net.rptools.parser.ParserException failure) {
             System.err.printf("Offline disposal failed: %s%n", failure.getClass().getName());
             for (int i = 0; i < Math.min(8, failure.getStackTrace().length); i++)
                 System.err.println("  at " + failure.getStackTrace()[i]);
@@ -342,7 +370,7 @@ public final class OfflineLibraryActivation {
 
     void requireMarkerAccess(AddOnLibrary target, String key) {
         checkSession();
-        if (callback.get() != this || target != library || !"order".equals(key)) {
+        if (scopedScripts != null || callback.get() != this || target != library || !"order".equals(key)) {
             callbackFailure = new IllegalStateException("Offline callback write is outside the reviewed marker");
             throw callbackFailure;
         }
@@ -355,7 +383,8 @@ public final class OfflineLibraryActivation {
     }
 
     void recordCallbackFailure(Throwable error) {
-        callbackFailure = new IllegalStateException("Offline marker write failed", error);
+        if (callbackFailure == null)
+            callbackFailure = new IllegalStateException("Offline script effect failed", error);
     }
 
     private static void requireEdt() {

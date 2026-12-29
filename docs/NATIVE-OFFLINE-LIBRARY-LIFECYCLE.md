@@ -439,10 +439,9 @@ standalone JavaScript initialization callbacks. Both MTScript callbacks
 load bundled JavaScript through lib://, populate library data and install
 campaign and GM macros. First initialization also seeds custom content,
 selects the theme, renames Grasslands or creates Player Characters, and
-calls Welcome. Welcome renders HTML and invokes the party overlay.
-Both callbacks schedule updateUI, which routes loadOverlays through
-execLink to all clients. Neither scheduling nor rendering proves the
-required native model work completed.
+calls Welcome. Welcome builds the HTML frame. Both callbacks schedule
+updateUI, which routes loadOverlays through execLink to all clients.
+That separate route invokes the party overlay.
 
 The existing offline marker-write gate and static-data rejection block
 the framework's initialization path. Qualifying it requires a separate
@@ -463,8 +462,196 @@ under itemData._id. The framework owns that unresolved identity contract.
 
 The first callback-free blank preparation probe timed out after 65 seconds.
 Its disposable stage was removed. The launcher did not retain the captured
-process streams or class trace on the timeout path, so the native property,
-resource and guard postconditions remain unverified. No PF2e callback was
-admitted. A diagnostic retry needs owner approval. Eleven independent inert preparation, authorization, calculation and
-activation cases passed with zero guarded network checks and protected
+process streams or class trace on that timeout path. No PF2e callback was
+admitted. Eleven independent inert preparation, authorization, calculation
+and activation cases passed with zero guarded network checks and protected
 writes.
+
+Stage 5E.7f.1 isolated a Java 21 reflective-access failure in
+PackedFile.getContent() while XStream initialized its TreeMap converter.
+Stage 5E.7f.2 used the supported launcher settings for UTF-8 and the
+existing java.util and java.awt module openings. The callback-free probe
+completed in 28.4 seconds with exit code 0. It verified the native blank
+Grasslands campaign, required property types and sights, preparation of
+the exact PF2e archive, 57 stored public macros, and native text, JavaScript
+and PNG resource readback. Activation was rejected. The probe observed
+zero guarded network checks and protected writes and removed its session.
+The original timeout cause remains unconfirmed. The accepted preparation
+checkpoint is 8dabe0e7cda073a0e5e6a466fb523593f7d012c3.
+
+## Stage 5E.7f.3 PF2e initialization preflight
+
+This source review uses the exact archive and properties from the
+[preparation profile](PROTOCOL.md#reviewed-framework-preparation) and
+the pinned MapTool revision named above. Both local input hashes and the
+native archive asset key were reverified. The qualification stopped
+before callback dispatch. The preparation-only admission remains in
+force.
+
+### Native order and expected effects
+
+The [controlled lifecycle overlay](../src/MapTool.Headless.Java/native-stage-one.patch)
+registers the add-on, handles its sheets, initializes the session-owned
+addon datastore, reads its first-init flag, and creates the native add-on
+JavaScript context. On an empty store it awaits onFirstInit MTScript,
+sets internal:needsInit to false, then awaits onInit MTScript. The
+archive lists no direct JavaScript events for those phases. Its
+initiative, token-move and mouse-over legacy events are excluded.
+The cleared flag marks first-init progress and cannot by itself prove
+that onInit or deferred work completed.
+
+| Source within the reviewed archive | Expected blank-campaign effect |
+| --- | --- |
+| onFirstInit.mts and onInit.mts | Each uses js.createNS for ca.pz2e, enumerates the add-on, defines MTScript functions, evaluates bundled JavaScript via lib://, and writes image_dict. The macro and JS function bodies become available for invocation, which does not grant permission to invoke gameplay bodies. |
+| onFirstInit.mts | Reads system.txt as pf2e, sets gameSystem and selectedTheme to pf2e and Argrinyxia respectively, and seeds customContent with empty category objects and an empty source list. Renames the existing Grasslands zone to Player Characters, retaining its ID. The createMap alternative applies only without Grasslands and is outside this blank-campaign branch. DateTime theme integration is conditional on a separately installed library, which should be absent in the disposable campaign. |
+| Load_Addon_JSON.mts, load_glossary.js and setup_themes.js | Writes the 19 data JSON entries by filename, including pz2e_enabledSources, using native value conversion and library-scoped properties. Builds pz2e_glossary from four packaged language files and pz2e_themes from four local theme files. onInit preserves the previously loaded enabled-source list across its import. |
+| macro_panels.js | The fresh PF2e path creates one campaign button and 50 GM buttons from 16 fixed definitions and 34 conditions. The second callback updates matching tagged buttons and preserves their indices and groups. Button installation stores commands without running them. |
+| Welcome.mts | Builds an inline frame5 HTML document and a packaged stylesheet reference. This path is presentation-only. Capture the generated HTML and resource reference in the authorized presentation scope. |
+| updateUI.mts, loadOverlays.mts and party_overlay.js | Each initialization callback defers updateUI to the default self target. updateUI sends a non-deferred execLink to all. Its recipient macro reads the Player Characters map to build the Party Characters overlay. On this empty campaign the reviewed path has no required campaign write. |
+
+Native state verification still needs to prove registration, both
+callback completions, the final flag, representative registered
+functions and datastore values, macro inventories and stable indices,
+and the same map ID with the new name. It must also compare campaign
+properties, sights, token and initiative inventories, and unrelated
+native state against the baseline taken after property installation.
+
+### Dispatch blockers and required boundaries
+
+- OfflineLibraryPreparation rejects activation for this identity.
+  OfflineLibraryActivation and OfflineLibraryIpc provide reusable
+  one-use admission, campaign and zone binding, and lifecycle fencing.
+  Their admitted fixture path only permits the order marker through
+  NativeExecution.completeScriptDataWrite. A separate single-use
+  initialization grant must bind the prepared library, session,
+  campaign, exact initialization operation, effect policy and an
+  absolute execution deadline. The deadline must fence both callbacks
+  and deferred work. Waiting on completion with a timeout alone cannot
+  bound those effects.
+- The DataFunctions overlay rejects its entire operation family in
+  offline script context, including data.getStaticData. A scoped
+  branch can reuse native static resource conversion from the owning
+  prepared library without opening the global datastore. The
+  MacroJavaScriptBridge URI path also needs to restrict lookups to the
+  admitted library and reviewed assets during this lifecycle.
+- Both callbacks call js.createNS. JSScriptEngine.registerContext uses
+  the ordinary context map and can replace an existing trusted
+  context. The controlled lifecycle and its disposal track the
+  separate add-on context. Own and release any named contexts,
+  JavaScript macro bindings and parser function registrations, including
+  replacements during onInit. An admitted library identity alone does
+  not fence the reachable macro functions.
+- MapFunctions already enumerates native maps, but setMapName still
+  resolves via a renderer and calls the native server command and
+  desktop refresh. The safe model path needs an authorization check
+  before resolving and mutating the exact zone on the model thread,
+  then uses Zone.setName. The campaign and GM macro paths already use
+  native Campaign storage with Headless panel-refresh guards. Their
+  create and update effects still need a scoped write boundary before
+  reaching the model.
+- NativePresentation can capture HTML in a library-bound scope. The
+  offline activation callback currently does not open that scope.
+  NativeDispatch's special dispatch policy applies to the existing
+  connected initialization coordinator. The offline activation
+  path has no owned self queue or explicit all-client presentation
+  disposition and can fall through to native dispatch.
+  ServerCommandClientImpl.execLink delivers to the origin locally
+  before broadcasting to peers. A future offline grant must fence
+  the exact deferred self call, authorize the exact local overlay
+  recipient and capture its output, and record that the peer broadcast
+  had no connected recipients. Track queued local work until it runs or
+  is fenced. A fenced or unresolved local callback precludes a full
+  initialization result.
+
+The recommended next increment is an inert qualification of scoped
+resource reads, named script ownership, and deferred dispatch fencing
+under a one-use deadline-bound grant. Before using PF2e, also qualify
+the native zone rename and campaign and GM macro writes with exact
+target checks and representative inert cases. Reuse the native
+registry, datastore, parser, model and HTML capture where indicated.
+Do not inherit connected fixture authority.
+
+No initialization JVM was launched in this increment. There are no
+new callback results, guard counts, model deltas or teardown results.
+The accepted preparation and inert regression evidence remain the
+runtime baseline. Gameplay, deterministic placement, inventory pickup
+and MCP migration remain subsequent increments.
+
+
+## Stage 5E.7f.4 Scoped initialization resources and registrations
+
+The offline activation coordinator accepts an internal, one-use grant
+for an exact prepared fixture. It reuses campaign, zone, preparation
+and library binding, the existing callback scope, and the activation
+completion and disposal states. An absolute monotonic deadline fences
+phase transitions, resource reads and registration effects. The inert
+probe uses a 20-second grant and a 35-second JVM deadline with an
+eight-second thread-dump grace period. This grant is reached by the
+guarded development probe. The existing launcher and IPC activation
+admission are unchanged.
+
+- The pinned DataFunctions and MacroJavaScriptBridge overlays route only
+  authorized static paths and exact same-library lib:// script locations
+  to the prepared add-on's native static resource reader. The resource
+  map is owned by that prepared session. Static values use native
+  MTScript conversion. The scope leaves archive URI metadata and the
+  global datastore gate intact and uses neither URL connection nor a
+  general filesystem reader. The fixture declares allowsUriAccess false.
+- The lifecycle JavaScript context is registered in the native add-on
+  context map. js.createNS registers a separate ordinary native context.
+  For the grant, the bridge checks that the name is explicitly allowed,
+  vacant and still owned at evaluation. Fresh contexts and fresh
+  registrations are supported here. Replacing an existing context or
+  registration across stages remains a separate qualification.
+- UserDefinedMacroFunctions and JSMacro retain MapTool's registrations
+  and parser lookup. The grant checks allowed names, exact MTScript
+  destinations, JavaScript context ownership and collisions before
+  insertion. It retains exact native removal handles. Disposal removes
+  those registrations, closes both owned Graal contexts, and then
+  disposes native library, datastore and prepared assets. Native
+  context maps and macro registries are JVM-global. The existing
+  one-JVM-per-session boundary remains necessary. Unrelated entries
+  were verified in the same JVM after disposal.
+- These operations use the native parser and asset and registry APIs
+  without a desktop frame, renderer, server command or connected player.
+  Script registration grants apply to reviewed immutable fixture bytes.
+  This qualification does not establish a general sandbox for arbitrary
+  scripts or authorize additional native effect families.
+
+The fixture org.headless.scoped 1.0.0 has SHA-256
+92A6AECB56FDD1551E6B693AB9E67312DB48C9C6E11C624E8DDC27A4A0B0E1E4
+and native asset key 0bea5dc13f7a49822fb4b0f2b3014fc7.
+The native callback verified exact static text, the named-context
+resource result 42, the registered MTScript result 7 and the registered
+JavaScript result 11. Both native initialization phases completed and
+internal:needsInit was false. Native parser lookups no longer found
+the disposed definitions. Both owned contexts rejected access after
+close, the unrelated context and function were preserved, and the
+campaign snapshot remained equal.
+
+Wrong session, campaign and library, a deadline expired before
+admission, replay and access after disposal were rejected. Distinct
+native negative cases rejected an external URI, an unapproved packaged
+resource, an unapproved function and a marker write outside this
+grant. The missing-grant case also stopped at the expected JavaScript
+registration gate and disposed. The initial test assertion expected
+the underlying exception instead of Graal's PolyglotException and
+exited 1. The original evidence was retained. The one focused rerun
+in Stage 5E.7f.5 verified the exact registration gate in the wrapped
+stack and the absence of unauthorized registrations. It exited 0 and
+disposed the native session. The existing fresh marker case and
+reviewed inert calculation passed.
+
+Qualification used a fresh production class build, the verified
+MapTool 1.18.9 standalone JAR, separate non-overriding probe classes,
+and the supported Java 21 module openings. All launched fixture JVMs
+exited within their deadlines, reported zero network checks and
+protected writes within the Java guard's scope, and had their
+disposable stages removed. Incremental output, phase markers, class
+initialization traces, fixture digests and process results are in the
+ignored artifacts/stage-5e7f4 evidence directory.
+
+Deferred local execution, native map rename, campaign and GM macro
+installation, presentation and overlay disposition, and PF2e
+initialization remain open. Qualify the owned deferred self queue and
+its replay and shutdown boundaries with an inert fixture next.

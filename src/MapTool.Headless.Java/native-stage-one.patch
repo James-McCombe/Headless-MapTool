@@ -1995,18 +1995,23 @@
  import net.rptools.maptool.language.I18N;
  import net.rptools.maptool.model.gamedata.DataStore;
  import net.rptools.maptool.model.gamedata.DataStoreManager;
-@@ -62,6 +63,10 @@
+@@ -62,6 +63,15 @@
        throw new ParserException(I18N.getText("macro.function.general.noPerm", functionName));
      }
  
 +    if (net.rptools.maptool.headless.NativeContext.usesOfflineMacroPreferences()) {
++      if ("data.getStaticData".equalsIgnoreCase(functionName)) {
++        FunctionUtil.checkNumberParam(functionName, parameters, 2, 2);
++        return net.rptools.maptool.headless.ScopedInitializationScripts.readStatic(
++            parameters.get(0).toString(), parameters.get(1).toString());
++      }
 +      throw new ParserException("Global datastore access is unavailable during offline library scripts");
 +    }
 +
      try {
        var dataStore = new DataStoreManager().getDefaultDataStore();
  
-@@ -93,8 +98,10 @@
+@@ -93,8 +103,10 @@
            String namespace = parameters.get(1).toString();
            String name = parameters.get(2).toString();
            Object value = parameters.get(3);
@@ -2258,3 +2263,124 @@
    public static boolean hasAddOnContext(String name) {
      return addOnContexts.containsKey(name);
    }
+--- a/net/rptools/maptool/client/functions/MacroJavaScriptBridge.java
++++ b/net/rptools/maptool/client/functions/MacroJavaScriptBridge.java
+@@ -73,6 +73,7 @@
+       throws ParserException {
+     variableResolver = (MapToolVariableResolver) resolver;
+     String contextName = null;
++    boolean scoped = net.rptools.maptool.headless.NativeContext.usesOfflineMacroPreferences();
+ 
+     if ("js.listNS".equalsIgnoreCase(functionName)) {
+       JsonArray array = new JsonArray();
+@@ -100,6 +101,7 @@
+         throw new ParameterException(String.format(NOT_ENOUGH_PARAM, functionName, 2, args.size()));
+       }
+       contextName = (String) args.remove(0);
++      if (scoped) net.rptools.maptool.headless.ScopedInitializationScripts.rejectUnscopedEvaluation();
+       JSScriptEngine.removeContext(contextName, MapTool.getParser().isMacroTrusted());
+       return "removed";
+     }
+@@ -112,13 +114,23 @@
+       if (args.size() > 0) {
+         makeTrusted = !BigDecimal.ZERO.equals(args.remove(0));
+       }
+-      JSScriptEngine.registerContext(
+-          contextName, MapTool.getParser().isMacroTrusted(), makeTrusted);
++      if (scoped) {
++        net.rptools.maptool.headless.ScopedInitializationScripts.createContext(
++            contextName, MapTool.getParser().isMacroTrusted(), makeTrusted);
++      } else {
++        JSScriptEngine.registerContext(
++            contextName, MapTool.getParser().isMacroTrusted(), makeTrusted);
++      }
+       return "created";
+     }
+ 
+     String script;
+-    if ("js.evalURI".equalsIgnoreCase(functionName)) {
++    if (scoped) {
++      if (!"js.evalURI".equalsIgnoreCase(functionName))
++        net.rptools.maptool.headless.ScopedInitializationScripts.rejectUnscopedEvaluation();
++      script = net.rptools.maptool.headless.ScopedInitializationScripts.readScript(
++          contextName, args.get(0).toString());
++    } else if ("js.evalURI".equalsIgnoreCase(functionName)) {
+       if (args.size() < 1) {
+         throw new ParameterException(String.format(NOT_ENOUGH_PARAM, functionName, 2, args.size()));
+       }
+@@ -158,8 +170,11 @@
+ 
+     callingArgsStack.push(scriptArgs);
+     try {
+-      return JavaScriptToMTScriptType(
+-          JSScriptEngine.getJSScriptEngine().evalScript(contextName, script));
++      var engine = JSScriptEngine.getJSScriptEngine();
++      return JavaScriptToMTScriptType(scoped
++          ? engine.evalScript(net.rptools.maptool.headless.ScopedInitializationScripts
++              .contextForEvaluation(contextName), script, MapTool.getParser().isMacroTrusted())
++          : engine.evalScript(contextName, script));
+     } catch (PolyglotException e) {
+       Throwable je = e.asHostException();
+       ParserException pe = (ParserException) je;
+--- a/net/rptools/maptool/client/functions/UserDefinedMacroFunctions.java
++++ b/net/rptools/maptool/client/functions/UserDefinedMacroFunctions.java
+@@ -95,6 +95,8 @@
+   public Object evaluate(
+       Parser parser, VariableResolver resolver, String functionName, List<Object> parameters)
+       throws ParserException {
++    if (net.rptools.maptool.headless.OfflineLibraryActivation.inCallback())
++      net.rptools.maptool.headless.ScopedInitializationScripts.checkInvocation(functionName, false);
+     MapToolVariableResolver newResolver;
+     JsonArray jarr = new JsonArray();
+ 
+@@ -195,6 +197,16 @@
+ 
+   public void defineFunction(
+       Parser parser, String name, String macro, boolean ignoreOutput, boolean newVariableContext) {
++    var definition = new FunctionDefinition(macro, ignoreOutput, newVariableContext);
++    if (net.rptools.maptool.headless.NativeContext.usesOfflineMacroPreferences()) {
++      net.rptools.maptool.headless.ScopedInitializationScripts.ownMTFunction(
++          name, macro, parser.getFunction(name) != null || userDefinedFunctions.containsKey(name),
++          () -> {
++            if (!userDefinedFunctions.remove(name, definition))
++              throw new IllegalStateException("Offline MTScript function ownership changed");
++            MapToolScriptSyntax.resetScriptSyntax();
++          });
++    }
+     if (parser.getFunction(name) != null) {
+       FunctionRedefinition fr = new FunctionRedefinition();
+       fr.function = parser.getFunction(name);
+@@ -213,7 +225,7 @@
+       }
+       redefinedFunctions.put(name, fr);
+     }
+-    userDefinedFunctions.put(name, new FunctionDefinition(macro, ignoreOutput, newVariableContext));
++    userDefinedFunctions.put(name, definition);
+ 
+     MapToolScriptSyntax.resetScriptSyntax();
+   }
+--- a/net/rptools/maptool/client/script/javascript/JSMacro.java
++++ b/net/rptools/maptool/client/script/javascript/JSMacro.java
+@@ -31,6 +31,13 @@
+   private static HashMap<String, JSAPIRegisteredMacro> macros = new HashMap<>();
+ 
+   public static void registerMacro(String name, JSAPIRegisteredMacro macro) {
++    if (net.rptools.maptool.headless.NativeContext.usesOfflineMacroPreferences()) {
++      net.rptools.maptool.headless.ScopedInitializationScripts.ownJSFunction(
++          name, macro.context, macros.containsKey(name), () -> {
++            if (!macros.remove(name, macro))
++              throw new IllegalStateException("Offline JavaScript macro ownership changed");
++          });
++    }
+     macros.put(name, macro);
+   }
+ 
+@@ -54,6 +61,8 @@
+   public Object childEvaluate(
+       Parser parser, VariableResolver resolver, String functionName, List<Object> args)
+       throws ParserException {
++    if (net.rptools.maptool.headless.OfflineLibraryActivation.inCallback())
++      net.rptools.maptool.headless.ScopedInitializationScripts.checkInvocation(functionName, true);
+     MapToolVariableResolver variableResolver = (MapToolVariableResolver) resolver;
+     Object[] aargs = args.toArray(new Object[0]);
+     JSAPIRegisteredMacro macro = macros.get(functionName);

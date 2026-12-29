@@ -19,7 +19,7 @@ if ($Rehearsal) {
     # Use the client adapter overlay in a separate output directory.
     $patch = Join-Path $PSScriptRoot 'native-stage-one.patch'
     $UpstreamSource = Join-Path $UpstreamSource 'src/main/java'
-    $expected = '26A9D48960A27678B05F5159736398ED556F26D5CF0FC947A0202D55020B3C70'
+    $expected = 'D12E80A65C7F9537AEE2163CE8206D5D04ECFE4AE9302CC21DC4FBFC5116547C'
 }
 if ($ReviewedBuildRoot -or $ReviewedJar) {
     if (!$Rehearsal -or $Mutation -or !$ReviewedBuildRoot -or !$ReviewedJar) { throw 'Expected an isolated rehearsal build' }
