@@ -955,6 +955,31 @@ stage was removed.
 
 ### Reviewed PF2e Use Action regression
 
+#### Build the restricted layer against a production artifact
+
+Add `-ProductionArtifact 'C:\path\to\production-<id>'` to the reviewed
+offline initialization or Use Action command to use the Java-only restricted
+test-support build. Keep the selected artifact's original compiler argument
+file and source inputs available in the checkout. The builder verifies the
+production manifest, class tree, pinned JAR, companion JARs and compiled
+source inputs before compiling the restricted layer in the owned stage.
+
+The restricted class directory comes first, followed by the selected
+production classes, the pinned JAR and its ordered companions. The existing
+rehearsal launcher substitutes a private copy of the pinned JAR. The
+restricted output records its source hashes, output identity and two
+permitted override families. `AddOnLibrary` supplies the existing staged
+resource-order adapter. The scenario classes link to
+`OfflineGameplayScope`. Only `-UseActionRegression` includes the staged
+`NativeTokenDeltas` override that routes writes into that scope. The standalone
+production launcher has no option for a restricted layer.
+
+The layer includes preflight and JVM guards plus existing PF2e scenario
+classes and their shared snapshot helper. Generic Java regression classes,
+synthetic mutation drivers and C# MCP integration tests keep their existing
+build paths. The restricted layer uses the same reviewed fixture admission,
+disposable campaign staging and cleanup as the existing rehearsal.
+
 Use the reviewed PF2e v0.16.1 qualification command above with the additional
 `-UseActionRegression` switch. This selects one named case in a fresh offline
 JVM after ordinary initialization. It runs the stored Use Action button at

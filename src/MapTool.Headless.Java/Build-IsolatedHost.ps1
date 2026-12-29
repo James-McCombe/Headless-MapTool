@@ -7,10 +7,12 @@ param(
     [switch] $Mutation,
     [string] $ReviewedBuildRoot,
     [string] $ReviewedJar,
-    [switch] $ReviewedGameplay
+    [switch] $ReviewedGameplay,
+    [string] $ProductionArtifact
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$sourceRepo = $repo
 $hostSource = Join-Path $PSScriptRoot 'src/isolatedHost'
 $patch = Join-Path $hostSource 'host.patch'
 $expected = 'E3C4E7602007C08EBDBBEB73CD11C7E451D5614E19616A618EDD96AE90DC7EE5'
@@ -36,6 +38,22 @@ if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne
 $version = & $javac -version
 if ($LASTEXITCODE -ne 0 -or $version -notmatch '^javac 21(\.|$)') { throw 'Java 21 JDK required' }
 if ($ReviewedGameplay -and !$ReviewedBuildRoot) { throw 'Reviewed gameplay requires an owned rehearsal stage' }
+$production = $null
+if ($PSBoundParameters.ContainsKey('ProductionArtifact')) {
+    if (!$ReviewedBuildRoot -or !$Rehearsal -or $Mutation) {
+        throw 'Production-backed test support requires an owned reviewed rehearsal stage.'
+    }
+    . (Join-Path $PSScriptRoot 'ProductionArtifact.ps1')
+    $production = Resolve-ProductionArtifact $ProductionArtifact $jar $MapToolApp
+    $inputs = @(Get-ChildItem -LiteralPath $production.Root -File -Filter 'sources-*.args')
+    if ($inputs.Count -ne 1) { throw 'The selected production build must retain its compiler source list.' }
+    $compiledSources = @(Get-Content -LiteralPath $inputs[0].FullName | ForEach-Object { $_.Trim('"').Replace('/', '\') })
+    if ((Get-ProductionFileSetHash $sourceRepo $compiledSources) -cne $production.Manifest.compiledSourceSha256 -or
+            (Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash -cne $production.Manifest.nativePatchSha256 -or
+            $expected -cne $production.Manifest.upstreamOverlaySha256) {
+        throw 'The restricted overlay inputs do not match the selected production build.'
+    }
+}
 $buildPath = if ($ReviewedBuildRoot) { 'build' } else { 'artifacts/isolated-host/' + [Guid]::NewGuid().ToString('N') }
 $output = Join-Path $repo $buildPath
 $sources = Join-Path $output 'upstream'
@@ -105,9 +123,16 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Isolated resource-order overlay did not apply' }
     }
 } finally { Pop-Location }
-$deps = Get-ChildItem -LiteralPath $MapToolApp -File -Filter '*.jar' |
-    Where-Object Name -ne 'MapTool.jar' | ForEach-Object FullName
-$classpath = (@($classes, $jar) + @($deps)) -join ';'
+$standaloneJarIndex = 1
+if ($production) {
+    # Only the intended overrides precede the verified production classes.
+    $classpath = "$classes;$($production.ClassPath)"
+    $standaloneJarIndex = 2
+} else {
+    $deps = Get-ChildItem -LiteralPath $MapToolApp -File -Filter '*.jar' |
+        Where-Object Name -ne 'MapTool.jar' | ForEach-Object FullName
+    $classpath = (@($classes, $jar) + @($deps)) -join ';'
+}
 $roots = @($sources, (Join-Path $hostSource 'java'))
 if ($Mutation) {
     # Compile the same host overlay against the synthetic entry point. Share
@@ -118,7 +143,16 @@ if ($Mutation) {
     $roots += (Join-Path $PSScriptRoot 'src/isolatedMutation/common')
     $roots += (Join-Path $PSScriptRoot "src/isolatedMutation/$side")
 }
-if ($Rehearsal) {
+if ($production) {
+    $roots = @(
+        (Join-Path $sources 'net/rptools/maptool/model/library/addon/AddOnLibrary.java'),
+        (Join-Path $hostSource 'java'),
+        (Join-Path $PSScriptRoot 'src/isolatedRehearsal/java'),
+        # Pf2eFrameEligibility shares registration checks with IsolatedPf2eClient.
+        (Join-Path $PSScriptRoot 'src/test/java/net/rptools/maptool/headless/NativeServerSnapshot.java')
+    )
+    if ($ReviewedGameplay) { $roots += (Join-Path $sources 'NativeTokenDeltas.java') }
+} elseif ($Rehearsal) {
     . (Join-Path $PSScriptRoot 'PathPreviewBuild.ps1')
     $roots += (New-PathPreviewSources $repo $buildPath $UpstreamSource)
     if (!$Mutation) { $roots += (Join-Path $PSScriptRoot 'src/isolatedRehearsal/java') }
@@ -126,17 +160,47 @@ if ($Rehearsal) {
         'src/isolatedPathfinding/java','src/isolatedPathfinding/test') |
         ForEach-Object { Join-Path $PSScriptRoot $_ }
 }
-$files = Get-ChildItem -LiteralPath $roots -Recurse -Filter '*.java' |
-    Where-Object { (!$Rehearsal -or $_.Name -cne 'IsolatedHost.java') -and $_.FullName -notin $stagedOriginals } |
-    ForEach-Object FullName
+$files = @(Get-ChildItem -LiteralPath $roots -Recurse -Filter '*.java' |
+    Where-Object {
+        (!$Rehearsal -or $_.Name -cne 'IsolatedHost.java') -and $_.FullName -notin $stagedOriginals -and
+        (!$production -or $_.Name -notlike '*Tests.java')
+    } | ForEach-Object FullName)
 # The native classpath and full source paths together exceed Windows' command limit.
 $sourceList = Join-Path $output 'sources.args'
 $quoted = $files | ForEach-Object { '"' + $_.Replace('\', '/') + '"' }
 [IO.File]::WriteAllLines($sourceList, [string[]]$quoted, [Text.UTF8Encoding]::new($false))
 & $javac '-proc:none' '-encoding' 'UTF-8' '-cp' $classpath '-d' $classes "@$sourceList"
 if ($LASTEXITCODE -ne 0) { throw 'Isolated host compilation failed' }
-if ($Rehearsal) { Assert-NoStockWalkerClasses $classes }
+if ($Rehearsal -and !$production) { Assert-NoStockWalkerClasses $classes }
 if (!$Mutation) {
     Copy-Item -LiteralPath (Join-Path $hostSource 'fixture-profiles') -Destination $classes -Recurse
 }
-[pscustomobject]@{ JavaExe = $java; ClassPath = $classpath }
+if ($production) {
+    $productionClasses = Join-Path $production.Root 'classes'
+    $overrides = @(Get-ChildItem -LiteralPath $classes -Recurse -File -Filter '*.class' | ForEach-Object {
+        $relative = $_.FullName.Substring($classes.Length + 1).Replace('\', '/')
+        if (Test-Path -LiteralPath (Join-Path $productionClasses $relative) -PathType Leaf) { $relative }
+    } | Sort-Object)
+    if ($overrides -notcontains 'net/rptools/maptool/model/library/addon/AddOnLibrary.class' -or
+            ($ReviewedGameplay -and $overrides -notcontains 'net/rptools/maptool/headless/NativeTokenDeltas.class') -or
+            ($overrides | Where-Object {
+                $_ -cnotmatch '^net/rptools/maptool/model/library/addon/AddOnLibrary(\$[^/]+)?\.class$' -and
+                (!$ReviewedGameplay -or $_ -cnotmatch '^net/rptools/maptool/headless/NativeTokenDeltas(\$[^/]+)?\.class$')
+            })) {
+        throw 'Unexpected production class overrides in restricted test support.'
+    }
+    $identity = [ordered]@{
+        productionArtifact = $production.Manifest.artifact
+        productionClassesSha256 = $production.Manifest.classesSha256
+        restrictedOutputSha256 = Get-ProductionTreeHash $classes
+        reviewedGameplay = [bool]$ReviewedGameplay
+        compiler = $version
+        overrides = $overrides
+        sources = @($files | ForEach-Object {
+            [ordered]@{ name = Split-Path -Leaf $_; sha256 = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash }
+        })
+    } | ConvertTo-Json -Depth 5 -Compress
+    [IO.File]::WriteAllText((Join-Path $output 'test-support.json'), $identity, [Text.UTF8Encoding]::new($false))
+    Write-Host "Restricted test-support identity: $identity"
+}
+[pscustomobject]@{ JavaExe = $java; ClassPath = $classpath; StandaloneJarIndex = $standaloneJarIndex; Production = $production }

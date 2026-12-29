@@ -163,6 +163,9 @@ function New-IsolatedJavaLaunch($Build, $Stage, [string] $Mode, [string] $MainCl
     if ($Mode -cnotin @('offline', 'host', 'rehearsal', 'client')) { throw 'Invalid isolated process mode' }
     if (($Mode -ceq 'client' -and ($Port -lt 1 -or $Port -gt 65535)) -or
         ($Mode -cne 'client' -and $Port -ne 0)) { throw 'Invalid isolated client port' }
+    if ($Build.Production -and (!$Stage.PSObject.Properties['ReviewedProfile'] -or !$Stage.ReviewedProfile)) {
+        throw 'Production-backed test support requires a reviewed fixture stage.'
+    }
     if ($Stage.PSObject.Properties['ReviewedProfile'] -and $Stage.ReviewedProfile) {
         $preflight = $Mode -ceq 'offline' -and $MainClass -ceq 'net.rptools.maptool.headless.CampaignPreflight' -and
             $Arguments.Count -eq 2 -and $Arguments[0] -ceq $Stage.Copy -and $Arguments[1] -ceq $Stage.ReviewedProfile
@@ -215,13 +218,14 @@ function New-IsolatedJavaLaunch($Build, $Stage, [string] $Mode, [string] $MainCl
         # ZipFS probes writability when mounting the built-in library JAR. Keep
         # the guarded process on a private copy instead of granting outside writes.
         $entries = $classpath.Split(';')
+        $jarIndex = if ($Build.StandaloneJarIndex) { $Build.StandaloneJarIndex } else { 1 }
         $privateJar = Join-Path $processRoot 'MapTool-1.18.9.jar'
-        [IO.File]::Copy($entries[1], $privateJar, $false)
+        [IO.File]::Copy($entries[$jarIndex], $privateJar, $false)
         if ((Get-FileHash -LiteralPath $privateJar -Algorithm SHA256).Hash -ne
                 '23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9') {
             throw 'Unexpected isolated runtime JAR'
         }
-        $entries[1] = $privateJar
+        $entries[$jarIndex] = $privateJar
         $classpath = $entries -join ';'
     }
     $argumentsToJava += @('-cp', $classpath, $MainClass) + $Arguments

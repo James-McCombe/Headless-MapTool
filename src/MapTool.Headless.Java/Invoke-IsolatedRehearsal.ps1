@@ -10,7 +10,8 @@ param(
     [switch] $CampaignDtoRoundTrip,
     [string] $ReviewedCampaignPath,
     [string] $ReviewedRuntimeJar,
-    [switch] $UseActionRegression
+    [switch] $UseActionRegression,
+    [string] $ProductionArtifact
 )
 $ErrorActionPreference = 'Stop'
 $reviewed = $PSBoundParameters.ContainsKey('ReviewedCampaignPath') -or $PSBoundParameters.ContainsKey('ReviewedRuntimeJar')
@@ -19,6 +20,10 @@ if ($reviewed -and (!$ReviewedCampaignPath -or !$ReviewedRuntimeJar -or !$Ordina
     throw 'Reviewed PF2e qualification requires ordinary initialization with the reviewed campaign and runtime paths'
 }
 if ($UseActionRegression -and !$reviewed) { throw 'Use Action requires the reviewed PF2e qualification' }
+$productionBacked = $PSBoundParameters.ContainsKey('ProductionArtifact')
+if ($productionBacked -and (!$reviewed -or [string]::IsNullOrWhiteSpace($ProductionArtifact))) {
+    throw 'Production artifact selection requires the reviewed offline qualification.'
+}
 $reviewedUseAction = $UseActionRegression.IsPresent
 $reviewedSource = $ReviewedCampaignPath
 $reviewedJar = $ReviewedRuntimeJar
@@ -51,6 +56,7 @@ try {
         $stage | Add-Member -NotePropertyName ReviewedInitialization -NotePropertyValue $true
         $stage | Add-Member -NotePropertyName ReviewedUseAction -NotePropertyValue $reviewedUseAction
         if ($reviewedUseAction) { $buildOptions['ReviewedGameplay'] = $true }
+        if ($productionBacked) { $buildOptions['ProductionArtifact'] = $ProductionArtifact }
         $build = & (Join-Path $PSScriptRoot 'Build-IsolatedHost.ps1') @buildOptions -ReviewedBuildRoot $stage.Root -ReviewedJar $reviewedJar
     }
     if ($usePursuitProfile) { Enable-IsolatedPursuitProfile $stage }
@@ -105,6 +111,13 @@ try {
     try {
         Assert-IsolatedCampaignUnchanged $stage
         Write-Host 'Source and disposable campaign hashes verified.'
+        if ($productionBacked -and $build -and $build.Production) {
+            . (Join-Path $PSScriptRoot 'ProductionArtifact.ps1')
+            if ((Get-ProductionTreeHash (Join-Path $build.Production.Root 'classes')) -cne $build.Production.Manifest.classesSha256) {
+                throw 'Production class identity changed during restricted rehearsal.'
+            }
+            Write-Host 'Selected production classes verified unchanged.'
+        }
     } finally {
         if ($stage.ActiveProcess -and !$stage.ActiveProcess.HasExited) {
             throw 'Rehearsal child still running. Run directory retained.'
