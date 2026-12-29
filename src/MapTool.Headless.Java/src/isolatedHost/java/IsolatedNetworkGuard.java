@@ -48,6 +48,98 @@ public final class IsolatedNetworkGuard extends SecurityManager {
             throw new SecurityException(reason);
         }
     }
+    private final java.util.concurrent.atomic.AtomicInteger offlineNetworkChecks = new java.util.concurrent.atomic.AtomicInteger();
+    private final boolean traceOfflineNetwork = Boolean.getBoolean("isolated.traceFirstNetworkCheck");
+    private final boolean traceProtectedWrites = Boolean.getBoolean("isolated.traceProtectedWrites");
+    private final java.util.concurrent.atomic.AtomicReference<NetworkObservation> firstOfflineNetwork =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    private final java.util.concurrent.atomic.AtomicInteger offlineProtectedWrites = new java.util.concurrent.atomic.AtomicInteger();
+
+    static int offlineNetworkChecks() {
+        requireMode("offline");
+        return ((IsolatedNetworkGuard) System.getSecurityManager()).offlineNetworkChecks.get();
+    }
+
+    static int offlineProtectedWrites() {
+        requireMode("offline");
+        return ((IsolatedNetworkGuard) System.getSecurityManager()).offlineProtectedWrites.get();
+    }
+
+    private record NetworkObservation(String operation, String target, int port, String actions,
+                                      boolean permitted, StackTraceElement[] stack) {}
+
+    static void reportFirstOfflineNetworkCheck(java.io.PrintStream output) {
+        requireMode("offline");
+        var guard = (IsolatedNetworkGuard) System.getSecurityManager();
+        var observation = guard.firstOfflineNetwork.get();
+        if (observation == null) return;
+        output.printf("NETWORK_CHECK count=%d operation=%s target=%s port=%d actions=%s decision=%s%n",
+                guard.offlineNetworkChecks.get(), observation.operation(), observation.target(), observation.port(),
+                observation.actions(), observation.permitted() ? "permitted" : "denied");
+        for (var frame : observation.stack()) {
+            output.printf("  at %s.%s:%d%n", frame.getClassName(), frame.getMethodName(), frame.getLineNumber());
+        }
+    }
+
+    private enum ProtectedWriteCategory { NONLITERAL, OUTSIDE_SESSION, CAMPAIGN_FILE }
+
+    private record ProtectedWrite(String actions, String target, StackTraceElement[] stack) {}
+
+    private final java.util.concurrent.atomic.AtomicReferenceArray<ProtectedWrite> firstProtectedWrites =
+            new java.util.concurrent.atomic.AtomicReferenceArray<>(ProtectedWriteCategory.values().length);
+
+    static void reportProtectedWrites(java.io.PrintStream output) {
+        requireMode("offline");
+        var guard = (IsolatedNetworkGuard) System.getSecurityManager();
+        for (var category : ProtectedWriteCategory.values()) {
+            var observation = guard.firstProtectedWrites.get(category.ordinal());
+            if (observation == null) continue;
+            output.printf("PROTECTED_WRITE category=%s actions=%s target=%s decision=denied%n",
+                    category, observation.actions(), observation.target());
+            for (var frame : observation.stack()) {
+                output.printf("  at %s.%s:%d%n", frame.getClassName(), frame.getMethodName(), frame.getLineNumber());
+            }
+        }
+    }
+
+    private void countProtectedWrite(ProtectedWriteCategory category, String actions, String name, Path path) {
+        if (!"offline".equals(mode)) return;
+        offlineProtectedWrites.incrementAndGet();
+        if (!traceProtectedWrites || firstProtectedWrites.get(category.ordinal()) != null) return;
+        String target = "<redacted>";
+        if (path == null) {
+            if ("<<ALL FILES>>".equals(name)) target = name;
+            var temporary = Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath().normalize();
+            if (temporary.startsWith(root) && (temporary + java.io.File.separator + "*").equals(name)) {
+                target = "<session>/" + root.relativize(temporary) + "/*";
+            }
+        } else {
+            var javaHome = Path.of(System.getProperty("java.home"));
+            var systemRoot = System.getenv("SystemRoot");
+            if (path.startsWith(root)) target = "<session>/" + root.relativize(path);
+            else if (path.startsWith(javaHome)) target = "<java.home>/" + javaHome.relativize(path);
+            else if (systemRoot != null && path.startsWith(Path.of(systemRoot))) {
+                target = "<system-root>/" + Path.of(systemRoot).relativize(path);
+            } else if (path.getParent() != null && path.getParent().equals(root.getParent())) {
+                target = "<session-parent>/" + path.getFileName();
+            } else if (path.getFileName() != null && path.getFileName().toString().matches("(?i)(fonts|temp|tmp|\\.maptool(?:-rp)?|fontconfig[^\\\\/]*)")) {
+                target = "<external>/" + path.getFileName();
+            }
+        }
+        var stack = new Throwable().getStackTrace();
+        firstProtectedWrites.compareAndSet(category.ordinal(), null,
+                new ProtectedWrite(actions, target, java.util.Arrays.copyOfRange(stack, 1, Math.min(17, stack.length))));
+    }
+
+    private void countOfflineNetworkCheck(String operation, String host, int port, String actions, boolean permitted) {
+        if (!"offline".equals(mode)) return;
+        if (offlineNetworkChecks.incrementAndGet() == 1 && traceOfflineNetwork) {
+            String target = host == null ? "none" : "127.0.0.1".equals(host) ? "ipv4-loopback" : "redacted";
+            var stack = new Throwable().getStackTrace();
+            firstOfflineNetwork.set(new NetworkObservation(operation, target, port, actions, permitted,
+                    java.util.Arrays.copyOfRange(stack, 1, Math.min(17, stack.length))));
+        }
+    }
     private Thread binding;
 
     private static final class ClientSocketPath {
@@ -87,7 +179,8 @@ public final class IsolatedNetworkGuard extends SecurityManager {
     }
 
     @Override public void checkPermission(Permission permission) {
-        if (permission instanceof SocketPermission) {
+        if (permission instanceof SocketPermission socket) {
+            countOfflineNetworkCheck("checkPermission(SocketPermission)", socket.getName(), -1, socket.getActions(), false);
             denyGameplayIo("Gameplay network I/O denied");
             throw new SecurityException("Network access denied");
         }
@@ -111,10 +204,15 @@ public final class IsolatedNetworkGuard extends SecurityManager {
                     target = Path.of(file.getName()).toAbsolutePath().normalize();
                 } catch (java.nio.file.InvalidPathException invalid) {
                     // Libraries may query wildcard Java FilePermissions, including <<ALL FILES>>.
+                    countProtectedWrite(ProtectedWriteCategory.NONLITERAL, actions, file.getName(), null);
                     throw new SecurityException("Nonliteral file permission denied");
                 }
                 if (!target.startsWith(root) || target.toString().toLowerCase(java.util.Locale.ROOT)
-                        .endsWith(".cmpgn")) throw new SecurityException("Protected write");
+                        .endsWith(".cmpgn")) {
+                    countProtectedWrite(target.startsWith(root) ? ProtectedWriteCategory.CAMPAIGN_FILE
+                            : ProtectedWriteCategory.OUTSIDE_SESSION, actions, file.getName(), target);
+                    throw new SecurityException("Protected write");
+                }
             }
         }
     }
@@ -148,11 +246,13 @@ public final class IsolatedNetworkGuard extends SecurityManager {
     }
 
     @Override public synchronized void checkListen(int port) {
+        countOfflineNetworkCheck("checkListen", null, port, "listen", false);
         denyGameplayIo("Gameplay network I/O denied");
         if (binding != Thread.currentThread() || port != 0) throw new SecurityException("Listener denied");
     }
 
     @Override public void checkAccept(String host, int port) {
+        countOfflineNetworkCheck("checkAccept", host, port, "accept", false);
         denyGameplayIo("Gameplay network I/O denied");
         if (!mode.equals("host") || !host.equals("127.0.0.1")) {
             throw new SecurityException("Non-local peer denied");
@@ -194,6 +294,8 @@ public final class IsolatedNetworkGuard extends SecurityManager {
     }
 
     @Override public synchronized void checkConnect(String host, int port) {
+        countOfflineNetworkCheck("checkConnect", host, port, port == -1 ? "resolve" : "connect",
+                "127.0.0.1".equals(host) && port == -1 && !gameplayIoBlocked);
         denyGameplayIo("Gameplay network I/O denied");
         // A numeric loopback address may be resolved locally for bind/getLocalAddress.
         if (!"127.0.0.1".equals(host)) throw new SecurityException("Egress denied");
