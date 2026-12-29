@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)] [string] $JavaHome,
     [Parameter(Mandatory)] [string] $MapToolApp,
     [Parameter(Mandatory)] [string] $UpstreamSource,
-    [ValidateSet('Build', 'Test', 'TestMutationSafety', 'TestInitiativeAdvance', 'TestTokenMovement', 'TestGameplay',
+    [ValidateSet('Build', 'BuildProduction', 'Test', 'TestMutationSafety', 'TestInitiativeAdvance', 'TestTokenMovement', 'TestGameplay',
         'TestPathfinding', 'TestSemantic', 'TestDatastore', 'TestControlled', 'TestHarness',
         'TestLauncher', 'ExportProbe', 'LiveObserve', 'LiveRun', 'LiveVerify', 'Run')] [string] $Action = 'Build',
     [string[]] $ClientArguments = @()
@@ -10,6 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $buildPath = 'artifacts/native-headless'
+$productionBuild = $Action -eq 'BuildProduction'
 $livePhases = @{ LiveObserve = 'observe'; LiveRun = 'run'; LiveVerify = 'verify' }
 $livePhase = $livePhases[$Action]
 $restrictedOffline = $Action -in @('TestMutationSafety', 'TestInitiativeAdvance', 'TestTokenMovement', 'TestGameplay', 'TestLauncher', 'ExportProbe')
@@ -23,7 +24,10 @@ if ($livePhase) {
     throw 'The offline checks and fixed probe export accept no client arguments'
 }
 $restrictedBuild = $livePhase -or $restrictedOffline
-if ($restrictedBuild) {
+if ($productionBuild) {
+    # Never inherit test or stale overlay classes from the development build.
+    $buildPath += '/production-' + [Guid]::NewGuid().ToString('N')
+} elseif ($restrictedBuild) {
     # Do not load stale classes from a previous adapter or fixture build.
     $buildPath += '/probe-' + [Guid]::NewGuid().ToString('N')
 }
@@ -42,7 +46,7 @@ New-Item -ItemType Directory -Force $source, $classes | Out-Null
 . (Join-Path $PSScriptRoot 'PathPreviewBuild.ps1')
 Assert-NoStockWalkerClasses $classes
 # Restore just the original files touched by the version-pinned patch.
-$sourceHash = if ($restrictedBuild) { [System.Security.Cryptography.IncrementalHash]::CreateHash('SHA256') }
+$sourceHash = if ($productionBuild -or $restrictedBuild) { [System.Security.Cryptography.IncrementalHash]::CreateHash('SHA256') }
 try {
     Get-Content $patch | Where-Object { $_.StartsWith('--- a/') } | ForEach-Object {
         $relative = $_.Substring(6)
@@ -56,7 +60,7 @@ try {
     }
     if ($sourceHash -and [BitConverter]::ToString($sourceHash.GetHashAndReset()).Replace('-', '') -ne
             '8F80CA8E5D5C3CDDBFC4DB26F0BAF104B0408413289642A850CB381D87C85E4C') {
-        throw 'Probe overlay inputs do not match the pinned MapTool source'
+        throw 'Native overlay inputs do not match the pinned MapTool source'
     }
 } finally { if ($sourceHash) { $sourceHash.Dispose() } }
 Push-Location $repo
@@ -67,12 +71,18 @@ try {
 $dependencies = @(Get-ChildItem -LiteralPath $MapToolApp -Filter '*.jar' | Where-Object Name -ne 'MapTool.jar' | ForEach-Object FullName)
 $classpath = (@($classes, $jar) + $dependencies) -join ';'
 $previewSources = New-PathPreviewSources $repo $buildPath $upstream
-$sourceRoots = @($source, $previewSources) + @('src/main/java', 'src/test/java',
-    'src/isolatedPathfinding/java', 'src/isolatedPathfinding/test' | ForEach-Object { Join-Path $PSScriptRoot $_ })
+$sourceRoots = @($source, $previewSources) + @('src/main/java', 'src/isolatedPathfinding/java' |
+    ForEach-Object { Join-Path $PSScriptRoot $_ })
+if (!$productionBuild) {
+    $sourceRoots += @('src/test/java', 'src/isolatedPathfinding/test' |
+        ForEach-Object { Join-Path $PSScriptRoot $_ })
+}
 $sources = @(Get-ChildItem -LiteralPath $sourceRoots -Recurse -File -Filter '*.java' | ForEach-Object FullName)
-# Compile just the existing test JVM tripwires used by the socket-free gameplay fixtures.
-$sources += @('IsolatedPreferencesFactory.java', 'IsolatedNetworkGuard.java') | ForEach-Object {
-    Join-Path $PSScriptRoot "src/isolatedHost/java/$_"
+if (!$productionBuild) {
+    # Compile the existing JVM tripwires used by the socket-free tests.
+    $sources += @('IsolatedPreferencesFactory.java', 'IsolatedNetworkGuard.java') | ForEach-Object {
+        Join-Path $PSScriptRoot "src/isolatedHost/java/$_"
+    }
 }
 # Use a source argument file to keep all native and preview paths within Windows command limits.
 $sourceList = Join-Path $build ('sources-' + [Guid]::NewGuid().ToString('N') + '.args')
@@ -80,6 +90,10 @@ $sourceList = Join-Path $build ('sources-' + [Guid]::NewGuid().ToString('N') + '
 & $javac '-proc:none' '-encoding' 'UTF-8' '-cp' $classpath '-d' $classes "@$sourceList"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Assert-NoStockWalkerClasses $classes
+if ($productionBuild) {
+    Write-Host "Production classes: $classes"
+    return
+}
 if ($Action -eq 'Build') { return }
 # Use a fresh isolated data directory per process. Never use the human GM's home.
 $data = Join-Path $build ('session-' + [Guid]::NewGuid().ToString('N'))

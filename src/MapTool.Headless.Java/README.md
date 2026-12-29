@@ -11,18 +11,18 @@ before compilation. It assumes the supplied source tree is at the specified
 revision and checks patch application, while the C# launcher checks that the
 classes directory, Java executable, JAR and dependency directory exist. It does
 not recompile or rehash the JAR. Preserve the source pin and original JAR.
-The restricted probe actions additionally verify a digest of the normalized
-UTF-8 upstream source inputs in patch order and compile into fresh build
-directories.
+The production build and restricted probe actions additionally verify a digest
+of the normalized UTF-8 upstream source inputs in patch order and compile into
+fresh build directories.
 
 ## Windows prerequisites
 
 - Java 21 JDK, including java and javac. Microsoft OpenJDK 21.0.13.1 was
   used in the earlier validation.
-- Supply the application JAR locally as `MapTool-1.18.9.jar` in the repository
-  root. Use a copy of an installed `MapTool.jar` only if its SHA-256 matches
-  the pin above. Keep the other dependency JARs in the installed MapTool
-  1.18.9 `app` directory. The launcher does not verify the dependency JARs.
+- Supply the official standalone RPTools release JAR as `MapTool-1.18.9.jar`
+  in the repository root. Its SHA-256 must match the pin above. Keep the
+  companion dependency JARs in the installed MapTool 1.18.9 `app` directory.
+  The launcher does not verify the companion JARs.
 - Use a clean checkout or extracted source tree from [MapTool revision
   `0016acbddd8958a588caa0c8faaee862420251e9`](https://github.com/RPTools/maptool/tree/0016acbddd8958a588caa0c8faaee862420251e9).
   Set `$upstreamSource` to the directory containing `src/main/java`.
@@ -43,6 +43,9 @@ $native = @{
     MapToolApp = $mapToolApp
     UpstreamSource = $upstreamSource
 }
+# Java-only production classes:
+.\src\MapTool.Headless.Java\Invoke-NativeClient.ps1 @native -Action BuildProduction
+# Development classes at the path used by the existing C# launcher:
 .\src\MapTool.Headless.Java\Invoke-NativeClient.ps1 @native -Action Build
 # Offline focused Increment 5 suite (11 processes):
 .\src\MapTool.Headless.Java\Invoke-NativeClient.ps1 @native -Action TestSemantic
@@ -65,6 +68,21 @@ $native = @{
 # Integrated Java suite, including the offline gameplay fixtures
 .\src\MapTool.Headless.Java\Invoke-NativeClient.ps1 @native -Action Test
 ```
+
+`BuildProduction` prints the classes path under
+`artifacts/native-headless/production-<id>/classes`. It compiles the patched
+upstream sources, generated preview walkers, `src/main/java` and
+`src/isolatedPathfinding/java`. This retains the `NativeAdapter` and `StageOne`
+entry points and the fixture client types referenced by shared runtime code.
+The build excludes test entry points, the test JVM guards and the reviewed
+rehearsal's staged gameplay mutation hook. It requires no .NET tooling.
+
+The output is a class directory. Use it first on the existing Java classpath,
+followed by the pinned standalone JAR and the companion JARs, excluding the
+installed `MapTool.jar`. The runtime still requires the existing headless JVM
+flags and isolated session paths. The C# launcher continues to use
+`artifacts/native-headless/classes` from `Build`. Development, test and
+restricted launch actions keep their existing source inputs and output paths.
 
 `TestGameplay` takes no client arguments. It runs the [synthetic callback
 proofs](../../docs/NATIVE-MUTATION-ASSESSMENT.md#offline-synthetic-gameplay-evidence-mvp-2h)
