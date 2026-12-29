@@ -31,7 +31,8 @@ public final class NativeAdapter {
         try {
             var env = System.getenv();
             boolean offline = Configuration.offlineRequested(args, env);
-            if (!offline && env.containsKey(OfflineReviewedMacro.APPROVAL_ENV))
+            if (!offline && (env.containsKey(OfflineReviewedMacro.APPROVAL_ENV)
+                    || env.containsKey(OfflineReviewedMacro.INVENTORY_APPROVAL_ENV)))
                 throw new IllegalArgumentException("Offline macro approval requires offline mode");
             if (offline) {
                 requireIsolatedLauncher();

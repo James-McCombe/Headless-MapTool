@@ -24,12 +24,14 @@ import net.rptools.maptool.model.library.Library;
 import net.rptools.maptool.client.MapTool;
 import net.rptools.maptool.client.MapToolVariableResolver;
 import net.rptools.maptool.model.Campaign;
+import net.rptools.maptool.model.Token;
 import net.rptools.maptool.model.library.LibraryManager;
 import net.rptools.parser.ParserException;
 
 /** One reviewed native MTScript invocation in one offline session. */
 final class OfflineReviewedMacro {
     static final String APPROVAL_ENV = "MAPTOOL_OFFLINE_MACRO_APPROVAL";
+    static final String INVENTORY_APPROVAL_ENV = "MAPTOOL_OFFLINE_INVENTORY_APPROVAL";
     private static final String KEY = "regression.test.value";
     private static final String VALUE = "42";
 
@@ -45,14 +47,26 @@ final class OfflineReviewedMacro {
             "org.headless.datastore", "1.0.0"), "84cc8e36f0829eb6f469d6e33582cacf",
             "SetTestValue", "[h: setLibProperty(\"regression.test.value\", strformat(\"%s\", arg(0)))]\n[h: return(0, \"written\")]", true);
 
+    private static final Fixture INVENTORY = new Fixture(new OfflineLibraryPreparation.Identity(
+            "6D1ED36E427E40D07E916F54019254058F41366929E01D0E1B1949CC03FB6D63",
+            "org.headless.inventory", "1.0.0"), "b52565d0d60b27a9e5f121dc67461058",
+            "AddItem", "[h: setProperty(\"Inventory\", json.append(getRawProperty(\"Inventory\"), json.set(\"{}\", "
+                    + "\"name\", arg(0), \"quantity\", 1)))]\n[h: return(0, \"added\")]", false);
+
     static Fixture fixture(OfflineLibraryPreparation.Identity identity) {
         if (CALCULATION.identity().equals(identity)) return CALCULATION;
         if (DATASTORE.identity().equals(identity)) return DATASTORE;
+        if (INVENTORY.identity().equals(identity)) return INVENTORY;
         return null;
     }
 
     private static final Set<String> KEYS = Set.of("sessionId", "campaignId", "sha256", "namespace",
             "version", "assetKey", "macro", "argument", "approval");
+    private static final Set<String> INVENTORY_KEYS = Set.of("sessionId", "campaignId", "mapId", "tokenId",
+            "sha256", "namespace", "version", "assetKey", "macro", "argument", "approval");
+
+    static boolean isInventory(Fixture fixture) { return fixture == INVENTORY; }
+
     private static final Duration GRANT_LIFE = Duration.ofMinutes(2);
     private static final long EXECUTION_SECONDS = 5;
     private static final int MAX_ARGUMENT = 1000;
@@ -70,11 +84,29 @@ final class OfflineReviewedMacro {
         return true;
     }
 
+    static boolean captureTokenWrite(Token token, String property, String value) throws ParserException {
+        var dispatch = NATIVE_DISPATCH.get();
+        if (dispatch == null) return false;
+        dispatch.owner.captureInventory(dispatch, token, property, value);
+        return true;
+    }
+
+    private synchronized void captureInventory(Dispatch dispatch, Token token, String property, String value)
+            throws ParserException {
+        if (closed || phase != Phase.EXECUTING || fixture != INVENTORY || dispatch.denied || dispatch.tokenWrite) {
+            dispatch.denied = true;
+            throw new ParserException("Token write is outside the reviewed macro grant");
+        }
+        dispatch.tokenWrite = true;
+        inventory.write(token, property, value);
+    }
+
     private static final class Dispatch {
         final OfflineReviewedMacro owner;
         final Library library;
         CompletableFuture<?> write;
         boolean denied;
+        boolean tokenWrite;
 
         Dispatch(OfflineReviewedMacro owner, Library library) {
             this.owner = owner;
@@ -106,6 +138,7 @@ final class OfflineReviewedMacro {
     private final Fixture fixture;
     private final String campaignId;
     private final OfflineLibraryPreparation preparation;
+    private volatile OfflineInventoryFixture inventory;
     private final long expires = System.nanoTime() + GRANT_LIFE.toNanos();
     private byte[] approval;
     private Phase phase = Phase.AVAILABLE;
@@ -121,12 +154,18 @@ final class OfflineReviewedMacro {
         this.approval = approval;
     }
 
+    void seedInventory() {
+        if (fixture == INVENTORY) inventory = new OfflineInventoryFixture(campaign);
+    }
+
     synchronized Map<String, Object> status() {
         var state = new LinkedHashMap<String, Object>();
         state.put("sessionId", sessionId);
         state.put("campaignId", campaignId);
         state.put("state", phase.name().toLowerCase(java.util.Locale.ROOT));
         if (executionId != null) state.put("executionId", executionId);
+        var character = inventory;
+        if (character != null) state.put("initialCharacter", character.character());
         return state;
     }
 
@@ -165,11 +204,17 @@ final class OfflineReviewedMacro {
 
     private String validate(JsonObject input, boolean initialized) {
         if (closed || phase != Phase.AVAILABLE) return "macro_grant_consumed";
-        if (!KEYS.containsAll(input.keySet())) return "invalid_macro_request";
+        if (!(fixture == INVENTORY ? INVENTORY_KEYS : KEYS).containsAll(input.keySet()))
+            return "invalid_macro_request";
         if (fixture == null) return "macro_identity_mismatch";
         var argument = input.get("argument");
         if (argument == null || !argument.isJsonPrimitive()) return "invalid_macro_argument";
-        if (fixture.writesDatastore()) {
+        if (fixture == INVENTORY) {
+            if (!OfflineInventoryFixture.ITEM.equals(text(input, "argument"))) return "invalid_macro_argument";
+            var character = inventory;
+            if (character == null || !character.mapId().equals(text(input, "mapId"))
+                    || !character.tokenId().equals(text(input, "tokenId"))) return "macro_identity_mismatch";
+        } else if (fixture.writesDatastore()) {
             if (!argument.getAsJsonPrimitive().isString() || !VALUE.equals(argument.getAsString()))
                 return "invalid_macro_argument";
         } else if (!argument.getAsJsonPrimitive().isNumber()
@@ -220,7 +265,10 @@ final class OfflineReviewedMacro {
                 if (original.type() != DataType.UNDEFINED || before.containsKey(address))
                     throw new IllegalStateException("Reviewed test property was already present");
             }
-            var resolver = new MapToolVariableResolver(null);
+            var character = inventory;
+            var executingToken = character == null ? null : character.ownedToken();
+            var inventoryBefore = character == null ? null : character.inventory();
+            var unaffectedCampaign = character == null ? null : character.campaignWithoutInventory();
             String rejection;
             synchronized (this) {
                 if (closed || phase != Phase.QUEUED) return;
@@ -239,17 +287,20 @@ final class OfflineReviewedMacro {
             var dispatch = new Dispatch(this, library);
             Object returned;
             try {
+                if (character != null) character.enter();
                 NATIVE_DISPATCH.set(dispatch);
                 try {
-                    MapTool.getParser().runMacro(resolver, null, fixture.name() + "@lib:" + fixture.identity().namespace(),
-                            arguments);
+                    var resolver = new MapToolVariableResolver(executingToken);
+                    MapTool.getParser().runMacro(resolver, executingToken,
+                            fixture.name() + "@lib:" + fixture.identity().namespace(), arguments);
+                    returned = resolver.getVariable("macro.return");
                 } finally {
                     NATIVE_DISPATCH.remove();
+                    if (character != null) character.leave();
                 }
-                returned = resolver.getVariable("macro.return");
             } catch (ParserException failure) {
                 reportFailure(failure);
-                boolean settled = dispatch.write == null && model.equals(modelSnapshot(activation))
+                boolean settled = dispatch.write == null && !dispatch.tokenWrite && model.equals(modelSnapshot(activation))
                         && before.equals(datastoreSnapshot(store));
                 finish(id, settled ? Phase.FAILED : Phase.UNCERTAIN,
                         error(id, "macro_parser_error", settled ? "failed" : "uncertain"), reply, fence);
@@ -259,6 +310,25 @@ final class OfflineReviewedMacro {
                 if (dispatch.denied || dispatch.write == null || !"written".equals(returned))
                     throw new IllegalStateException("Expected exactly one reviewed write and the native return marker");
                 verifyWrite(id, dispatch.write, store, address, original, before, model, activation, returned, reply, fence);
+            } else if (character != null) {
+                var observed = com.google.gson.JsonParser.parseString(character.inventory()).getAsJsonArray();
+                var afterModel = modelSnapshot(activation);
+                var expectedModel = new HashMap<>(model);
+                expectedModel.put("campaign", unaffectedCampaign);
+                var actualModel = new HashMap<>(afterModel);
+                actualModel.put("campaign", character.campaignWithoutInventory());
+                if (!dispatch.tokenWrite || dispatch.denied || !"added".equals(returned)
+                        || !observed.equals(OfflineInventoryFixture.expectedInventory(inventoryBefore))
+                        || !expectedModel.equals(actualModel) || !before.equals(datastoreSnapshot(store)))
+                    throw new IllegalStateException("Native inventory postcondition was not verified");
+                var data = completion(returned);
+                data.put("character", character.character());
+                data.put("inventoryBefore", com.google.gson.JsonParser.parseString(inventoryBefore));
+                data.put("inventoryAfter", observed);
+                data.put("HPAfter", executingToken.getProperty("HP"));
+                data.put("ACAfter", executingToken.getProperty("AC"));
+                data.put("unrelatedStateUnchanged", true);
+                finish(id, Phase.COMPLETED, Map.of("id", id, "success", true, "result", data), reply, fence);
             } else if (dispatch.denied || !model.equals(modelSnapshot(activation)) || !before.equals(datastoreSnapshot(store))) {
                 finish(id, Phase.UNCERTAIN, error(id, "macro_state_changed", "uncertain"), reply, fence);
             } else {

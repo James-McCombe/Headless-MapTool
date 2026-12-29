@@ -17,7 +17,13 @@ public final class NativeContext {
         return OfflineLibraryActivation.inCallback() || OfflineReviewedMacro.inNativeDispatch();
     }
 
+    public static Campaign scopedOfflineCampaign() {
+        return OfflineInventoryFixture.currentCampaign();
+    }
+
     public static Zone currentZone() {
+        var offline = OfflineInventoryFixture.currentMap();
+        if (offline != null) return offline;
         if (headless()) return NativeAdapter.selection.currentZone();
         var renderer = MapTool.getFrame().getCurrentZoneRenderer();
         return renderer == null ? null : renderer.getZone();

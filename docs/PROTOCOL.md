@@ -226,6 +226,38 @@ value to a resolver variable before the call would expose it to coercion
 again. See the [original rejected write](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7c-reviewed-datastore-write-attempt)
 and [fixture correction](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7c1-native-string-conversion).
 
+#### Reviewed character inventory fixture
+
+The development runtime admits one public `AddItem` macro from
+`org.headless.inventory` version `1.0.0`. Its archive SHA-256 is
+`6D1ED36E427E40D07E916F54019254058F41366929E01D0E1B1949CC03FB6D63`
+and its native asset key is `b52565d0d60b27a9e5f121dc67461058`.
+Activation seeds one native Test Fighter on the disposable default map
+with HP 25, AC 18, and an empty `Inventory` property.
+
+Use `MAPTOOL_OFFLINE_INVENTORY_APPROVAL` for this fixture's separate
+one-use 64-hex-character approval. The calculation or datastore approval
+channel cannot authorize the inventory fixture. The usual offline activation
+approval is still required. The session publishes the exact map and token
+IDs in `get_reviewed_macro_status`. Add `mapId` and `tokenId` to the usual
+`execute_reviewed_macro` identity, and supply exactly `"Healing Potion"`
+as the JSON argument. No caller-selected property or target is accepted.
+
+The dispatcher binds the actual campaign, map, and native token to the
+parser on the EDT. The executing token is explicit and independent of any
+desktop selection. Native `getRawProperty` reads the executing token.
+The macro appends one item with quantity one to the JSON array stored as
+a string in `Inventory` and returns `"added"`. The reviewed local
+`setProperty` route checks the exact token object and the expected append
+before applying the normal native model update. The synchronous model
+setter completes before direct readback and the native snapshot comparison.
+The response includes the character identity, inventory before and after,
+HP and AC, and the unrelated-state comparison result.
+
+Any unverified in-flight outcome fences the session. Shutdown revokes
+queued execution. The route is scoped to this fixture and supplies no
+general token mutation or general macro authority.
+
 ## Request, response and event envelopes
 
 A request has a non-blank string `id`, a string `operation` and a `parameters` object, even when empty. Use unique IDs within a session and correlate responses by ID.

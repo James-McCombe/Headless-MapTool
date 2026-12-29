@@ -12,6 +12,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import net.rptools.maptool.client.MapTool;
 import net.rptools.maptool.client.MapToolClient;
+import net.rptools.maptool.model.Token;
 import net.rptools.maptool.model.Campaign;
 import net.rptools.maptool.model.gamedata.DataStoreManager;
 import net.rptools.maptool.model.gamedata.MTScriptDataConversion;
@@ -319,6 +320,10 @@ public final class NativeExecution {
     }
 
     static Initialization activeCallbackInitialization() { return activeCallback.get(); }
+
+    public static boolean applyReviewedTokenProperty(Token token, String property, String value) throws ParserException {
+        return OfflineReviewedMacro.captureTokenWrite(token, property, value);
+    }
 
     /** Retain native value conversion, except for asset references that can wait for a server. */
     public static DataValue parseScriptDataValue(String name, Object value) {

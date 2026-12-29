@@ -71,7 +71,11 @@ final class OfflineLibraryIpc implements AutoCloseable {
         String approval = env.get(APPROVAL_ENV);
         if ((assetKey == null) != (approval == null))
             throw new IllegalArgumentException("Incomplete offline activation approval");
-        String macroApproval = env.get(OfflineReviewedMacro.APPROVAL_ENV);
+        String macroGrant = env.get(OfflineReviewedMacro.APPROVAL_ENV);
+        String inventoryGrant = env.get(OfflineReviewedMacro.INVENTORY_APPROVAL_ENV);
+        if (macroGrant != null && inventoryGrant != null)
+            throw new IllegalArgumentException("Select only the grant for the reviewed fixture");
+        String macroApproval = inventoryGrant == null ? macroGrant : inventoryGrant;
         if (macroApproval != null && (approval == null || !APPROVAL.matcher(macroApproval).matches()
                 || macroApproval.equalsIgnoreCase(approval)))
             throw new IllegalArgumentException("Separate offline macro approval required");
@@ -95,7 +99,8 @@ final class OfflineLibraryIpc implements AutoCloseable {
         var macroFixture = OfflineReviewedMacro.fixture(identity);
         String expectedAsset = REVIEWED.equals(identity) ? REVIEWED_ASSET
                 : macroFixture == null ? null : macroFixture.asset();
-        if (macroApproval != null && macroFixture == null)
+        if (macroApproval != null && (macroFixture == null
+                || (inventoryGrant != null) != OfflineReviewedMacro.isInventory(macroFixture)))
             throw new IllegalArgumentException("Macro approval requires the reviewed macro library");
         if (assetKey != null && (!assetKey.equalsIgnoreCase(expectedAsset) || !APPROVAL.matcher(approval).matches()))
             throw new IllegalArgumentException("Unsupported offline activation approval");
@@ -241,6 +246,7 @@ final class OfflineLibraryIpc implements AutoCloseable {
         EventQueue.invokeLater(() -> {
             if (closed || uncertain) return;
             try {
+                macro.seedInventory();
                 coordinator.activate(campaignId, authorization.identity);
             } catch (RuntimeException failure) {
                 if (!closed) coordinator.failAdmission(failure);

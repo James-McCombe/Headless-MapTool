@@ -96,7 +96,13 @@
      MapTool.addLocalMessage(e.getMessage());
  
      String[] macroStackTrace = e.getMacroStackTrace();
-@@ -1409,7 +1445,8 @@
+@@ -899,3 +935,5 @@
+   public static Campaign getCampaign() {
++    var offline = net.rptools.maptool.headless.NativeContext.scopedOfflineCampaign();
++    if (offline != null) return offline;
+     return client.getCampaign();
+   }
+@@ -1409,7 +1447,8 @@
    }
  
    public static boolean useToolTipsForUnformatedRolls() {
@@ -2025,7 +2031,18 @@
  import net.rptools.maptool.model.Grid;
  import net.rptools.maptool.model.Token;
  import net.rptools.maptool.model.TokenFootprint;
-@@ -550,14 +551,16 @@
+@@ -335,7 +336,10 @@
+       String value = parameters.get(1).toString();
+ 
+       Token token = FunctionUtil.getTokenFromParam(resolver, functionName, parameters, 2, 3);
++      if (NativeExecution.applyReviewedTokenProperty(token, property, value)) {
++        return "";
++      }
+       MapTool.serverCommand().updateTokenProperty(token, Token.Update.setProperty, property, value);
+       return "";
+     }
+ 
+@@ -550,14 +554,16 @@
                            I18N.getText(
                                "macro.function.tokenProperty.unknownLibToken",
                                functionName,

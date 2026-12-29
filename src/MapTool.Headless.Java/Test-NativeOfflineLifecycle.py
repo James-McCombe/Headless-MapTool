@@ -461,7 +461,7 @@ def reviewed_macro_cases(session, ready, mode, evidence, existing_fixture=None):
                      extra_env={"MAPTOOL_OFFLINE_MACRO_APPROVAL": secrets.token_hex(32)}) as (peer, _):
             assert peer.next() == dict(event="runtime_error", data={"reason": "IllegalArgumentException"}, version=1)
 
-def reviewed_datastore_cases(session, ready, mode, evidence):
+def reviewed_datastore_cases(session, ready, mode, evidence, write_only=False):
     import zipfile
 
     archive_sha = "EEFD93CB89BDCC94EB857D059AD1D0EEA85C6C4FAE24CF929D779D61DBE4655B"
@@ -495,7 +495,7 @@ def reviewed_datastore_cases(session, ready, mode, evidence):
         assert not response["success"] and response["error"]["code"] == code, response
         assert response["error"]["state"] == state, response
 
-    for scenario in ("write", "parser", "cancel", "expired"):
+    for scenario in (("write",) if write_only else ("write", "parser", "cancel", "expired")):
         activation_grant, write_grant = secrets.token_hex(32), secrets.token_hex(32)
         env = {"MAPTOOL_OFFLINE_ACTIVATION_APPROVAL": activation_grant,
                "MAPTOOL_OFFLINE_MACRO_APPROVAL": write_grant}
@@ -557,8 +557,111 @@ def reviewed_datastore_cases(session, ready, mode, evidence):
                 assert not any(json.loads(line).get("id") == "cancelled-execution" for line in peer.observed)
 
 
+def reviewed_inventory_cases(session, ready, mode, evidence):
+    import zipfile
+
+    namespace = "org.headless.inventory"
+    archive_sha = "6D1ED36E427E40D07E916F54019254058F41366929E01D0E1B1949CC03FB6D63"
+    asset = "b52565d0d60b27a9e5f121dc67461058"
+    fixture = evidence / "reviewed-inventory.mtlib"
+    with zipfile.ZipFile(fixture, "x") as archive:
+        for name, content in (
+            ("library.json", '{"name":"Headless reviewed inventory","namespace":"org.headless.inventory",'
+                             '"version":"1.0.0","allowsUriAccess":false}\n'),
+            ("library/mtscript/public/AddItem.mts",
+             '[h: setProperty("Inventory", json.append(getRawProperty("Inventory"), '
+             'json.set("{}", "name", arg(0), "quantity", 1)))]\n[h: return(0, "added")]\n'),
+        ):
+            entry = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, content)
+    assert digest(fixture).upper() == archive_sha
+    assert hashlib.md5(fixture.read_bytes(), usedforsecurity=False).hexdigest() == asset
+    args = mode + ["--library-input", str(fixture), "--library-sha256", archive_sha,
+                   "--library-namespace", namespace, "--library-version", "1.0.0",
+                   "--library-activation-asset-key", asset]
+
+    def ok(peer, tag, operation, **fields):
+        response = peer.request(tag, operation, **fields)
+        assert response["success"], response
+        return response["result"]
+
+    def reject(peer, tag, code, fields):
+        response = peer.request(tag, "execute_reviewed_macro", **fields)
+        assert not response["success"] and response["error"]["code"] == code, response
+        assert response["error"]["state"] == "rejected", response
+
+    for scenario in ("add", "cancel", "expired"):
+        activation_grant, inventory_grant = secrets.token_hex(32), secrets.token_hex(32)
+        env = {"MAPTOOL_OFFLINE_ACTIVATION_APPROVAL": activation_grant,
+               "MAPTOOL_OFFLINE_INVENTORY_APPROVAL": inventory_grant}
+        with session("inventory-" + scenario, args, extra_env=env, expect_release=True,
+                     macro_fault="cancel" if scenario == "cancel" else None) as (peer, _):
+            campaign, readiness = ready(peer)
+            identity = dict(campaignId=campaign["id"], sha256=archive_sha, namespace=namespace, version="1.0.0")
+            target = identity | dict(assetKey=asset)
+            prepared = ok(peer, "prepare", "prepare_library", **identity)
+            assert prepared["storedMacros"] == ["AddItem"] and not prepared["initialized"], prepared
+            library = ok(peer, "activate", "activate_prepared_library", **target, approval=activation_grant)
+            assert library["registered"] and library["initialized"], library
+            status = ok(peer, "character", "get_reviewed_macro_status")
+            character = status["initialCharacter"]
+            maps = ok(peer, "maps-before", "list_maps")
+            assert len(maps) == 1 and maps[0]["id"] == character["mapId"] and maps[0]["tokenCount"] == 1, maps
+            tokens = ok(peer, "tokens-before", "list_tokens", mapId=character["mapId"])
+            assert len(tokens) == 1 and tokens[0]["id"] == character["tokenId"] and tokens[0]["name"] == "Test Fighter", tokens
+            assert character["name"] == "Test Fighter" and character["HP"] == 25 and character["AC"] == 18
+            assert character["inventory"] == [], character
+            params = target | dict(sessionId=status["sessionId"], mapId=character["mapId"],
+                                   tokenId=character["tokenId"], macro="AddItem",
+                                   argument="Healing Potion", approval=inventory_grant)
+            if scenario == "add":
+                reject(peer, "missing-grant", "macro_not_authorized",
+                       {key: value for key, value in params.items() if key != "approval"})
+                for tag, key, value, code in (
+                    ("wrong-grant", "approval", activation_grant, "macro_not_authorized"),
+                    ("wrong-session", "sessionId", "other", "macro_identity_mismatch"),
+                    ("wrong-campaign", "campaignId", "other", "macro_identity_mismatch"),
+                    ("wrong-map", "mapId", "0" * 32, "macro_identity_mismatch"),
+                    ("wrong-token", "tokenId", "0" * 32, "macro_identity_mismatch"),
+                    ("wrong-library", "sha256", "0" * 64, "macro_identity_mismatch"),
+                    ("wrong-asset", "assetKey", "0" * 32, "macro_identity_mismatch"),
+                    ("wrong-macro", "macro", "SetTestValue", "macro_identity_mismatch"),
+                    ("invalid-item", "argument", 42, "invalid_macro_argument"),
+                    ("alternate-item", "argument", "Antidote", "invalid_macro_argument"),
+                    ("alternate-property-hp", "property", "HP", "invalid_macro_request"),
+                    ("alternate-property-ac", "property", "AC", "invalid_macro_request"),
+                    ("alternate-target-token", "targetTokenId", "0" * 32, "invalid_macro_request"),
+                ):
+                    reject(peer, tag, code, params | {key: value})
+                result = ok(peer, "execute", "execute_reviewed_macro", **params)
+                assert result["returnValue"] == "added" and result["state"] == "completed", result
+                assert result["unrelatedStateUnchanged"] and result["character"] == character, result
+                assert result["inventoryBefore"] == [] and result["inventoryAfter"] == [
+                    {"name": "Healing Potion", "quantity": 1}], result
+                assert result["HPAfter"] == 25 and result["ACAfter"] == 18, result
+                reject(peer, "replay", "macro_grant_consumed", params)
+            elif scenario == "cancel":
+                peer.send("cancelled-execution", "execute_reviewed_macro", **params)
+                assert ok(peer, "queued", "get_reviewed_macro_status")["state"] == "queued"
+            else:
+                time.sleep(121)
+                reject(peer, "expired", "macro_grant_expired", params)
+            assert ok(peer, "campaign-after", "get_campaign_info") == campaign
+            assert ok(peer, "maps-after", "list_maps") == maps
+            assert ok(peer, "tokens-after", "list_tokens", mapId=character["mapId"]) == tokens
+            assert ok(peer, "library-after", "get_library_status", **target) == library
+            assert ok(peer, "readiness", "get_status") == readiness
+            assert ok(peer, "shutdown", "shutdown") == {"accepted": True}
+            event = peer.next()
+            assert event["event"] == "library_disposal" and event["data"]["state"] == "disposed", event
+            if scenario == "cancel":
+                assert not any(json.loads(line).get("id") == "cancelled-execution" for line in peer.observed)
+
+
 def run_cases(classes, standalone, java, evidence, library_fixture=None, activation_fixture=None,
-              reviewed_macro=False, reviewed_macro_once=None, reviewed_datastore=False):
+              reviewed_macro=False, reviewed_macro_once=None, reviewed_datastore=False, reviewed_inventory=False):
     assert digest(standalone) == STANDALONE_SHA
     module = Path(__file__).resolve().parent
     fixture = module / "src/isolatedHost/java/IsolatedNetworkGuard.java"
@@ -630,7 +733,7 @@ def run_cases(classes, standalone, java, evidence, library_fixture=None, activat
                 if library_fixture is not None:
                     assert not any(cls.rsplit("/", 1)[-1] in {"LibraryManager", "AddOnLibraryManager",
                                                                "JSScriptEngine"} for cls in initialized)
-                if activation_fixture is not None or reviewed_datastore:
+                if activation_fixture is not None or reviewed_datastore or reviewed_inventory:
                     native_names = {cls.rsplit("/", 1)[-1] for cls in initialized}
                     assert not native_names.intersection({"DataStoreManager", "DataStoreUpdateClientsProxy",
                                                           "ServerCommandClientImpl"}), diagnostics
@@ -668,8 +771,10 @@ def run_cases(classes, standalone, java, evidence, library_fixture=None, activat
             assert readiness["data"] == status
             return initialized["data"], status
 
+        if reviewed_inventory:
+            reviewed_inventory_cases(session, ready, mode, evidence)
         if reviewed_datastore:
-            reviewed_datastore_cases(session, ready, mode, evidence)
+            reviewed_datastore_cases(session, ready, mode, evidence, write_only=reviewed_inventory)
         if reviewed_macro or reviewed_macro_once:
             reviewed_macro_cases(session, ready, mode, evidence, reviewed_macro_once)
             if activation_fixture is not None:
@@ -736,11 +841,13 @@ def main():
     macro_mode.add_argument("--reviewed-macro", action="store_true")
     macro_mode.add_argument("--reviewed-macro-once", type=Path, help="Run input 7 once using the existing pinned archive.")
     parser.add_argument("--reviewed-datastore", action="store_true")
+    parser.add_argument("--reviewed-inventory", action="store_true")
     args = parser.parse_args()
     run_cases(args.classes.resolve(), args.standalone.resolve(), args.java_home.resolve(), args.evidence_dir.resolve(),
               args.library_fixture.resolve() if args.library_fixture else None,
               args.activation_fixture.resolve() if args.activation_fixture else None, args.reviewed_macro,
-              args.reviewed_macro_once.resolve() if args.reviewed_macro_once else None, args.reviewed_datastore)
+              args.reviewed_macro_once.resolve() if args.reviewed_macro_once else None, args.reviewed_datastore,
+              args.reviewed_inventory)
 
 
 if __name__ == "__main__":

@@ -391,3 +391,34 @@ argument and identity rejection cases passed. The reviewed calculation
 and prior preparation and activation regression passed. All six JVMs
 reported zero guarded network checks, zero protected writes and orderly
 disposal.
+
+## Stage 5E.7d native character and inventory
+
+The reviewed AddItem library seeds one native PC token in its owned offline
+campaign on the EDT. The fixture scopes the campaign during native Token
+construction and scopes the exact campaign and map during the parser call.
+The parser and resolver receive the same native token, with no selected
+token or renderer. The local setProperty route uses Token.updateProperty
+on the owning Zone for the exact authorized append. Connected dispatch
+retains the native server-command route.
+
+The fixture stores Inventory as a JSON array in an ordinary native string
+token property. Existing framework inventory code uses framework-owned
+state and UI assumptions. This fixture introduces a small project-owned
+schema, without asserting PF2e inventory parity. A successful result requires
+direct native token readback, equality of the campaign DTO after excluding
+only that property on the target token, and unchanged owning datastore,
+asset keys and library state.
+
+See [reviewed character inventory fixture](PROTOCOL.md#reviewed-character-inventory-fixture).
+
+The guarded run read back one Healing Potion with quantity one and
+unchanged HP 25 and AC 18. The initial inventory was empty. The comparison
+verified unchanged campaign and map identity, initiative, datastore,
+assets and all other native token data. Grant mismatch, replay, real
+expiry and cancellation before dispatch passed. The reviewed calculation,
+single-property datastore write and preparation/activation success also
+passed. All six disposable JVMs exited and reported zero guarded network
+checks and protected writes. This evidence qualifies the project-owned
+inventory fixture for the tested offline path. Framework-specific
+creature setup and inventory behavior remain separate validation.
