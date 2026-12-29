@@ -27,6 +27,27 @@ public final class IsolatedNetworkGuard extends SecurityManager {
     private boolean clientConnectChecked;
     private boolean abortClientConnectionForTest;
     private boolean bound;
+    private volatile boolean gameplayIoBlocked;
+    private final java.util.concurrent.atomic.AtomicInteger gameplayDenied = new java.util.concurrent.atomic.AtomicInteger();
+
+    static AutoCloseable blockGameplayIo() {
+        requireMode("offline");
+        var guard = (IsolatedNetworkGuard) System.getSecurityManager();
+        if (guard.gameplayIoBlocked) throw new IllegalStateException("Gameplay I/O guard already active");
+        guard.gameplayIoBlocked = true;
+        return () -> guard.gameplayIoBlocked = false;
+    }
+
+    static int gameplayDenials() {
+        return ((IsolatedNetworkGuard) System.getSecurityManager()).gameplayDenied.get();
+    }
+
+    private void denyGameplayIo(String reason) {
+        if (gameplayIoBlocked) {
+            gameplayDenied.incrementAndGet();
+            throw new SecurityException(reason);
+        }
+    }
     private Thread binding;
 
     private static final class ClientSocketPath {
@@ -67,6 +88,7 @@ public final class IsolatedNetworkGuard extends SecurityManager {
 
     @Override public void checkPermission(Permission permission) {
         if (permission instanceof SocketPermission) {
+            denyGameplayIo("Gameplay network I/O denied");
             throw new SecurityException("Network access denied");
         }
         if (permission instanceof RuntimePermission && permission.getName().equals("setSecurityManager")) {
@@ -80,8 +102,10 @@ public final class IsolatedNetworkGuard extends SecurityManager {
         }
         if (permission instanceof FilePermission file) {
             String actions = file.getActions();
+            if (actions.contains("execute")) denyGameplayIo("Gameplay process launch denied");
             if (actions.contains("execute")) throw new SecurityException("Process launch denied");
             if (actions.contains("write") || actions.contains("delete")) {
+                denyGameplayIo("Gameplay file persistence denied");
                 Path target;
                 try {
                     target = Path.of(file.getName()).toAbsolutePath().normalize();
@@ -124,10 +148,12 @@ public final class IsolatedNetworkGuard extends SecurityManager {
     }
 
     @Override public synchronized void checkListen(int port) {
+        denyGameplayIo("Gameplay network I/O denied");
         if (binding != Thread.currentThread() || port != 0) throw new SecurityException("Listener denied");
     }
 
     @Override public void checkAccept(String host, int port) {
+        denyGameplayIo("Gameplay network I/O denied");
         if (!mode.equals("host") || !host.equals("127.0.0.1")) {
             throw new SecurityException("Non-local peer denied");
         }
@@ -168,6 +194,7 @@ public final class IsolatedNetworkGuard extends SecurityManager {
     }
 
     @Override public synchronized void checkConnect(String host, int port) {
+        denyGameplayIo("Gameplay network I/O denied");
         // A numeric loopback address may be resolved locally for bind/getLocalAddress.
         if (!"127.0.0.1".equals(host)) throw new SecurityException("Egress denied");
         if (port == -1) return;

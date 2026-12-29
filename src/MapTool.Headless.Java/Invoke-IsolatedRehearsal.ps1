@@ -7,9 +7,21 @@ param(
     [switch] $OrdinaryInitialization,
     [switch] $PursuitProfile,
     [switch] $PursuitGameplay,
-    [switch] $CampaignDtoRoundTrip
+    [switch] $CampaignDtoRoundTrip,
+    [string] $ReviewedCampaignPath,
+    [string] $ReviewedRuntimeJar,
+    [switch] $UseActionRegression
 )
 $ErrorActionPreference = 'Stop'
+$reviewed = $PSBoundParameters.ContainsKey('ReviewedCampaignPath') -or $PSBoundParameters.ContainsKey('ReviewedRuntimeJar')
+if ($reviewed -and (!$ReviewedCampaignPath -or !$ReviewedRuntimeJar -or !$OrdinaryInitialization -or
+    $CompareHostCopy -or $PursuitProfile -or $PursuitGameplay -or $CampaignDtoRoundTrip)) {
+    throw 'Reviewed PF2e qualification requires ordinary initialization with the reviewed campaign and runtime paths'
+}
+if ($UseActionRegression -and !$reviewed) { throw 'Use Action requires the reviewed PF2e qualification' }
+$reviewedUseAction = $UseActionRegression.IsPresent
+$reviewedSource = $ReviewedCampaignPath
+$reviewedJar = $ReviewedRuntimeJar
 if ($CampaignDtoRoundTrip -and !$PursuitGameplay) { throw 'The DTO round trip requires pursuit gameplay.' }
 if ($OrdinaryInitialization -and $CompareHostCopy) {
     throw 'Ordinary initialization and host copy comparison are separate rehearsal actions.'
@@ -26,24 +38,34 @@ $play = $PursuitGameplay.IsPresent
 $roundTrip = $CampaignDtoRoundTrip.IsPresent
 $initialize = $OrdinaryInitialization -or $play
 if ($initialize) { . (Join-Path $PSScriptRoot 'IsolatedRehearsalReport.ps1') }
-$build = & (Join-Path $PSScriptRoot 'Build-IsolatedHost.ps1') -JavaHome $JavaHome -MapToolApp $MapToolApp -UpstreamSource $UpstreamSource -Rehearsal
+$buildOptions = @{ JavaHome = $JavaHome; MapToolApp = $MapToolApp; UpstreamSource = $UpstreamSource; Rehearsal = $true }
+if (!$reviewed) { $build = & (Join-Path $PSScriptRoot 'Build-IsolatedHost.ps1') @buildOptions }
 . (Join-Path $PSScriptRoot 'Invoke-IsolatedCampaign.ps1')
 $fixtures = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $name = if ($CompareHostCopy) { $CompareHostCopy } else { 'pf2eTestCampaign.cmpgn' }
 $main = if ($CompareHostCopy) { 'HostCopyCheck' } else { 'Pf2eRehearsal' }
-$stage = New-IsolatedCampaignStage $fixtures $name ([IO.Path]::GetTempPath())
+$stage = New-IsolatedCampaignStage $fixtures $name ([IO.Path]::GetTempPath()) $reviewedSource
 try {
+    if ($reviewed) {
+        $stage.ReviewedProfile = 'pf2e-custom-v0-16-1'
+        $stage | Add-Member -NotePropertyName ReviewedInitialization -NotePropertyValue $true
+        $stage | Add-Member -NotePropertyName ReviewedUseAction -NotePropertyValue $reviewedUseAction
+        if ($reviewedUseAction) { $buildOptions['ReviewedGameplay'] = $true }
+        $build = & (Join-Path $PSScriptRoot 'Build-IsolatedHost.ps1') @buildOptions -ReviewedBuildRoot $stage.Root -ReviewedJar $reviewedJar
+    }
     if ($usePursuitProfile) { Enable-IsolatedPursuitProfile $stage }
     Invoke-IsolatedPreflight $build $stage
     $report = Join-Path $stage.Root 'rehearsal.json'
     $childArguments = @($stage.Copy, $report)
-    if ($roundTrip) { $childArguments += 'pursuit-dto' }
+    if ($reviewedUseAction) { $childArguments += 'reviewed-pf2e-0.16.1-use-action' }
+    elseif ($reviewed) { $childArguments += 'reviewed-pf2e-0.16.1-oninit' }
+    elseif ($roundTrip) { $childArguments += 'pursuit-dto' }
     elseif ($play) { $childArguments += 'pursuit' }
     elseif ($OrdinaryInitialization) { $childArguments += 'ordinary-initialization' }
     $child = Start-IsolatedJava $build $stage 'rehearsal' "net.rptools.maptool.headless.$main" $childArguments
     try {
         $child.Process.StandardInput.Close()
-        $timeout = if ($play) { 490000 } elseif ($OrdinaryInitialization) { 310000 } else { 100000 }
+        $timeout = if ($play) { 490000 } elseif ($initialize) { 310000 } else { 100000 }
         if (!$child.Process.WaitForExit($timeout)) { throw 'Rehearsal timed out. Outcome uncertain.' }
         if (!(Test-Path -LiteralPath $report -PathType Leaf)) { throw 'No rehearsal result. Outcome uncertain.' }
         if ($initialize) {
@@ -51,7 +73,7 @@ try {
                 if ((Get-Item -LiteralPath $report).Length -gt 16384) { throw 'Report exceeds maximum size' }
                 $reportJson = [IO.File]::ReadAllText($report)
             } catch { throw 'Ordinary initialization result was malformed. Outcome uncertain.' }
-            $result = ConvertFrom-OrdinaryRehearsalReport $reportJson $child.Process.ExitCode -PursuitGameplay:$play -CampaignDtoRoundTrip:$roundTrip
+            $result = ConvertFrom-OrdinaryRehearsalReport $reportJson $child.Process.ExitCode -PursuitGameplay:$play -CampaignDtoRoundTrip:$roundTrip -UseActionRegression:$reviewedUseAction
         } else {
             $result = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($report))
         }

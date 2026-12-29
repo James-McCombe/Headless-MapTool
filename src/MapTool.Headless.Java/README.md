@@ -824,6 +824,41 @@ and forces it to stop before dialing. Only that case requires Microsoft
 OpenJDK `21.0.13.1+2-LTS`, the build verified to make both checks before
 opening a TCP connection.
 
+## Reviewed fixture archive preflight
+
+The isolated launcher accepts an explicitly selected reviewed profile and a
+local campaign path. Use Java 21 and the pinned MCP application JAR described
+above. The launcher compiles the archive checker and its guards in the
+disposable stage.
+
+```powershell
+.\src\MapTool.Headless.Java\Invoke-IsolatedCampaign.ps1 -Action Preflight `
+    -ReviewedProfile pf2e-custom-v0-16-1 -CampaignPath 'C:\path\to\disposable.cmpgn' `
+    -JavaHome 'C:\path\to\jdk-21' -PreflightJar 'C:\path\to\MapTool-1.18.9.jar'
+```
+
+Reviewed profiles live in
+[`src/isolatedHost/fixture-profiles`](src/isolatedHost/fixture-profiles).
+The campaign path selects the input. The profile supplies its expected
+SHA-256, the add-on namespace and version, the embedded archive asset key
+(MD5) and SHA-256, the allowed event names with same-name MTScript mappings,
+and the expected Boolean initialization flag. The guarded JVM checks the
+staged archive against that profile and rechecks the campaign hash.
+The launcher verifies source and staged hashes and removes the owned stage.
+
+The sole supported operation in schema 1 is `offline-preflight`.
+This path only inspects archives. Initialization, hosting, rehearsal,
+and macro execution require separate authorization and qualification.
+The original designated fixtures and pursuit profile retain their own
+selection and checks.
+
+For a future framework version, review a disposable save against its intended
+library artifact, record both SHA-256 values and the embedded asset key,
+inspect the event mappings and typed initialization flag, and obtain owner
+approval for the exact identities and operation. Add a new profile under a
+new ID and validate it with the guarded preflight. Keep campaign bytes and
+local paths outside Git. Preserve older profile IDs and their evidence.
+
 ## Offline PF2E ordinary initialization (6C.3C)
 
 With explicit approval, run the ordinary callback on a fresh disposable copy
@@ -839,6 +874,61 @@ expected deferred UI request before scheduling. Completion grants no further
 execution. Stop on any failure or uncertain outcome. The synthetic tests run
 under `Test-IsolatedCampaign.ps1 @native`. See the
 [effect checks](../../docs/HEADLESS-RUNTIME-INVESTIGATION.md#offline-pf2e-ordinary-initialization-6c3c).
+
+### Reviewed PF2e v0.16.1 initialization qualification
+
+The separate qualification command below uses the existing socket-free
+ordinary rehearsal. It requires explicit approval for the reviewed save and
+the pinned MCP MapTool 1.18.9 JAR. The archive profile itself remains
+preflight only. The native entry point separately pins the approved campaign
+digest before reading or installing the campaign.
+
+```powershell
+.\src\MapTool.Headless.Java\Invoke-IsolatedRehearsal.ps1 @native -OrdinaryInitialization `
+    -ReviewedCampaignPath 'C:\path\to\pf2eTestCampaign-current-v0.16.1.cmpgn' `
+    -ReviewedRuntimeJar 'C:\path\to\MapTool-1.18.9.jar'
+```
+
+The launcher stages the save and build together and checks both campaign
+copies during cleanup. Reviewed qualification uses a short build path inside
+the disposable stage to stay within Windows path limits when patching walker
+sources. Legacy rehearsals use their existing build path. The reviewed artifact uses the
+existing ordinary effect contract. The native rehearsal checks completion,
+representative MTScript and JavaScript registrations, restored enabled
+sources, the withheld self-targeted UI refresh, and preservation of other
+campaign state. A deviation stops qualification. A successful report covers
+ordinary offline initialization only.
+
+The first qualification of the reviewed v0.16.1 save on the pinned runtime
+completed with 23 writes to 22 distinct properties, 50 reused GM buttons,
+one reused campaign button, and no created buttons. The report recorded
+one withheld UI dispatch, zero outbound fixture attempts, and zero
+presentation observations. The campaign hashes matched and the disposable
+stage was removed.
+
+### Reviewed PF2e Use Action regression
+
+Use the reviewed PF2e v0.16.1 qualification command above with the additional
+`-UseActionRegression` switch. This selects one named case in a fresh offline
+JVM after ordinary initialization. It runs the stored Use Action button at
+index 5 on TammyTest02 through the native parser with the original button
+context. The case preserves the fixture GM identity and checks the linked
+character record on the Player Characters map.
+
+Only this build stages the offline gameplay hook. Native trust and ownership
+checks still precede token changes. The scope accepts native property and
+Boolean state updates for tokens attached to the disposable campaign.
+The assertions compare the resulting campaign to a baseline adjusted for the
+expected Use Action effects. An intentional property write to an unrelated
+token proves the preservation check detects unintended changes. The changed
+model is discarded at the end of the case.
+
+The scope denies file writes, including save and export, and socket I/O.
+The case probes those denials, checks closure of its mutation scope, and
+requires no unexpected presentation or external effects during the macro.
+The launcher checks the source and copy hashes and removes the temporary
+build and campaign stage. This regression covers native command execution
+and local model effects in the fixture GM session.
 
 ## Isolated pursuit rehearsal (MVP 2H)
 

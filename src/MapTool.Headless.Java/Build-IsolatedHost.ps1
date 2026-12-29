@@ -4,7 +4,10 @@ param(
     [Parameter(Mandatory)] [string] $MapToolApp,
     [Parameter(Mandatory)] [string] $UpstreamSource,
     [switch] $Rehearsal,
-    [switch] $Mutation
+    [switch] $Mutation,
+    [string] $ReviewedBuildRoot,
+    [string] $ReviewedJar,
+    [switch] $ReviewedGameplay
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
@@ -18,6 +21,12 @@ if ($Rehearsal) {
     $expected = '8F80CA8E5D5C3CDDBFC4DB26F0BAF104B0408413289642A850CB381D87C85E4C'
 }
 $jar = Join-Path $repo 'MapTool-1.18.9.jar'
+if ($ReviewedBuildRoot -or $ReviewedJar) {
+    if (!$Rehearsal -or $Mutation -or !$ReviewedBuildRoot -or !$ReviewedJar) { throw 'Expected an isolated rehearsal build' }
+    $repo = (Resolve-Path -LiteralPath $ReviewedBuildRoot).Path
+    if ((Split-Path -Leaf $repo) -cnotmatch '^maptool-isolated-[0-9a-f]{32}$') { throw 'Expected an owned build directory' }
+    $jar = (Resolve-Path -LiteralPath $ReviewedJar).Path
+}
 $java = (Resolve-Path -LiteralPath (Join-Path $JavaHome 'bin/java.exe')).Path
 $javac = (Resolve-Path -LiteralPath (Join-Path $JavaHome 'bin/javac.exe')).Path
 if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne
@@ -26,7 +35,8 @@ if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne
 }
 $version = & $javac -version
 if ($LASTEXITCODE -ne 0 -or $version -notmatch '^javac 21(\.|$)') { throw 'Java 21 JDK required' }
-$buildPath = 'artifacts/isolated-host/' + [Guid]::NewGuid().ToString('N')
+if ($ReviewedGameplay -and !$ReviewedBuildRoot) { throw 'Reviewed gameplay requires an owned rehearsal stage' }
+$buildPath = if ($ReviewedBuildRoot) { 'build' } else { 'artifacts/isolated-host/' + [Guid]::NewGuid().ToString('N') }
 $output = Join-Path $repo $buildPath
 $sources = Join-Path $output 'upstream'
 $classes = Join-Path $output 'classes'
@@ -76,6 +86,19 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "Synthetic initialization overlay did not apply ($extra)" }
         }
     } else {
+        if ($ReviewedGameplay) {
+            # Hook only the staged test build. Leave the production and legacy delta paths intact.
+            $original = Join-Path $PSScriptRoot 'src/main/java/net/rptools/maptool/headless/NativeTokenDeltas.java'
+            $stagedOriginals += $original
+            $target = Join-Path $sources 'NativeTokenDeltas.java'
+            $body = [IO.File]::ReadAllText($original)
+            $needle = 'public static void apply(Token token, Token.Update update, String name, Object value) {'
+            if ($body.IndexOf($needle) -lt 0 -or $body.IndexOf($needle) -ne $body.LastIndexOf($needle)) {
+                throw 'Unexpected native token delta entry point'
+            }
+            $body = $body.Replace($needle, $needle + "`n        if (OfflineGameplayScope.applyIfActive(token, update, name, value)) return;")
+            [IO.File]::WriteAllText($target, $body, [Text.UTF8Encoding]::new($false))
+        }
         # Only the campaign-based staged JVMs may use the reviewed pursuit resource order.
         $resourceDirectory = if ($Rehearsal) { "$buildPath/upstream" } else { "$buildPath/upstream/src/main/java" }
         & git apply --no-index "--directory=$resourceDirectory" (Join-Path $hostSource 'resource-order.patch')
@@ -113,4 +136,7 @@ $quoted = $files | ForEach-Object { '"' + $_.Replace('\', '/') + '"' }
 & $javac '-proc:none' '-encoding' 'UTF-8' '-cp' $classpath '-d' $classes "@$sourceList"
 if ($LASTEXITCODE -ne 0) { throw 'Isolated host compilation failed' }
 if ($Rehearsal) { Assert-NoStockWalkerClasses $classes }
+if (!$Mutation) {
+    Copy-Item -LiteralPath (Join-Path $hostSource 'fixture-profiles') -Destination $classes -Recurse
+}
 [pscustomobject]@{ JavaExe = $java; ClassPath = $classpath }

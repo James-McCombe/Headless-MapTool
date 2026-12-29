@@ -17,6 +17,7 @@ public final class CampaignPreflightTests {
     public static void main(String[] args) throws IOException {
         IsolatedNetworkGuard.requireMode("offline");
         profiles();
+        reviewedProfiles();
         store("{\"dataStoreType\":\"default\"}", false);
         store(storeWithFlag("{\"name\":\"internal:needsInit\",\"booleanValue\":false}"), true);
         store(storeWithFlag("{\"booleanValue\":false,\"name\":\"internal:needsInit\"}"), true);
@@ -77,6 +78,68 @@ public final class CampaignPreflightTests {
             rejectUnverifiedProfile(false);
         } finally {
             System.clearProperty("isolated.fixture.profile");
+        }
+    }
+
+    private static void reviewedProfiles() throws IOException {
+        String id = "pf2e-custom-v0-16-1";
+        var profile = ReviewedFixtureProfile.load(id);
+        require(profile.version().equals("0.16.1") && !profile.needsInit());
+        reject(() -> ReviewedFixtureProfile.load("unknown-profile"));
+        reject(() -> ReviewedFixtureProfile.load("../" + id));
+        reject(() -> CampaignPreflight.reviewedDigest("pf2eTestCampaign.cmpgn", id));
+        String text;
+        try (var input = CampaignPreflightTests.class.getResourceAsStream("/fixture-profiles/" + id + ".profile")) {
+            text = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        for (String malformed : new String[] {
+                text.replace("schema=1", "schema=2"),
+                text.replace("offline-preflight", "ordinary-initialization"),
+                text.replace("needsInit=false", "needsInit=0"),
+                text.concat("\nschema=1\n"),
+                text.replace("onInit,onFirstInit", "onInit,onInit"),
+                text.replace("campaignSha256=", "campaignSha256=x")
+        }) reject(() -> ReviewedFixtureProfile.parse(new ByteArrayInputStream(malformed.getBytes(StandardCharsets.UTF_8))));
+
+        var entries = Map.of(
+                "content.xml", "<synthetic/>", "properties.xml", "<synthetic/>",
+                "libraries/libraries.json", """
+                        {"libraries":[{"md5Hash":"%s","details":{
+                          "namespace":"ca.pz2e","name":"Lib:ca.pz2e","version":"0.16.1"}}]}
+                        """.formatted(profile.assetKey()),
+                "libraries/assets/" + profile.assetKey(), "wrong embedded bytes",
+                "data/game-data.json", storeWithFlag("{\"name\":\"internal:needsInit\",\"booleanValue\":false}"));
+        Path archive = Files.createTempFile("reviewed-preflight-", ".zip");
+        try {
+            writeArchive(archive, entries);
+            try {
+                CampaignPreflight.validateArchive(archive, true, profile);
+                throw new AssertionError("Wrong embedded library admitted");
+            } catch (IOException expected) {
+                require("add-on asset hash differs".equals(expected.getMessage()));
+            }
+            // Match the synthetic asset's MD5 to exercise the independent SHA-256 check.
+            String wrongAssetKey = java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("MD5").digest(
+                            entries.get("libraries/assets/" + profile.assetKey()).getBytes(StandardCharsets.UTF_8)));
+            var wrongSha = new ReviewedFixtureProfile(profile.campaignSha256(), profile.namespace(),
+                    profile.version(), wrongAssetKey, profile.librarySha256(),
+                    profile.events(), profile.legacyEvents(), profile.needsInit());
+            var updated = new java.util.HashMap<>(entries);
+            updated.put("libraries/libraries.json", entries.get("libraries/libraries.json")
+                    .replace(profile.assetKey(), wrongAssetKey));
+            updated.put("libraries/assets/" + wrongAssetKey, updated.remove("libraries/assets/" + profile.assetKey()));
+            writeArchive(archive, updated);
+            try {
+                CampaignPreflight.validateArchive(archive, true, wrongSha);
+                throw new AssertionError("Wrong embedded library SHA-256 admitted");
+            } catch (IOException expected) {
+                require("add-on SHA-256 differs from reviewed fixture".equals(expected.getMessage()));
+            }
+        } catch (java.security.NoSuchAlgorithmException error) {
+            throw new AssertionError(error);
+        } finally {
+            Files.deleteIfExists(archive);
         }
     }
 
