@@ -2,8 +2,8 @@
 
 Stage 5D.2a supplies a read-only resolver and the first MapTool dependency
 lock. Headless `0.1.0-dev.1` is a proposed development version. A local class-only prototype exists.
-No packaged runtime combination has been validated. The current production launcher
-and accepted loose-class artifact are unchanged.
+The prototype has passed packaged socket-free IPC validation. The current
+production launcher and accepted loose-class artifact are unchanged.
 
 ## Baseline and acquisition metadata
 
@@ -12,7 +12,8 @@ is the preferred production dependency baseline. It pins the official MapTool
 1.18.9 standalone JAR, upstream revision, and Java 21, with an explicitly empty
 companion inventory. Windows x64 is the validated environment. The
 [accepted standalone-only checks](PRODUCTION-VALIDATION.md#standalone-jar-only-validation)
-cover the loose-class artifact. Packaging equivalence remains untested.
+cover the loose-class artifact. Stage 5D.3b.1 separately verified packaged
+socket-free equivalence.
 
 The [full companion lock](../src/MapTool.Headless.Java/distribution/locks/9A5FB5AE7D73965A0F20A208C215790260D42C03BF7089F100DC24D0D23E0314.json)
 preserves the original 297 ordered companion identities from the Stage 5A
@@ -95,9 +96,11 @@ separately before using it for setup.
 From the Headless root in Windows PowerShell 5.1:
 
 ```powershell
-. .\src\MapTool.Headless.Java\distribution\MapToolDependencies.ps1
 $lockId = '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F'
-Resolve-MapToolDependencies -TargetKind release -Target 1.18.9 -LockId $lockId -CacheRoot 'C:\Headless-Runtimes'
+& {
+    . .\src\MapTool.Headless.Java\distribution\MapToolDependencies.ps1
+    Resolve-MapToolDependencies -TargetKind release -Target 1.18.9 -LockId $lockId -CacheRoot 'C:\Headless-Runtimes'
+}
 ```
 
 Resolution requires an existing external cache and a trusted lock catalog.
@@ -168,9 +171,11 @@ For eventual runtime use, launch `net.rptools.maptool.headless.NativeAdapter`
 with an explicit classpath ordered as `headless-production.jar`, then the
 verified official `MapTool-1.18.9.jar`. The latter remains a separate asset.
 The existing JSON-lines contract is unchanged. Java 21 remains required,
-with Temurin preferred. This increment verifies archive integrity and
-reproducibility. It has not executed the package or qualified packaged IPC,
-connected behavior or reviewed restricted PF2e support.
+with Temurin preferred. Stage 5D.3a verifies archive integrity and
+reproducibility. Stage 5D.3b.1 matched all nine parsed JSON-lines messages
+from the accepted loose-class smoke, including passive readiness,
+NPC inspection and shutdown. Packaged connected operation and macro execution
+remain untested.
 
 ## Portable installation boundary
 
@@ -183,23 +188,80 @@ multiple compatible versions can coexist and share a verified asset. Prefer
 relative internal paths for relocation. Keep installed release payloads
 immutable and session storage writable and separate within the root.
 
-An installation should require no registry entries, administrator rights,
+The installation requires no registry entries, administrator rights,
 system-wide environment changes or desktop MapTool installation. Java
-remains external. The launcher and setup increments will implement
-installation and runtime promotion. The development packager does not
-install, relocate or copy existing verified runtime assets.
+remains external. Launcher, session management and polished setup remain
+separate increments. Future configuration, logs and sessions default to
+writable locations beneath the selected root.
 
-## Compatibility index foundation
+### Promote and resolve the prototype
 
-The [compatibility schema](../src/MapTool.Headless.Java/distribution/compatibility-index.schema.json)
-describes actual combinations with immutable release and dependency references,
-exact target, environment and IPC contract. Release manifests own payload
-and source identity, dependency locks own dependency identity, and consumer
-pins belong to their respective consumers. Headless owns the index. Its
-capability records distinguish evidence scopes and statuses, including
-automated checks and owner UAT. Future index readers must check reference
-containment, identities and unique combination IDs in addition to schema
-shape. No packaged compatibility record is emitted in this increment.
+Use Windows PowerShell 5.1 from the Headless checkout. Select an existing
+installation root with the verified standalone baseline already in place.
+
+```powershell
+$tools = '.\src\MapTool.Headless.Java\distribution'
+$root = 'F:\Headless-Runtimes'
+$pin = @{
+    Version = '0.1.0-dev.1'
+    PackageSha256 = 'E724DC195C03E4ACCB553C44F78BA6969891A90CB46D9BECC3D7AFB02ED51072'
+    LockId = '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F'
+}
+$developmentPackage = '<directory containing the verified development JAR and package.json>'
+& "$tools\Install-HeadlessPackage.ps1" @pin -InstallationRoot $root -PackageDirectory $developmentPackage
+& "$tools\Install-HeadlessPackage.ps1" @pin -InstallationRoot $root
+```
+
+The first command verifies the admitted package and metadata digests, verifies
+the existing standalone asset, and publishes the package in one directory
+rename. It leaves the development package in place and reuses the installed
+MapTool JAR. A concurrent installer can reuse a verified winner. The installer
+rejects an invalid immutable entry without replacement. Recoverable failures
+clean up the owned staging directory. An abrupt process termination can leave
+a hidden `.promote-*` stage for review. Exact selection ignores staging
+directories.
+
+```text
+<installation-root>/
+  headless/<headless-version>/<headless-jar-sha256>/
+    headless-production.jar
+    package.json
+    <lock-id>.json
+    compatibility-index.json
+  maptool/<maptool-version>/
+    assets/<standalone-sha256>/MapTool-1.18.9.jar
+    dependencies/<lock-id>/companions/
+```
+
+The second command resolves and verifies an installed combination without
+writes. The three PowerShell files (`Install-HeadlessPackage.ps1`,
+`MapToolDependencies.ps1`, and `StandaloneAcquisition.ps1`) can run from
+a separate tools directory, including one beneath the installation root.
+Only promotion needs the development package and the adjacent trusted lock
+catalog. Installed resolution uses the lock shipped with the package.
+Invoke the entry point with `&` so strict mode stays in the script scope.
+The resolved classpath contains the installed Headless JAR followed by
+the shared standalone asset. Neither command launches Java.
+
+### Compatibility selection and evidence
+
+Each immutable package has one index conforming to the
+[compatibility schema](../src/MapTool.Headless.Java/distribution/compatibility-index.schema.json).
+Per-package indexes allow future versions to coexist without shared index
+updates. Select by exact Headless version, JAR SHA-256 and dependency lock.
+Resolution checks the admitted index including its installation-relative
+package and lock references. The lock pins the MapTool 1.18.9 asset. The
+combination ID hashes the `headless-compatibility-v1` prefix, Headless
+version and digest, target kind and version, lock ID, IPC profile, OS,
+architecture and Java major as UTF-8 LF-separated records with no
+terminal LF. Capability observations are excluded from that ID.
+
+The current combination uses `native-adapter-json-lines-v1`, Java 21 and
+Windows x64. Its overall status is `partially-validated`. The accepted
+socket-free evidence used Eclipse Adoptium Temurin 21.0.13.1+2-LTS.
+Packaged connected lifecycle and macro execution are each `untested`.
+Other compatible Java 21 distributions are permitted and need separate
+qualification for compatibility claims.
 
 ## Focused check
 
@@ -208,3 +270,9 @@ shape. No packaged compatibility record is emitted in this increment.
 into a disposable external cache, verifies the exact Stage 5A inventory, and
 resolves both lock identities against the same standalone file.
 It does not download or execute MapTool or populate a permanent cache.
+
+`Test-HeadlessPackageInstallation.ps1` uses disposable, same-volume roots
+and temporary hard links to the verified MapTool asset. Use Windows
+PowerShell 5.1 for the installation checks and supply a PowerShell 7
+executable with `-SchemaPowerShell` for the compatibility schema check.
+The test performs no Java or MapTool work.
