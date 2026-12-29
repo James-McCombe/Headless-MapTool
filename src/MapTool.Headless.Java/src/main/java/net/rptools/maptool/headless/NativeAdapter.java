@@ -32,7 +32,7 @@ public final class NativeAdapter {
             var env = System.getenv();
             if (Configuration.offlineRequested(args, env)) {
                 requireIsolatedLauncher();
-                exit = runOffline();
+                exit = runOffline(OfflineLibraryIpc.authorize(args));
             } else {
                 exit = run(Configuration.load(args, env));
             }
@@ -121,7 +121,7 @@ public final class NativeAdapter {
         }
     }
 
-    private static int runOffline() throws Exception {
+    private static int runOffline(OfflineLibraryIpc.Authorization authorization) throws Exception {
         var data = OfflineBootstrap.requireEmptyDataDirectory();
         try (var logging = OfflineBootstrap.initialize();
              var input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
@@ -140,11 +140,13 @@ public final class NativeAdapter {
                 event("ready", offlineStatus());
             });
 
-            for (String line; (line = input.readLine()) != null;) {
-                var request = line;
-                var response = new FutureTask<>(() -> respondOffline(campaign, request));
-                EventQueue.invokeAndWait(response);
-                if (response.get()) break;
+            try (var libraries = new OfflineLibraryIpc(authorization, campaign, data)) {
+                for (String line; (line = input.readLine()) != null;) {
+                    var request = line;
+                    var response = new FutureTask<>(() -> respondOffline(campaign, libraries, request));
+                    EventQueue.invokeAndWait(response);
+                    if (response.get()) break;
+                }
             }
             return 0;
         }
@@ -155,7 +157,7 @@ public final class NativeAdapter {
                 "synchronizing", false, "executionReady", false, "windows", Window.getWindows().length);
     }
 
-    private static boolean respondOffline(Campaign campaign, String line) {
+    private static boolean respondOffline(Campaign campaign, OfflineLibraryIpc libraries, String line) {
         String id = "";
         try {
             var request = JsonParser.parseString(line).getAsJsonObject();
@@ -164,6 +166,10 @@ public final class NativeAdapter {
             String operation = requireString(request, "operation");
             var parameters = request.getAsJsonObject("parameters");
             if (parameters == null) throw new IllegalArgumentException("Parameters required");
+            if (OfflineLibraryIpc.handles(operation)) {
+                libraries.respond(id, operation, parameters, NativeAdapter::send);
+                return false;
+            }
             if (!Set.of("get_status", "get_campaign_info", "list_maps", "list_tokens", "shutdown").contains(operation)) {
                 send(Map.of("id", id, "success", false, "error", Map.of(
                         "code", "unsupported_operation", "message", "Operation unavailable in offline mode")));
@@ -174,7 +180,10 @@ public final class NativeAdapter {
                 case "get_campaign_info" -> campaign(campaign);
                 case "list_maps" -> listMaps(campaign);
                 case "list_tokens" -> listTokens(campaign, parameters);
-                case "shutdown" -> Map.of("accepted", true);
+                case "shutdown" -> {
+                    libraries.stop();
+                    yield Map.of("accepted", true);
+                }
                 default -> throw new IllegalArgumentException("Unknown offline operation");
             };
             var response = Map.of("id", id, "success", true, "result", result);

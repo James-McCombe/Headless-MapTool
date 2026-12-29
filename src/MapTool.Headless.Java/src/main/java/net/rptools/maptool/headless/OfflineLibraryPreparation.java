@@ -152,6 +152,11 @@ final class OfflineLibraryPreparation implements AutoCloseable {
             throw new IllegalStateException("Offline session or campaign is no longer available");
     }
 
+    Prepared current() {
+        if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Inspect prepared libraries on the EDT");
+        return prepared;
+    }
+
     @Override
     public void close() {
         if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Close offline library state on the EDT");

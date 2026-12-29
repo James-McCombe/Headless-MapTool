@@ -37,6 +37,19 @@ files and applies its existing process timeout and cleanup policy. The
 guard used in validation is test support. See
 [offline production validation](PRODUCTION-VALIDATION.md#read-only-native-offline-lifecycle).
 
+The development adapter can prepare one explicitly reviewed library in
+that session. The trusted supervisor supplies the local archive and its
+expected identity at startup. IPC binds preparation and inspection to
+that identity and the native campaign ID. A worker stages and prepares
+the archive with the native importer. The event dispatch thread publishes
+the prepared record and disposes of the scoped assets at shutdown.
+
+A prepared record provides native metadata and stored macro names.
+Registration would make the library visible to active namespace lookup.
+Initialization would invoke library callbacks. Macro execution is a
+further authority boundary. Each requires separate authorization.
+See [offline library authorization](PROTOCOL.md#offline-library-authorization-and-preparation).
+
 ## Execution and mutation boundaries
 
 Native presentation, callbacks, macros and movement follow the pinned model and checked overlays. Inspection of stored macro definitions is not macro execution. Socket-free and restricted fixtures can exercise controlled behavior under narrower, separately authorized conditions. Their assertions do not grant execution on a live server.

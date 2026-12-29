@@ -201,14 +201,53 @@ access, path ambiguity and unapproved identity changes before native
 preparation. Native assets stay in a scoped lookup. Preparation and
 inspection leave the campaign, maps, tokens and datastore unchanged.
 Guarded tests observed no registration, execution, client, server,
-or desktop renderer initialization. The production offline IPC allowlist
-is unchanged. The test fixture and guard remain outside production output.
+or desktop renderer initialization. Stage 5E.4b left the production
+offline IPC allowlist unchanged. The test fixture and guard remain outside production output.
 
 The separate development build compiled 84 units into 265 classes using
 the verified standalone MapTool JAR. Three preparation classes were
 added and only the shared archive reader changed relative to `dev.2`.
-The change has no new runtime dependency or packaged identity. The next
-increment can add explicit preparation authorization and read-only
-prepared-state inspection to the offline adapter. Active registration,
-initialization and macro execution require separate authority and
-validation.
+The change had no new runtime dependency or packaged identity.
+
+## Offline library preparation IPC
+
+Stage 5E.4c.1 completed the guarded development regression for
+[offline library authorization and preparation](PROTOCOL.md#offline-library-authorization-and-preparation).
+The rerun used the existing reviewed fixture and the real production
+adapter. The isolated runtime classpath was the fresh production classes,
+the official MapTool 1.18.9 standalone JAR, and a separate test guard and
+monitor. Test support was excluded from production output.
+
+Nine guarded JVM cases passed. Malformed local paths, HTTPS and file URIs,
+incomplete authorization, and library options without offline mode were
+rejected before campaign initialization. Offline startup without library
+authorization remained ready and rejected preparation. Authorized
+preparation returned the reviewed namespace, version, SHA-256, native
+archive asset key and `probe` inventory from Stage 5E.4b. List, get and
+an identical prepare returned the same record. Identity conflicts, IPC
+path and URL inputs, and unsupported registration, execution, mutation
+and save operations were rejected. The changed archive failed its
+staged digest check and no prepared record was published.
+
+Campaign and map IDs were stable, token inventory stayed empty, and
+the native datastore was empty at shutdown in both the control and
+prepared sessions. The fixture's archive and macro assets were absent
+from global inventory at shutdown. The class-initialization trace showed
+the native importer in the successful case and no active library
+manager, client or server. Readiness retained `executionReady: false`.
+
+The prepared session acknowledged shutdown and reported resource
+release. A pipelined preparation and shutdown acknowledged shutdown
+without a preparation reply. Staged archives and disposable directories
+were removed. All nine processes exited as expected and reported zero
+guarded network checks and protected writes. These are observations of
+the guarded JVMs. The connected check was configuration rejection only.
+
+The corrected development artifact
+`production-ab18f4661c314a5d8fd0b01f59c2175a` compiled 85 units into 267
+class files using Temurin `javac 21.0.13.1` and the verified standalone
+JAR. Class-tree SHA-256 is
+`33F51D7965796A0936C09D22E43AD6343BC386E05A1388735B7B1364FB7F0F58`.
+The evidence is under `artifacts/stage-5e4c1`. Installed dev.1 and dev.2
+remain unchanged. Study native registration and teardown under separate
+authority before considering a dev.3 package or an initialization step.

@@ -10,15 +10,14 @@ The client uses native MapTool authentication and protocol negotiation. Initiali
 
 ### Explicit offline mode
 
-The Stage 5E.2b development artifact accepts `--mode offline` as the only
-native argument for an offline session. The supervisor supplies a fresh,
-owned `MAPTOOL_DATADIR` and the existing headless JVM settings. Omit
-connection environment variables and credential forwarding. Combining
-offline selection with any other argument or with `MAPTOOL_HOST`,
-`MAPTOOL_PORT`, `MAPTOOL_USERNAME`, or `MAPTOOL_GM_PASSWORD` is rejected
-before native connection setup. Invocations without `--mode offline`
-continue to require the existing connected configuration. The installed
-`0.1.0-dev.1` launcher and package predate offline mode.
+Use `--mode offline` to select the offline adapter. The supervisor supplies
+a fresh, owned `MAPTOOL_DATADIR` and the existing headless JVM settings.
+Offline startup rejects connection options and the `MAPTOOL_HOST`,
+`MAPTOOL_PORT`, `MAPTOOL_USERNAME` and `MAPTOOL_GM_PASSWORD` environment
+variables before native connection setup. Invocations without
+`--mode offline` require the existing connected configuration. Installed
+`0.1.0-dev.1` predates offline mode. Installed `0.1.0-dev.2` accepts
+`--mode offline` with no library options.
 
 The native factory creates one unsaved `Default` campaign containing
 Grasslands. The adapter publishes `campaign_initialized` on the EDT,
@@ -28,13 +27,65 @@ followed by `ready`. Offline `ready` and `get_status` return `mode: offline`,
 remote role. Offline sessions emit no `connection_established`,
 `connection_lost` or `disconnected` events.
 
-The offline allowlist contains `get_status`, `get_campaign_info`,
+The offline campaign operations are `get_status`, `get_campaign_info`,
 `list_maps`, `list_tokens` with an explicit `mapId`, and `shutdown`.
-Requests outside the allowlist return `unsupported_operation` in the
-existing error envelope. Missing or unknown map IDs return
-`invalid_request`. Shutdown acknowledges with `result.accepted: true`;
-EOF also ends the session. Verify process exit and let the supervisor
-clean up its owned session directory.
+Missing or unknown map IDs return `invalid_request`. Requests outside the
+offline allowlist return `unsupported_operation`. Shutdown acknowledges
+with `result.accepted: true`. EOF also ends the session. Verify process
+exit and let the supervisor clean up its owned session directory.
+
+### Offline library authorization and preparation
+
+The Stage 5E.4c development adapter accepts four optional startup
+arguments as a set alongside `--mode offline`.
+
+| Startup option | Value |
+| --- | --- |
+| `--library-input` | One absolute local `.mtlib` path |
+| `--library-sha256` | Expected archive SHA-256 as 64 hexadecimal characters |
+| `--library-namespace` | Exact reviewed native namespace |
+| `--library-version` | Exact reviewed native version |
+
+The trusted caller chooses these arguments before launching the adapter.
+The installed launcher has no forwarding for them. Missing, duplicate or
+malformed options, URI inputs (including `file:`), and network share paths
+are rejected before campaign initialization. Malformed authorization returns
+the existing `runtime_error` event with `reason: IllegalArgumentException`.
+Authorization records the reviewed input for one session. Preparation
+later checks that the path identifies a regular file without links and
+verifies the SHA-256 of the bounded staged copy. The offline archive
+profile accepts only basic library metadata and public MTScript files.
+
+| Offline operation | Parameters and successful result |
+| --- | --- |
+| `prepare_library` | Exactly `campaignId` from `campaign_initialized`, `sha256`, `namespace` and `version`. Returns the prepared record. The same identity reuses the session's prepared record. |
+| `list_prepared_libraries` | Empty object. Returns an empty array or an array containing the prepared record. |
+| `get_prepared_library` | Same identity fields as preparation. Returns the matching prepared record. |
+
+The prepared record contains `state: prepared`, `prepared: true`,
+`registered: false`, `initialized: false`, `campaignId`, `name`,
+`namespace`, `version`, `sha256`, `assetKey` and `storedMacros`.
+The display name is capped at 256 code points. The macro inventory
+contains names only. Responses omit filesystem paths and source text.
+
+Extra parameters, including paths and URLs, return `invalid_request`.
+An absent authorization or mismatched identity returns
+`library_not_authorized`. Inspection of the authorized identity before
+preparation returns `library_not_prepared`. A concurrent preparation may
+return `preparation_in_progress`. An archive or preparation failure returns
+`preparation_failed` without a published record.
+
+Preparation runs off the event dispatch thread. Publication and disposal
+run on that thread. Shutdown or EOF cancels pending work and releases the
+session's prepared assets. A preparation reply that has already completed
+can precede the shutdown acknowledgment. Pending preparation has no reply
+after that acknowledgment. The supervisor should still check process exit.
+
+Prepared state stays private to the session and its native campaign.
+Active namespace registration, initialization callbacks, macro and
+JavaScript execution, datastore and gameplay mutation, and persistence
+remain unavailable through offline IPC. `executionReady` remains `false`.
+See [validation](PRODUCTION-VALIDATION.md#offline-library-preparation-ipc).
 
 ## Request, response and event envelopes
 
