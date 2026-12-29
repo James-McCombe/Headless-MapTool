@@ -8,6 +8,7 @@ param(
     [Parameter(Mandatory)] [string] $LockId,
     [Parameter(ParameterSetName = 'Executable', Mandatory)] [ValidateNotNullOrEmpty()] [string] $JavaExecutable,
     [Parameter(ParameterSetName = 'Home', Mandatory)] [ValidateNotNullOrEmpty()] [string] $JavaHome,
+    [ValidateSet("Connected", "Offline")] [string] $Mode = "Connected",
     [switch] $AllowExperimental,
     [switch] $ForwardGmCredential
 )
@@ -183,6 +184,9 @@ $exitCode = 1
 try {
     if (!$AllowExperimental) { throw 'This prototype requires explicit -AllowExperimental selection.' }
     if ($MapToolVersion -cne '1.18.9') { throw 'Select the exact admitted MapTool release 1.18.9.' }
+    if ($Mode -eq 'Offline' -and $ForwardGmCredential) {
+        throw 'Offline mode cannot forward a GM credential.'
+    }
     $root = (Get-MapToolPlainItem $InstallationRoot $true).FullName
     $selection = @{
         InstallationRoot = $root
@@ -191,6 +195,9 @@ try {
         LockId = $LockId
     }
     $runtime = & (Join-Path $PSScriptRoot 'Install-HeadlessPackage.ps1') @selection
+    if ($Mode -notin $runtime.StartupModes) {
+        throw "Startup mode $Mode is not supported by the selected Headless package."
+    }
 
     $sessions = Initialize-MapToolCacheDirectory (Join-Path $root 'sessions')
     $newSession = Join-Path $sessions ([Guid]::NewGuid().ToString('N'))
@@ -215,11 +222,14 @@ try {
         ('"-DMAPTOOL_DATADIR=' + $data + '"'), ('"-DMAPTOOL_LOGDIR=' + $logs + '"'),
         '-cp', ('"' + $runtime.ClassPath + '"'), 'net.rptools.maptool.headless.NativeAdapter'
     ) -join ' '
+    if ($Mode -eq 'Offline') { $arguments += ' --mode offline' }
     $start = New-HeadlessProcessStart $java.Executable $arguments
     $start.RedirectStandardInput = $true
-    foreach ($key in @('MAPTOOL_HOST', 'MAPTOOL_PORT', 'MAPTOOL_USERNAME')) {
-        $value = [Environment]::GetEnvironmentVariable($key)
-        if ($null -ne $value) { $start.EnvironmentVariables[$key] = $value }
+    if ($Mode -eq 'Connected') {
+        foreach ($key in @('MAPTOOL_HOST', 'MAPTOOL_PORT', 'MAPTOOL_USERNAME')) {
+            $value = [Environment]::GetEnvironmentVariable($key)
+            if ($null -ne $value) { $start.EnvironmentVariables[$key] = $value }
+        }
     }
     if ($ForwardGmCredential) {
         $credentialName = 'MAPTOOL_GM_PASSWORD'

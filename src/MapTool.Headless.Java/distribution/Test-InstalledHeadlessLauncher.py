@@ -3,6 +3,7 @@
 import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,9 +12,11 @@ import subprocess
 import tempfile
 
 PACKAGE = "E724DC195C03E4ACCB553C44F78BA6969891A90CB46D9BECC3D7AFB02ED51072"
+DEV2 = "967AA1F0562C5131F6C2616CC1C81CEEDFF400E9B73FB6F02D8E4D2E19AC7385"
 LOCK = "1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F"
 ASSET = "23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9"
 RELEASE = Path("headless") / "0.1.0-dev.1" / PACKAGE
+DEVELOPMENT_RELEASE = Path("headless") / "0.1.0-dev.2" / DEV2
 MAPTOOL = Path("maptool") / "1.18.9"
 STANDALONE = MAPTOOL / "assets" / ASSET / "MapTool-1.18.9.jar"
 PS = str(Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe")
@@ -50,15 +53,24 @@ public static class JavaDouble {
         }
         foreach (string key in new[] {"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"})
             if (!Environment.GetEnvironmentVariable(key).StartsWith(cwd + "\\")) return 35;
-        if (Environment.GetEnvironmentVariable("MAPTOOL_HOST") != "example.invalid") return 36;
-        string credential = Environment.GetEnvironmentVariable("MAPTOOL_GM_PASSWORD");
-        string user = Environment.GetEnvironmentVariable("MAPTOOL_USERNAME");
-        if ((user == "forward-credential" && credential != "synthetic-fixture-only") ||
-            (user != "forward-credential" && credential != null)) return 37;
-        if (Array.Exists(args, arg => arg.Contains("synthetic-fixture-only") || arg.Contains("mutation-control"))) return 38;
         int cp = Array.IndexOf(args, "-cp");
-        if (cp < 0 || args.Length != cp + 3 ||
+        if (cp < 0 || args.Length < cp + 3 ||
             args[cp + 2] != "net.rptools.maptool.headless.NativeAdapter") return 39;
+        bool offline = args.Length == cp + 5 && args[cp + 3] == "--mode" && args[cp + 4] == "offline";
+        if (offline) {
+            foreach (string key in new[] {"MAPTOOL_HOST", "MAPTOOL_PORT", "MAPTOOL_USERNAME", "MAPTOOL_GM_PASSWORD"})
+                if (Environment.GetEnvironmentVariable(key) != null) return 36;
+            if (Directory.GetFileSystemEntries(Path.Combine(cwd, "data")).Length != 0) return 41;
+        } else {
+            if (args.Length != cp + 3 || Environment.GetEnvironmentVariable("MAPTOOL_HOST") != "example.invalid" ||
+                Environment.GetEnvironmentVariable("MAPTOOL_PORT") != "1") return 36;
+            string credential = Environment.GetEnvironmentVariable("MAPTOOL_GM_PASSWORD");
+            string user = Environment.GetEnvironmentVariable("MAPTOOL_USERNAME");
+            if ((user == "forward-credential" && credential != "synthetic-fixture-only") ||
+                (user != "forward-credential" && credential != null)) return 37;
+        }
+        if (Array.Exists(args, arg => arg.Contains("synthetic-fixture-only") || arg.Contains("mutation-control"))) return 38;
+        Console.Error.WriteLine("double mode=" + (offline ? "offline" : "connected") + " classpath=" + args[cp + 1]);
         string expected = Path.Combine(cwd, "classpath.txt");
         File.WriteAllText(expected, args[cp + 1]);
         Console.WriteLine("{\"event\":\"ready\",\"pid\":" + Process.GetCurrentProcess().Id + "}");
@@ -90,7 +102,94 @@ def quote(path):
     return "'" + str(path).replace("'", "''") + "'"
 
 
-def run_checks(scratch, installed):
+def verify_selection(root, elsewhere, launch, java, arguments, environment, schema_powershell):
+    tools = root / "tools"
+    installer = tools / "Install-HeadlessPackage.ps1"
+    release = root / DEVELOPMENT_RELEASE
+    original = root / RELEASE
+    shutdown = '{"id":"\u00e9","operation":"shutdown"}\n'
+    dev2 = [DEV2 if arg == PACKAGE else "0.1.0-dev.2" if arg == "0.1.0-dev.1" else arg
+            for arg in arguments]
+
+    def resolve(version, sha):
+        script = ("$ErrorActionPreference = 'Stop'; $sample = [pscustomobject]@{ StandaloneJarIndex = 2 }; "
+                  "$result = & " + quote(installer) + " -InstallationRoot " + quote(root)
+                  + " -Version " + quote(version) + " -PackageSha256 " + quote(sha)
+                  + " -LockId " + quote(LOCK)
+                  + "; if ($null -ne $sample.Production -or (Get-Command Resolve-MapToolDependencies "
+                  "-ErrorAction SilentlyContinue)) { throw 'Resolver leaked caller scope' }; "
+                  "$result | ConvertTo-Json -Compress")
+        output = subprocess.run(command(script), env=environment, cwd=elsewhere, timeout=20,
+                                capture_output=True, text=True, check=True)
+        return json.loads(output.stdout)
+
+    first = resolve("0.1.0-dev.1", PACKAGE)
+    second = resolve("0.1.0-dev.2", DEV2)
+    assert first["StartupModes"] == ["connected"] and second["StartupModes"] == ["connected", "offline"]
+    assert first["StandaloneJar"] == second["StandaloneJar"] == str(root / STANDALONE)
+    assert first["CompanionCount"] == second["CompanionCount"] == 0
+    for info, directory in ((first, original), (second, release)):
+        assert info["ClassPath"].split(";") == [str(directory / "headless-production.jar"), str(root / STANDALONE)]
+        script = ("if (!(Test-Json -LiteralPath " + quote(info["IndexPath"])
+                  + " -SchemaFile " + quote(Path(__file__).with_name("compatibility-index.schema.json"))
+                  + ")) { exit 1 }")
+        encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+        subprocess.run([str(schema_powershell), "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                       cwd=elsewhere, env=environment, timeout=20, check=True)
+    index_path = Path(second["IndexPath"])
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    entry, = index["combinations"]
+    assert entry["status"] == "partially-validated"
+    assert entry["capabilities"]["developmentOfflineIpc"]["status"] == "validated"
+    assert entry["capabilities"]["installedOfflineStartup"]["status"] == "untested"
+    print("PASS relocated exact selection, shared verified MapTool dependency, both index schemas and resolver scope")
+
+    def reject(result, reason):
+        assert result.returncode == 1 and not result.stdout and reason in result.stderr, result
+        assert "; session " not in result.stderr, result
+
+    reject(launch(java + ["-Mode", "Offline"]), "not supported by the selected Headless package")
+    reject(launch(java + ["-Mode", "Offline", "-ForwardGmCredential"], selections=dev2),
+           "Offline mode cannot forward a GM credential")
+    wrong_pin = [PACKAGE if arg == DEV2 else arg for arg in dev2]
+    reject(launch(java, selections=wrong_pin), "exact admitted Headless version")
+
+    installed_index = index_path.read_bytes()
+    try:
+        entry["startupModes"] = ["offline"]
+        index_path.write_text(json.dumps(index), encoding="utf-8")
+        reject(launch(java + ["-Mode", "Offline"], selections=dev2), "Compatibility index does not match")
+    finally:
+        index_path.write_bytes(installed_index)
+
+    for selection, options, mode, info in (
+        (arguments, [], "connected", first),
+        (dev2, [], "connected", second),
+        (dev2, ["-Mode", "Offline"], "offline", second),
+    ):
+        result = launch(java + options, selections=selection, input_data=shutdown)
+        assert result.returncode == 0, result
+        ready, reply = [json.loads(line) for line in result.stdout.splitlines()]
+        assert ready["event"] == "ready" and reply == {"id": "\u00e9", "success": True}
+        assert f"double mode={mode} classpath={info['ClassPath']}" in result.stderr, result
+        assert "synthetic-fixture-only" not in result.stdout + result.stderr
+    forwarded = dict(environment, MAPTOOL_USERNAME="forward-credential")
+    result = launch(java + ["-Mode", "Connected", "-ForwardGmCredential"], selections=dev2,
+                    input_data=shutdown, environment=forwarded)
+    assert result.returncode == 0 and "double mode=connected" in result.stderr, result
+    assert "synthetic-fixture-only" not in result.stdout + result.stderr
+    assert not list((root / "sessions").iterdir())
+    scope = ("$null = ([pscustomobject]@{}).Production; & " + quote(tools / "Start-Headless.ps1") + " "
+             + " ".join(quote(arg) if not arg.startswith("-") else arg for arg in arguments + java)
+             + " -Mode Offline; if ($LASTEXITCODE -ne 1 -or $null -ne ([pscustomobject]@{}).Production "
+             + "-or (Get-Command Resolve-MapToolDependencies -ErrorAction SilentlyContinue)) { exit 9 }; exit 0")
+    scope_result = subprocess.run(command(scope), env=environment, capture_output=True, cwd=elsewhere, timeout=20)
+    assert scope_result.returncode == 0, scope_result
+    print("PASS offline flags, empty session data, environment exclusion, connected default and credential forwarding")
+    print("PASS incompatible-mode and tampered-index rejection, UTF-8 IPC, shutdown and owned cleanup")
+
+
+def run_checks(scratch, installed, offline_package=None, schema_powershell=None):
     root = scratch / "initial install"
     tools = root / "tools"
     tools.mkdir(parents=True)
@@ -102,10 +201,6 @@ def run_checks(scratch, installed):
     (root / companions).mkdir(parents=True)
     (root / STANDALONE).parent.mkdir(parents=True)
     os.link(installed / STANDALONE, root / STANDALONE)
-    relocated = scratch / "relocated install"
-    root.rename(relocated)
-    root = relocated
-    launcher = root / "tools/Start-Headless.ps1"
     elsewhere = scratch / "unrelated"
     elsewhere.mkdir()
 
@@ -116,6 +211,28 @@ def run_checks(scratch, installed):
                  "JDK_JAVAC_OPTIONS", "MAPTOOL_MUTATION_CONTROL", "UNRELATED_SENTINEL")})
     env.update(MAPTOOL_HOST="example.invalid", MAPTOOL_PORT="1", MAPTOOL_USERNAME="double",
                MAPTOOL_GM_PASSWORD="synthetic-fixture-only")
+    if offline_package:
+        catalog = tools / "locks"
+        catalog.mkdir()
+        trusted = catalog / f"{LOCK}.json"
+        shutil.copyfile(Path(__file__).with_name("locks") / trusted.name, trusted)
+        dev1_index = root / RELEASE / "compatibility-index.json"
+        original_index = hashlib.sha256(dev1_index.read_bytes()).digest()
+        script = ("$ErrorActionPreference = 'Stop'; & " + quote(tools / "Install-HeadlessPackage.ps1")
+                  + " -InstallationRoot " + quote(root) + " -Version 0.1.0-dev.2 -PackageSha256 "
+                  + quote(DEV2) + " -LockId " + quote(LOCK) + " -PackageDirectory " + quote(offline_package)
+                  + " | ConvertTo-Json -Compress")
+        promotion = subprocess.run(command(script), env=env, check=True, capture_output=True, text=True,
+                                   timeout=30, cwd=elsewhere)
+        assert json.loads(promotion.stdout)["Outcome"] == "promoted"
+        assert hashlib.sha256(dev1_index.read_bytes()).digest() == original_index
+        trusted.unlink()
+        catalog.rmdir()
+
+    relocated = scratch / "relocated install"
+    root.rename(relocated)
+    root = relocated
+    launcher = root / "tools/Start-Headless.ps1"
     code = scratch / "JavaDouble.cs"
     code.write_text(DOUBLE, encoding="utf-8-sig")
     doubles = {name: scratch / name / "bin/java.exe" for name in ("temurin", "foreign", "wrong")}
@@ -138,6 +255,10 @@ def run_checks(scratch, installed):
         return subprocess.run(normal + (arguments if selections is None else selections) + options,
                               input=input_data, text=True, encoding="utf-8", capture_output=True,
                               env=env if environment is None else environment, cwd=elsewhere, timeout=25)
+
+    if offline_package:
+        verify_selection(root, elsewhere, launch, java, arguments, env, schema_powershell)
+        return
 
     def assert_rejected(result, diagnostic):
         assert result.returncode != 0 and not result.stdout and diagnostic in result.stderr, result
@@ -241,9 +362,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installed-root", type=Path, required=True)
     parser.add_argument("--scratch-parent", type=Path, required=True)
+    parser.add_argument("--offline-package-directory", type=Path)
+    parser.add_argument("--schema-powershell", type=Path)
     args = parser.parse_args()
+    if bool(args.offline_package_directory) != bool(args.schema_powershell):
+        parser.error("Offline package selection requires both the package directory and PowerShell 7 for schema validation.")
     with tempfile.TemporaryDirectory(prefix="headless-launch-test-", dir=args.scratch_parent) as work:
-        run_checks(Path(work), args.installed_root.resolve())
+        run_checks(Path(work), args.installed_root.resolve(), args.offline_package_directory, args.schema_powershell)
 
 
 if __name__ == "__main__":

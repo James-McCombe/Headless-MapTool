@@ -208,11 +208,10 @@ The package is partially validated for archive integrity and
 reproducibility. The [validation record](PRODUCTION-VALIDATION.md#clean-offline-development-package)
 distinguishes accepted development-build offline IPC and connected
 fixture evidence from pending installed offline execution, packaged live
-connected lifecycle, and packaged macro execution. Promotion and an
-independent launcher that forwards explicit offline selection are
-required for the installed offline check. The installed `0.1.0-dev.1`
-prototype remains the comparison baseline within the same single-root
-installation design.
+connected lifecycle, and packaged macro execution. Stage 5E.3b promoted
+`0.1.0-dev.2` alongside the immutable `0.1.0-dev.1` prototype and validated
+offline launcher selection with a process double. Actual installed
+offline execution remains pending.
 
 ## Portable installation boundary
 
@@ -227,11 +226,10 @@ immutable and session storage writable and separate within the root.
 
 The installation requires no registry entries, administrator rights,
 system-wide environment changes or desktop MapTool installation. Java
-remains external. Launcher, session management and polished setup remain
-separate increments. Future configuration, logs and sessions default to
-writable locations beneath the selected root.
+remains external. The installed launcher uses writable session storage
+beneath the selected root. Polished setup remains a separate increment.
 
-### Promote and resolve the prototype
+### Promote and resolve a reviewed development version
 
 Use Windows PowerShell 5.1 from the Headless checkout. Select an existing
 installation root with the verified standalone baseline already in place.
@@ -240,8 +238,8 @@ installation root with the verified standalone baseline already in place.
 $tools = '.\src\MapTool.Headless.Java\distribution'
 $root = 'F:\Headless-Runtimes'
 $pin = @{
-    Version = '0.1.0-dev.1'
-    PackageSha256 = 'E724DC195C03E4ACCB553C44F78BA6969891A90CB46D9BECC3D7AFB02ED51072'
+    Version = '0.1.0-dev.2'
+    PackageSha256 = '967AA1F0562C5131F6C2616CC1C81CEEDFF400E9B73FB6F02D8E4D2E19AC7385'
     LockId = '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F'
 }
 $developmentPackage = '<directory containing the verified development JAR and package.json>'
@@ -249,7 +247,8 @@ $developmentPackage = '<directory containing the verified development JAR and pa
 & "$tools\Install-HeadlessPackage.ps1" @pin -InstallationRoot $root
 ```
 
-The first command verifies the admitted package and metadata digests, verifies
+The installer admits only reviewed version, package digest, and lock tuples.
+The first command verifies both package and metadata digests, verifies
 the existing standalone asset, and publishes the package in one directory
 rename. It leaves the development package in place and reuses the installed
 MapTool JAR. A concurrent installer can reuse a verified winner. The installer
@@ -278,7 +277,10 @@ Only promotion needs the development package and the adjacent trusted lock
 catalog. Installed resolution uses the lock shipped with the package.
 Invoke the entry point with `&` so strict mode stays in the script scope.
 The resolved classpath contains the installed Headless JAR followed by
-the shared standalone asset. Neither command launches Java.
+the shared standalone asset. Both development versions use the same
+`maptool/1.18.9/assets/<standalone-sha256>/MapTool-1.18.9.jar` and the same
+standalone-only lock. Selecting a version never updates the other
+installation. Neither command launches Java.
 
 ### Compatibility selection and evidence
 
@@ -293,12 +295,16 @@ version and digest, target kind and version, lock ID, IPC profile, OS,
 architecture and Java major as UTF-8 LF-separated records with no
 terminal LF. Capability observations are excluded from that ID.
 
-The current combination uses `native-adapter-json-lines-v1`, Java 21 and
-Windows x64. Its overall status is `partially-validated`. The accepted
-socket-free evidence used Eclipse Adoptium Temurin 21.0.13.1+2-LTS.
-Packaged connected lifecycle and macro execution are each `untested`.
-Other compatible Java 21 distributions are permitted and need separate
-qualification for compatibility claims.
+Both versions use `native-adapter-json-lines-v1`, Java 21 and Windows x64.
+Both indexes are `partially-validated`. The unchanged `0.1.0-dev.1` index
+predates `startupModes` and resolves as connected-only. The
+`0.1.0-dev.2` index explicitly admits `connected` and `offline`.
+Its evidence records deterministic package verification and both the
+guarded offline IPC and socket-free connected fixture results from the
+equivalent development class tree. Installed native offline execution,
+packaged connected lifecycle and packaged macro execution are untested.
+The reference development environment is Eclipse Adoptium Temurin
+21.0.13.1+2-LTS on Windows x64.
 
 ## Focused check
 
@@ -324,6 +330,7 @@ from the distribution directory into `<installation-root>/tools/`.
 - `MapToolDependencies.ps1`
 - `StandaloneAcquisition.ps1`
 
+Use the same revision of all four tools for either installed version.
 The launcher uses the installed package's lock and index. Launch tooling
 does not need the development package, source checkout or desktop MapTool.
 From any working directory, start Windows PowerShell 5.1 with the
@@ -349,6 +356,28 @@ launcher requires Windows x64 Java 21 and records the reported vendor,
 runtime version and architecture. It accepts compatible patch versions
 without qualifying them as tested. The only runtime classpath is the
 verified installed Headless JAR followed by the locked standalone JAR.
+
+### Select offline mode
+
+Connected is the default for both versions. Use `-Mode Connected` to
+select it explicitly. Use `-Mode Offline` with the reviewed `dev.2` pin
+to forward the native `--mode offline` argument. Use the configured
+installation root and tools shown above.
+
+```powershell
+& $powershell -NoProfile -NonInteractive -File $script `
+    -InstallationRoot $root -Version '0.1.0-dev.2' -MapToolVersion '1.18.9' `
+    -PackageSha256 '967AA1F0562C5131F6C2616CC1C81CEEDFF400E9B73FB6F02D8E4D2E19AC7385' `
+    -LockId '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F' `
+    -JavaHome 'C:\path\to\jdk-21' -AllowExperimental -Mode Offline
+```
+
+Offline mode excludes inherited host, port, username, GM credential and
+mutation settings. Combining offline mode with `-ForwardGmCredential`
+fails before a session is created. The launcher prepares a fresh, empty
+native data directory and keeps launcher diagnostics and Java temporary
+files in separate session locations. See the
+[offline IPC contract](PROTOCOL.md#explicit-offline-mode).
 
 ### Process and session contract
 
@@ -385,7 +414,9 @@ the runtime child's environment only. The Java version probe receives
 neither credentials nor connection settings. The launcher supplies no
 native mutation-control argument.
 
-Stage 5D.4b uses a disposable process double to test launcher selection,
-session lifecycle, raw IPC and exit handling. Actual installed native
-startup, connected lifecycle and macro execution remain pending. The
-compatibility record stays partially validated.
+Stage 5D.4b used a process double for supervision. Stage 5D.4c verified
+native entry-point execution with a controlled missing-configuration
+rejection. Stage 5E.3b used a process double for explicit offline
+selection, then independently resolved both installed prototypes.
+Installed offline execution, packaged live connected lifecycle, and
+packaged macro execution remain pending.

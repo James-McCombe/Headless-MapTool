@@ -12,12 +12,29 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'MapToolDependencies.ps1')
 . (Join-Path $PSScriptRoot 'StandaloneAcquisition.ps1')
 
-if ($Version -cne '0.1.0-dev.1' -or
-    $PackageSha256 -cne 'E724DC195C03E4ACCB553C44F78BA6969891A90CB46D9BECC3D7AFB02ED51072' -or
-    $LockId -cne '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F') {
+# The trusted launcher tools admit reviewed tuples. Installed metadata alone
+# cannot authorize a new package or enable a startup mode.
+$admissions = @{
+    '0.1.0-dev.1' = @{
+        PackageSha256 = 'E724DC195C03E4ACCB553C44F78BA6969891A90CB46D9BECC3D7AFB02ED51072'
+        ManifestSha256 = 'C656C1E068CEE44EEA1DD8EAF302C5BD53D1D39E1564915D073147425F0E0864'
+        LockId = '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F'
+        StartupModes = @('connected')
+        LegacyIndex = $true
+    }
+    '0.1.0-dev.2' = @{
+        PackageSha256 = '967AA1F0562C5131F6C2616CC1C81CEEDFF400E9B73FB6F02D8E4D2E19AC7385'
+        ManifestSha256 = '63CC3BF0DA675384CCB8AB480F784EA4400DF465F667E2BE47AF8F969CC68367'
+        LockId = '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F'
+        StartupModes = @('connected', 'offline')
+        LegacyIndex = $false
+    }
+}
+$admission = $admissions[$Version]
+if ($Version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+-dev\.[1-9][0-9]*$' -or
+    !$admission -or $PackageSha256 -cne $admission.PackageSha256 -or $LockId -cne $admission.LockId) {
     throw 'Select the exact admitted Headless version, package digest and standalone lock.'
 }
-$manifestHash = 'C656C1E068CEE44EEA1DD8EAF302C5BD53D1D39E1564915D073147425F0E0864'
 $mapToolVersion = '1.18.9'
 $jarName = 'headless-production.jar'
 $releasePath = "headless/$Version/$PackageSha256"
@@ -29,11 +46,18 @@ function Read-VerifiedHeadlessPackage([string] $Directory) {
     $null = Get-MapToolPlainItem $Directory $true
     $manifest = Get-MapToolPlainItem (Join-Path $Directory 'package.json') $false
     $jar = Get-MapToolPlainItem (Join-Path $Directory $jarName) $false
-    if ((Get-FileHash -LiteralPath $manifest.FullName -Algorithm SHA256).Hash -cne $manifestHash -or
+    if ((Get-FileHash -LiteralPath $manifest.FullName -Algorithm SHA256).Hash -cne $admission.ManifestSha256 -or
         (Get-FileHash -LiteralPath $jar.FullName -Algorithm SHA256).Hash -cne $PackageSha256) {
         throw 'Headless package or package metadata digest mismatch.'
     }
-    Get-Content -LiteralPath $manifest.FullName -Raw | ConvertFrom-Json
+    $metadata = Get-Content -LiteralPath $manifest.FullName -Raw | ConvertFrom-Json
+    if ($metadata.headlessVersion -cne $Version -or $metadata.headlessJar.name -cne $jarName -or
+        $metadata.headlessJar.sha256 -cne $PackageSha256 -or $metadata.maptool.dependencyLockId -cne $LockId -or
+        $metadata.maptool.version -cne $mapToolVersion -or $metadata.javaMajor -ne 21 -or
+        (($metadata.classpathOrder -join ';') -cne "$jarName;$($metadata.maptool.standalone)")) {
+        throw 'Headless package metadata does not bind the selected installation.'
+    }
+    $metadata
 }
 
 function New-HeadlessCompatibilityIndex {
@@ -44,7 +68,7 @@ function New-HeadlessCompatibilityIndex {
     try {
         $id = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($identity))).Replace('-', '')
     } finally { $sha.Dispose() }
-    [ordered]@{
+    $index = [ordered]@{
         schemaVersion = 1
         combinations = @([ordered]@{
             id = $id
@@ -69,6 +93,35 @@ function New-HeadlessCompatibilityIndex {
             )
         })
     }
+    # Keep the original immutable index and its evidence verbatim. Only new
+    # indexes carry explicit startup modes and the evidence for their own bytes.
+    if (!$admission.LegacyIndex) {
+        $entry = $index.combinations[0]
+        $entry.startupModes = $admission.StartupModes
+        $entry.capabilities.Remove('socketFreeIpc')
+        $entry.capabilities.archiveIntegrity = [ordered]@{
+            status = 'validated'
+            scope = 'Deterministic package and exact equivalence to the accepted development class tree.'
+            evidence = @([ordered]@{ kind = 'automated'; ref = 'Stage 5E.3a clean build and package verification' })
+        }
+        $entry.capabilities.developmentOfflineIpc = [ordered]@{
+            status = 'validated'
+            scope = 'Guarded native default-campaign IPC in the equivalent development class tree.'
+            evidence = @([ordered]@{ kind = 'automated'; ref = 'Stage 5E.2b guarded offline IPC' })
+        }
+        $entry.capabilities.developmentConnectedFixture = [ordered]@{
+            status = 'validated'
+            scope = 'Socket-free connected fixture in the equivalent development class tree.'
+            evidence = @([ordered]@{ kind = 'automated'; ref = 'Stage 5E.2b connected-fixture regression' })
+        }
+        $entry.capabilities.installedOfflineStartup = [ordered]@{
+            status = 'untested'
+            scope = 'Native offline startup through the installed launcher.'
+            evidence = @()
+        }
+        $entry.limitations[0] = 'Reference development validation used Eclipse Adoptium Temurin 21.0.13.1+2-LTS on Windows x64.'
+    }
+    $index
 }
 
 function Resolve-HeadlessStandalone($Manifest, [string] $LockDirectory) {
@@ -92,6 +145,8 @@ function Read-HeadlessInstallation([string] $Directory, [string] $Outcome) {
         ((New-HeadlessCompatibilityIndex) | ConvertTo-Json -Depth 15 -Compress)) {
         throw 'Compatibility index does not match the admitted combination.'
     }
+    $entry = $index.combinations[0]
+    $startupModes = if ($entry.PSObject.Properties['startupModes']) { $entry.startupModes } else { 'connected' }
     $dependency = Resolve-HeadlessStandalone $manifest $Directory
     [pscustomobject]@{
         Outcome = $Outcome
@@ -100,7 +155,8 @@ function Read-HeadlessInstallation([string] $Directory, [string] $Outcome) {
         ClassTreeSha256 = $manifest.productionClassTreeSha256
         PackageDirectory = $Directory
         IndexPath = $indexFile.FullName
-        CombinationId = $index.combinations[0].id
+        CombinationId = $entry.id
+        StartupModes = @($startupModes)
         LockId = $LockId
         StandaloneJar = $dependency.StandaloneJar
         StandaloneSha256 = $manifest.maptool.sha256
