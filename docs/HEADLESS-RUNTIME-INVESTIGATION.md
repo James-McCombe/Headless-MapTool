@@ -2,8 +2,8 @@
 
 This document preserves the original source and application-bytecode investigation
 and its subsequent implementation checkpoints.
-This extends [Phase A and the native context investigation](PROTOCOL.md#native-headless-execution-context-investigation)
-and applies the [approved architecture](ARCHITECTURE.md#native-client-functionality-preservation).
+This extends [Phase A and the native context investigation](ARCHITECTURE.md#execution-and-mutation-boundaries) (historical source: `docs/PROTOCOL.md#native-headless-execution-context-investigation`)
+and applies the [approved architecture](ARCHITECTURE.md#native-runtime-and-ownership) (historical source: `docs/ARCHITECTURE.md#native-client-functionality-preservation`).
 
 ## Current disposition
 
@@ -19,7 +19,7 @@ uses the registered function from one generated initializer for movement
 and initiative callbacks on the same writer. This evidence is confined to
 the synthetic fixture. The earlier PF2E outcome remains unresolved.
 The ordinary adapter remains passive and has no general initialization
-or macro execution IPC. The [accepted read-only MCP checkpoint](../BACKLOG.md#current-checkpoint)
+or macro execution IPC. The [frozen accepted read-only MCP checkpoint](../CHANGELOG.md#historical-reference-index) (`BACKLOG.md#current-checkpoint`)
 uses the persistent C#/Java architecture independently of this investigation.
 
 | Scope | Disposition |
@@ -27,7 +27,7 @@ uses the persistent C#/Java architecture independently of this investigation.
 | Display-free startup, single connection and lifecycle | [Stage 1](#stage-1-native-gm-runtime), [7.2d](#milestone-72d--persistent-native-adapter) |
 | Ordered native event processing and reconciliation | [7.2e](#milestone-72e--native-campaign-event-synchronization) |
 | Local native per-map selection | [7.2f](#milestone-72f---native-map-and-selection-context) |
-| Macro inventory, definitions, add-on discovery and script inspection | [Protocol reference](PROTOCOL.md#native-macro-enumeration-ipc-72g1) |
+| Macro inventory, definitions, add-on discovery and script inspection | [frozen Protocol reference](../CHANGELOG.md#historical-reference-index) (`docs/PROTOCOL.md#native-macro-enumeration-ipc-72g1`) |
 | Passive native services and game data | [Increment 1](#implemented-passive-services-increment-1), [Increment 2](#implemented-passive-game-data-increment-2) |
 | Verified preparation and scoped resources | [Increment 3](#implemented-preparation-boundary-increment-3) |
 | Trusted synthetic registration and actual completion | [Increment 4](#implemented-controlled-registration-boundary-increment-4) |
@@ -724,7 +724,7 @@ dispositions are documented below.
 ### Evidence and minimum runtime
 
 This extends sections A, D7 and Stage 1 using the persistent adapter and the
-[verified MTLib inventory](PROTOCOL.md#native-add-on-reference-and-framework-dependency-discovery).
+[frozen verified MTLib inventory](../CHANGELOG.md#historical-reference-index) (`docs/PROTOCOL.md#native-add-on-reference-and-framework-dependency-discovery`).
 The pinned source checkout reports revision
 `0016acbddd8958a588caa0c8faaee862420251e9`. The application JAR SHA-256
 matches Stage 1. Selected class signatures for the parser, add-on lifecycle,
@@ -1088,8 +1088,8 @@ ready, rejects uncached asset-valued data to avoid blocking the dispatcher,
 and clears the store on shutdown. A connected campaign alone permits
 no execution. Missing property's native DataValue is undefined and
 `hasProperty` is false after removal, with sibling properties intact.
-See the [wire and status contract](PROTOCOL.md#passive-game-data) and
-[historical validation](../CHANGELOG.md#native-runtime-increment-2--passive-game-data).
+See the [frozen wire and status contract](../CHANGELOG.md#historical-reference-index) (`docs/PROTOCOL.md#passive-game-data`) and
+[frozen historical validation](../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#native-runtime-increment-2--passive-game-data`).
 
 ### Implemented preparation boundary (increment 3)
 
@@ -1389,7 +1389,7 @@ premature failure, missing evidence, malformed evidence and valid success
 evidence followed by a nonzero exit. The expected watchdog outcome is a
 timeout after confirmed callback entry and without a completion result.
 Callback effects remain uncertain after termination, which provides no
-rollback guarantee. See the [6A validation](../CHANGELOG.md#native-runtime-increment-6a--controlled-synthetic-scenarios)
+rollback guarantee. See the [frozen 6A validation](../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#native-runtime-increment-6a--controlled-synthetic-scenarios`)
 and [launcher settings](../src/MapTool.Headless.Java/README.md#build-and-test).
 
 The existing failure, uncertainty and fresh-JVM rules continue to apply.
@@ -2031,6 +2031,6 @@ ordinary initialization. Skipping callbacks or altering flags cannot establish
 framework compatibility.
 
 Source references: [pinned native Java source root](https://github.com/RPTools/maptool/tree/0016acbddd8958a588caa0c8faaee862420251e9/src/main/java/net/rptools/maptool),
-the classes and methods identified above, [pinned protocol schemas](../third_party/maptool/1.18.9/proto),
+the classes and methods identified above, [frozen pinned protocol schemas](../CHANGELOG.md#historical-reference-index) (`third_party/maptool/1.18.9/proto`),
 [headless source](../src/MapTool.Headless.Java), and the verified local
 PF2E MTLib 0.16.0 archive entries identified above.

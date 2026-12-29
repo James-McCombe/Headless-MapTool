@@ -278,14 +278,14 @@ cell and a 40-unit allowance contains 205 destinations (including the origin)
 under `ONE_TWO_ONE`. The fixtures also verify all four square movement metrics,
 terrain, rounding, parity through free terrain, topology, footprint and failure
 boundaries. The integration exposes this proof as the read-only
-[`get_reachable_cells` operation](PROTOCOL.md#reachable-cells) through the
+[`get_reachable_cells` operation](PROTOCOL.md#native-pathfinding-and-reachable-cells) (historical source: `docs/PROTOCOL.md#reachable-cells`) through the
 existing detached capture and shared worker. Consumer Experiment 1C completed
 read-only live acceptance on Drann Quays. A hypothetical 40-map-unit allowance
 returned 118 cells including the origin, with `searchComplete=true` and
 `resultsTruncated=false`. The separate offline open-grid reference remains 205
 cells at the same scale, allowance and metric. These results describe different
 geometry, not a discrepancy. See the
-[consumer experiment record](CONSUMER-EXPERIMENTS.md#consumer-experiment-1c--native-reachability-validation).
+[frozen consumer experiment record](../CHANGELOG.md#historical-reference-index) (`docs/CONSUMER-EXPERIMENTS.md#consumer-experiment-1c--native-reachability-validation`).
 
 Consumer Experiment 1C observed repeatable `work_limit` with zero expansions
 at a 40-unit allowance on Drann Quays. The saved response carried snapshot
@@ -329,7 +329,7 @@ individual preview returned `exhausted`. The complete region establishes that
 E is outside this 40-unit allowance under the supported native model. Its route
 cost beyond the allowance is unknown. A new candidate `(54, 18)` also matched
 between operations at 35 units and seven steps. See the
-[experiment record](CONSUMER-EXPERIMENTS.md#consumer-experiment-1c--native-reachability-validation)
+[frozen experiment record](../CHANGELOG.md#historical-reference-index) (`docs/CONSUMER-EXPERIMENTS.md#consumer-experiment-1c--native-reachability-validation`)
 for the full consumer observation.
 
 ## Persistent GM observer
@@ -392,7 +392,7 @@ The same-cell control succeeded with zero units and zero steps. The direct
 lines for the north, south and extended targets contacted MBL and WALL_VBL,
 with MBL blocking movement. These results establish agreement for the five
 reference cases. See the
-[MVP 1D.4D validation record](../CHANGELOG.md#mvp-1d4d-desktop-validation).
+[frozen MVP 1D.4D validation record](../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#mvp-1d4d-desktop-validation`).
 
 ## Remaining limits
 
@@ -411,11 +411,11 @@ Any geometry backport requires separate reproduction of the upstream defect
 and validation against the pin.
 
 The checked-in tests use synthetic data. The separate
-[offline replay](../CHANGELOG.md#native-topology-correction-and-adaptive-pathfinding--offline-checkpoint)
+[frozen offline replay](../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#native-topology-correction-and-adaptive-pathfinding--offline-checkpoint`)
 used numeric geometry on a detached grid. Broader server authorization, movement execution,
 callbacks, framework rules and inference of crossed cells remain separate
 future work. Existing `Path` serialization omits search distance and
 cancellation, so its endpoints alone cannot establish a successful calculation.
 
-See the [protocol record](PROTOCOL.md#restricted-movement-path-preview-mvp-1d4) and
+See the [protocol record](PROTOCOL.md#native-pathfinding-and-reachable-cells) (historical source: `docs/PROTOCOL.md#restricted-movement-path-preview-mvp-1d4`) and
 [upstream provenance](../third_party/maptool/1.18.9/provenance.md).

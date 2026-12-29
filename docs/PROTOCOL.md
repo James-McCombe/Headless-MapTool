@@ -1,0 +1,60 @@
+# Native JSON-lines process interface
+
+The standalone launcher selects and verifies production output before launching `NativeAdapter`. The adapter accepts a UTF-8 JSON object per line on stdin and emits UTF-8 JSON lines on stdout. Diagnostics use stderr. Responses and asynchronous events can interleave. This interface is process-local and does not publish MCP tools or a network listener.
+
+## Configuration and connection
+
+Supply host, port and a distinct username through `MAPTOOL_HOST`, `MAPTOOL_PORT` and `MAPTOOL_USERNAME`. The GM credential comes from `MAPTOOL_GM_PASSWORD` in the child environment. Standalone production launches with headless native runtime and observer mode enabled and no mutation scope. The lower-level adapter configuration also accepts host, port, username, timeout, observation and mutation-control options. The normal launcher does not forward arbitrary arguments.
+
+The client uses native MapTool authentication and protocol negotiation. Initialization waits for the native campaign and verifies connected GM state before normal requests are processed. Connection establishment in the IPC event stream is reported after model readiness checks. It is not an OS socket trace.
+
+## Request, response and event envelopes
+
+A request has a non-blank string `id`, a string `operation` and a `parameters` object, even when empty. Use unique IDs within a session and correlate responses by ID.
+
+```json
+{"id":"maps-1","operation":"list_maps","parameters":{}}
+```
+
+A successful response has `id`, `success: true` and operation-specific `result`. A rejected response has `id`, `success: false` and `error` with `code` and `message`. Typical envelope errors are `invalid_request` or `state_unavailable`. When parsing never establishes the ID, it may be empty. An event has `event`, `data` and `version: 1`. The event version labels this envelope, not a version-negotiation handshake.
+
+Some observer results use explicit JSON nulls where other serializers omit null fields. Treat omitted and null fields according to the relevant operation. A missing value is not evidence of a token's classification. The current [actual IPC evidence](PRODUCTION-VALIDATION.md) confirms NPC behavior and leaves PC, explicit-null and malformed stored classification cases open.
+
+## Read-only inspection
+
+| Operation | Main input and result |
+|---|---|
+| `get_runtime_info`, `get_status`, `get_observer_status`, `get_campaign_info` | Empty parameters. Return runtime identity, session/readiness status or campaign summary. |
+| `list_maps` | Empty parameters. Returns map IDs, names, counts, visibility and map metadata from the synchronized model. |
+| `list_tokens` | `mapId`. Returns token IDs, names, coordinates, visibility, layer and classification. |
+| `get_token_details` | `mapId`, `tokenId`, optionally `properties` as an array of up to 32 distinct, non-blank property names using their stored spelling. Returns scoped token details, property inventory and requested values or missing-property information. |
+| `get_initiative` | `mapId`. Returns `round`, current occurrence index, and ordered entries with token ID, holding flag and state. |
+| `get_encounter`, `get_recent_activity`, `get_recent_chat` | Current encounter or bounded recorded observations. Supply the applicable scope. These views do not provide exhaustive history. |
+| Macro and add-on inventory and inspection | Read stored metadata or definitions. Archive retrieval is asynchronous and distinct from script execution. |
+
+Use `connection_established`, `campaign_initialized`, `ready`, `campaign_changed` and applicable native state events to decide when to pull fresh data. `game_data_status` distinguishes passive game-data state from connection readiness. Observer clients can inspect `get_observer_status` for transport, synchronization and passive runtime status. Do not equate passive readiness with execution authority.
+
+### Native pathfinding and reachable cells
+
+Movement previews and reachable-cell queries run native-derived pathfinding with bounded work. They do not move a token. `preview_movement_path` takes `mapId`, `tokenId` and `to` with `x` and `y`. `get_reachable_cells` takes `mapId`, `tokenId` and `movementBudget`, with an optional `limit`. Both support optional `includeDetails` and can complete asynchronously. Correlate results by request ID. `cancel_movement_path` takes the pending `requestId`. Source-level operation validation and the [pathfinding record](NATIVE-PATHFINDING.md) describe the supported parameters and limits.
+
+## Mutation and uncertain outcomes
+
+The standalone launcher leaves mutation disabled. The lower-level supported coordinator requires an explicit loopback mutation scope in observer mode, native GM state and a matching campaign/map context. `prepare_mutation`, `approve_mutation`, and `cancel_mutation` are the native control operations. The adapter validates the exact parameter keys:
+
+| Control operation | Parameters and result |
+|---|---|
+| `prepare_mutation` | `requestKey` (UUID), `operation` and `mapId`. For `move_token` also send `tokenId` and `to` with integer `x` and `y`. `advance_initiative` takes no additional keys. Preparation returns a scoped proposal with `id`, `sessionId`, target, expected and proposed payloads and expiry, or an unsent result. |
+| `approve_mutation` | The same `requestKey` and the proposal's `id` and `sessionId`. Consumes the exact grant once. |
+| `cancel_mutation` | Only `requestKey`. Requests cancellation and returns the settled outcome when available. |
+
+[NativeMutationIpc](../src/MapTool.Headless.Java/src/main/java/net/rptools/maptool/headless/NativeMutationIpc.java)
+defines bounded snapshots, projected proposal fields and result reasons.
+
+A trusted caller must obtain human authorization before granting a proposal. Native validation of the grant binds scope, proposal and expected state and prevents replay. It does not independently authenticate a human decision. Before and after a permitted dispatch, the coordinator uses authoritative reads and checks preservation. A native success envelope can still contain a mutation outcome of `UNSENT`, `VERIFIED` or `UNCERTAIN`. Cancellation, a timeout, disconnect or lost response cannot undo a possible dispatch. Do not replay an uncertain operation, infer rollback, or assume atomic protection against concurrent server updates. Scope loss invalidates the session's mutation authority. Historical behavior and caveats are in the [mutation assessment](NATIVE-MUTATION-ASSESSMENT.md).
+
+## Lifecycle and shutdown
+
+Wait for `ready` before normal requests. Keep stdin open for replies. An explicit `shutdown` returns `result.accepted: true` and starts native cleanup. EOF also signals the adapter to stop. The adapter closes the native client and emits `disconnected` with the observed `transportAlive` flag when cleanup reaches that point. Unexpected connection loss or runtime failure may emit `connection_lost` or `runtime_error`. Use bounded waits for termination. The standalone launcher returns the child's exit status and creates a per-session data directory under the artifact.
+
+Shutdown acknowledgment, the native disconnect event, exit status and OS-level transport closure are distinct observations. A socket-free client's synthetic transport may still report alive after cleanup. For connected tests, verify the TCP pair separately and check server-side release where observable. A caller must handle uncertain termination and keep in-use diagnostics until cleanup can be confirmed.

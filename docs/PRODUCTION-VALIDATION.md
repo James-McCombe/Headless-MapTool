@@ -1,0 +1,75 @@
+# Headless production validation
+
+These records describe accepted observations for the selected MapTool 1.18.9
+production artifact. They do not extend the authorization for future live
+checks. See the [Java build and smoke-test instructions](../src/MapTool.Headless.Java/README.md)
+for the existing entry points.
+
+## Selected artifact
+
+- Production directory `artifacts/native-headless/production-3f7d1b175d3a41769350ea5bb8d5eb5f`
+- Clean build revision `8ba109ad099dc515fd68a1d29ed2ab94bc5de138`
+- Manifest SHA-256 `7AD6F7A5A10E2A785FE4722FD49A45400A63B102F44A9851627EBAE23E026EFC`
+- Class-tree SHA-256 `241254BDF02DCB1DF87B3A67A0787E0429837F8BDDCF9013477EC73CDE873017`
+- Production class count **259**
+
+## Socket-free production regression
+
+Stages 5B.1 and 5B.2 verified the selected artifact through the native
+JSON-lines interface with a socket-free fixture. The token list and two
+detail responses preserved NPC classifications. Class-load observations
+verified the production adapter and patched MapTool classes. Shutdown was
+acknowledged, the child exited successfully, and disposable fixture material
+was removed. The production artifact was preserved. This regression makes no
+claim about live TCP closure.
+
+The repeatable entry point is
+[Test-NativeProductionSmoke.ps1](../src/MapTool.Headless.Java/Test-NativeProductionSmoke.ps1).
+Retained local Stage 5B.1 evidence is under `artifacts/stage-5b1`.
+
+## Automated synthetic connected regression
+
+Stage 5B.5c passed using the selected production adapter and an owned,
+disposable IPv4 loopback host with an in-memory vanilla campaign. The host
+confirmed GM admission, the client synchronized and returned the expected
+map through `list_maps`, and JSON-lines shutdown was acknowledged. The
+native disconnect event and server-side release were corroborated by Windows
+TCP samples. The established pair disappeared while the host was still
+listening, and then the listener closed after host shutdown. Both processes
+exited successfully. The heartbeat-only wire policy, zero writes and remote
+reads, unchanged campaign and datastore snapshots, stage cleanup, and
+production artifact preservation all passed.
+
+The entry point is
+[Test-NativeProductionConnectedSmoke.ps1](../src/MapTool.Headless.Java/Test-NativeProductionConnectedSmoke.ps1).
+The retained local run is
+`artifacts/stage-5b5/lifecycle-372e9df805ab4ce09c7d476ce69b5039.jsonl`.
+The test observes owned endpoints at sampled times and provides no
+comprehensive OS-level client egress containment.
+
+## Independent owner-observed desktop UAT
+
+Stage 5B.5d is **accepted**. The owner's UAT checklist passed **8 of 8**.
+The selected production artifact connected directly to a normal MapTool
+1.18.9 desktop test server without the C# MCP host.
+
+- Native GM authentication, campaign synchronization, and read-only readiness
+  were verified. The owner confirmed that `headless-uat` appeared in the
+  desktop server roster before inspection began.
+- The native adapter returned four maps and 91 tokens on Drann Quays. The
+  owner confirmed the returned Big Boss Goblin token details and observed
+  no unexpected campaign changes.
+- After owner approval, JSON-lines shutdown was acknowledged and the native
+  `disconnected` event reported `transportAlive: false`. An independent
+  Windows TCP observation showed no live connection for the owned client.
+  Only a PID-less `TIME_WAIT` entry remained for the former TCP pair.
+- The owned Headless process exited successfully and its session directory
+  was removed. The owner confirmed that the client disappeared from the
+  desktop roster and the desktop server remained operational.
+- The production manifest and all 259 production classes were unchanged.
+
+The desktop UAT covers read-only startup, inspection, and disconnect on the
+owner-designated desktop test server. It does not establish mutation,
+macro execution, comprehensive network containment, or full gameplay
+acceptance. Its owner observations are separate from the automated
+socket-free and synthetic connected results.

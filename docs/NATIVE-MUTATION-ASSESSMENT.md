@@ -4,9 +4,9 @@
 
 Keep MapTool 1.18.9 and one persistent Java GM client managed by the C# MCP application. Start with an offline authorization and verification proof, then one initiative advance in a known vanilla fixture. Keep the 16-tool observer read-only by default. Neither version provides a complete headless replacement for desktop movement and framework callbacks.
 
-The [MVP 2F readiness checkpoint](../CHANGELOG.md#mvp-2f-persistent-vanilla-encounter-readiness)
+The [frozen MVP 2F readiness checkpoint](../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#mvp-2f-persistent-vanilla-encounter-readiness`)
 records the subsequent isolated MCP trials. The separately authorized
-[MVP 2F.9 live vanilla GM trial](../CHANGELOG.md#mvp-2f9-live-vanilla-gm-validation)
+[frozen MVP 2F.9 live vanilla GM trial](../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#mvp-2f9-live-vanilla-gm-validation`)
 verified individual denial and approval through the production MCP connection.
 Its scope excluded framework effects and fog exposure. The
 [framework assessment](#framework-compatibility-research-mvp-2g) below covers
@@ -22,7 +22,7 @@ This isolated comparison used static inspection, schema compilation and patch ch
 
 Both target Java 21. The Gradle wrapper changes from 8.5 to 9.9.4, protobuf from 4.31.1 to 4.37.0 and JTS from 1.19.0 to 1.20.0. Protocol generation moves to the `messages` module. Both non-development servers check the client version. The comparison `server/ServerHandshake` explicitly returns on mismatch. Keep versions matched.
 
-The same local `libprotoc 35.1` compiled descriptors for the seven [pinned schemas](../third_party/maptool/1.18.9/proto) and eight [comparison schemas](https://github.com/RPTools/maptool/tree/4b9450efb946528609d43d5d239c302e99178159/messages/src/main/proto). Comparing direct fields by number, name, type and cardinality revealed the following changes.
+The same local `libprotoc 35.1` compiled descriptors for the seven [frozen pinned schemas](../CHANGELOG.md#historical-reference-index) (`third_party/maptool/1.18.9/proto`) and eight [comparison schemas](https://github.com/RPTools/maptool/tree/4b9450efb946528609d43d5d239c302e99178159/messages/src/main/proto). Comparing direct fields by number, name, type and cardinality revealed the following changes.
 
 - Envelope field 64 changes from `UpdateTokenPropertyMsg` (string IDs, enum and values) to `UpdateTokenMsg` (nested GUIDs and typed updates). The newer setter sends X and Y together. Neither incremental format sets the last path.
 - `TokenDto` changes 18 field slots, including identity and images. It loses `last_x` and `last_y` but retains `last_path`. The outer `PutTokenMsg` and `PutZoneMsg` fields still match while their nested data changes.
@@ -50,7 +50,7 @@ The two patched-side matches are in `FindTokenFunctions`. A clean textual match 
 
 ## Operation findings
 
-**Next.** Both versions of `model/InitiativeList.nextInitiative` (lines 288 and 298 respectively) preserve holds, advance by occurrence and wrap the round. The initiating client asks for vetoes and invokes the change callback before applying the new index and round. Direct full-list updates skip both hooks. The passive registry cannot prove their absence. Preserve all unrelated list fields including entry state, order and NPC visibility. Avoid peer invocation against another client's current map. See [advancement rules](PROTOCOL.md#advance-initiative).
+**Next.** Both versions of `model/InitiativeList.nextInitiative` (lines 288 and 298 respectively) preserve holds, advance by occurrence and wrap the round. The initiating client asks for vetoes and invokes the change callback before applying the new index and round. Direct full-list updates skip both hooks. The passive registry cannot prove their absence. Preserve all unrelated list fields including entry state, order and NPC visibility. Avoid peer invocation against another client's current map. See [frozen advancement rules](../CHANGELOG.md#historical-reference-index) (`docs/PROTOCOL.md#advance-initiative`).
 
 The native Initiative panel can disable Next even for a GM. Recheck the campaign property separately from the map before proposing and sending. `GetZone` does not carry this policy. Reject unknown or changed permissions, including changes during approval. A preference can also produce a desktop notice for a visible non-NPC. Chat alone cannot prove callback execution.
 
@@ -64,8 +64,8 @@ Reuse [native A*](NATIVE-PATHFINDING.md#persistent-gm-observer) and prove lossle
 
 ## Recommended sequence
 
-1. **2B, offline safeguards.** Reuse the [legacy verification contract](PROTOCOL.md#mutation-verification-cancellation-and-uncertain-outcomes) and [Java reconciliation](../src/MapTool.Headless.Java/src/main/java/net/rptools/maptool/headless/NativeEvents.java). Bind trusted human approval outside agent arguments to one GM session, campaign generation, map, exact operation, target, expected state, proposed change and expiry. Reject replay. Refresh before proposing and after approval, revalidate permissions and inputs, then permit one send. Serialize refreshes without blocking model events. Repeat only bounded reads if the old baseline persists. Stop on unexpected changes or ambiguity. Preserve verified results across cancellation. Track possible transmission independently of the caller's request lifetime. Report cursor resets explicitly when map replacement clears activity.
-2. **2C and 2D, separate synthetic proofs.** Exercise Next before movement. Reuse [initiative edge cases](../tests/MapTool.Protocol.Tests/InitiativeAdvancementTests.cs), scripted native transport and MCP fixtures. Cover empty and single lists, negative initialization, duplicate entries, holds, stale requests, cancellation, delayed application, unsolicited replacements, disconnect and heartbeat continuity. Test policy changes during approval and reject stale or unknown policy. Keep Next independent of movement. Return compact outcomes with details on demand.
+1. **2B, offline safeguards.** Reuse the [legacy verification contract](PROTOCOL.md#mutation-and-uncertain-outcomes) (historical source: `docs/PROTOCOL.md#mutation-verification-cancellation-and-uncertain-outcomes`) and [Java reconciliation](../src/MapTool.Headless.Java/src/main/java/net/rptools/maptool/headless/NativeEvents.java). Bind trusted human approval outside agent arguments to one GM session, campaign generation, map, exact operation, target, expected state, proposed change and expiry. Reject replay. Refresh before proposing and after approval, revalidate permissions and inputs, then permit one send. Serialize refreshes without blocking model events. Repeat only bounded reads if the old baseline persists. Stop on unexpected changes or ambiguity. Preserve verified results across cancellation. Track possible transmission independently of the caller's request lifetime. Report cursor resets explicitly when map replacement clears activity.
+2. **2C and 2D, separate synthetic proofs.** Exercise Next before movement. Reuse [frozen initiative edge cases](../CHANGELOG.md#historical-reference-index) (`tests/MapTool.Protocol.Tests/InitiativeAdvancementTests.cs`), scripted native transport and MCP fixtures. Cover empty and single lists, negative initialization, duplicate entries, holds, stale requests, cancellation, delayed application, unsolicited replacements, disconnect and heartbeat continuity. Test policy changes during approval and reject stale or unknown policy. Keep Next independent of movement. Return compact outcomes with details on demand.
 3. **2E and 2F.1–8, vanilla readiness.** Use the disposable vanilla host first. Compare the sender's result with the host and a fresh join, including movement history. Establish default read-only operation, explicit vanilla single-writer opt-in, trusted approval for each exact change and bounded mutation verification.
 4. **2F.9, separate live authorization.** Seek approval for exact operations on an identified live campaign with GM observation. Check both GM and player at major releases. Do not restore automatically.
 5. **2G, read-only framework research.** Investigate hooks, vetoes, fog, callback completion and other effects against pinned source and existing evidence. Keep [6C.3D](HEADLESS-RUNTIME-INVESTIGATION.md#connected-pf2e-ordinary-initialization-6c3d) paused. Hook-dependent operations remain ineligible pending separate execution and verification approval in 2H.
@@ -85,7 +85,7 @@ at startup and retain them for every comparison. Compare the complete map
 using deterministic protobuf serialization and token ID order. Preserve
 initiative order, path cells and waypoints exactly. Check the fresh GM's
 initial campaign and imported model before requesting a map refresh so the
-refresh cannot conceal missing history. This [single-writer result](../CHANGELOG.md#mvp-2e-isolated-vanilla-mutation-validation)
+refresh cannot conceal missing history. This [frozen single-writer result](../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#mvp-2e-isolated-vanilla-mutation-validation`)
 does not establish atomicity, desktop callback behavior or framework safety.
 See the [launcher instructions](../src/MapTool.Headless.Java/README.md#isolated-synthetic-native-mutation-validation-mvp-2e)
 for the separate hosting authorization.
@@ -232,7 +232,7 @@ remote application, fog recovery or automatic rollback.
 ## Isolated MCP gameplay and datastore validation
 
 The production Java observer queries check local encounter and token details
-against the same synthetic models. [Four MCP cases](../tests/MapTool.Protocol.Tests/NativeMcpCallbackBoundaryTests.cs)
+against the same synthetic models. [frozen Four MCP cases](../CHANGELOG.md#historical-reference-index) (`tests/MapTool.Protocol.Tests/NativeMcpCallbackBoundaryTests.cs`)
 use the real C# client, server and Java responder over process pipes. On
 a campaign with handlers, both tools reject preview and execution under
 vanilla authorization, without prompting or changing state. Reads remain
@@ -290,7 +290,7 @@ plans from the initial state. The snapshot, extraction helper and private
 coordinates stay out of Git. The GM's observed movement policy supplies
 settings the archive alone cannot establish.
 
-In the synthetic trial the [C# test driver](../tests/MapTool.IsolatedEncounter/PursuitFixture.cs)
+In the synthetic trial the [frozen C# test driver](../CHANGELOG.md#historical-reference-index) (`tests/MapTool.IsolatedEncounter/PursuitFixture.cs`)
 reads all five positions and the active turn through MCP. The target moves
 five cells east in round 2 and five north in round 3. Four pursuers know its
 current position. They rank unoccupied neighboring cells by native path cost,
@@ -627,7 +627,7 @@ checks explicit native exposure areas, ownership, retained history and
 serialization. It does not compute desktop visibility or establish automatic
 movement exposure. The hosted pursuit uses a fog-free synthetic map.
 
-For 2H.8E–F, the [MCP driver](../tests/MapTool.IsolatedEncounter/PursuitFixture.cs)
+For 2H.8E–F, the [frozen MCP driver](../CHANGELOG.md#historical-reference-index) (`tests/MapTool.IsolatedEncounter/PursuitFixture.cs`)
 reuses the [2H.6 route policy](#isolated-two-round-pursuit-mvp-2h6) and
 one persistent writer. A premature Next request and a denied move leave
 the baseline unchanged. The writer recomputes the route after approval.
@@ -689,10 +689,10 @@ introduce conditional authority only in the staged isolated builds.
 The production vanilla-only guards and general execution lock remain in
 force. No upstream dependency or source revision changes.
 
-The [MCP driver](../tests/MapTool.IsolatedEncounter/Program.cs) has two
+The [frozen MCP driver](../CHANGELOG.md#historical-reference-index) (`tests/MapTool.IsolatedEncounter/Program.cs`) has two
 isolated startup gates for the host-armed data write and independent host
 confirmation of import. It then uses the established per-operation approval
-path in [PursuitFixture](../tests/MapTool.IsolatedEncounter/PursuitFixture.cs).
+path in [frozen PursuitFixture](../CHANGELOG.md#historical-reference-index) (`tests/MapTool.IsolatedEncounter/PursuitFixture.cs`).
 The prechecks include a rejected early Next and a denied move followed by
 an authoritative preview with no gameplay effects or callback advances.
 The [host](../src/MapTool.Headless.Java/src/isolatedMutation/host/IsolatedHost.java)

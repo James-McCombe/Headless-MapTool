@@ -1,0 +1,59 @@
+# Headless architecture
+
+## Native runtime and ownership
+
+The standalone launcher is a Windows PowerShell supervisor for one Java `NativeAdapter` process. The adapter uses MapTool's own connection factory, client, campaign, zones, tokens, initiative, policy and event handling. The server remains authoritative. The Java process owns a transient model of native state, independent of consumer activity. Incoming events update that model, and authoritative refreshes reconcile discrepancies. There is no durable mirror across process exit.
+
+A consumer reads compact JSON-lines events and pulls details from the current model as needed. The process interface is described in [Protocol](PROTOCOL.md). Consumers own tool discovery, approval UI, process integration, delivery and policy. The MCP consumer historically supervises Java from C# and retains a separate legacy protocol implementation. Neither is part of the standalone Java session.
+
+## Pinned runtime and compatibility overlays
+
+MapTool 1.18.9 is pinned to RPTools revision `0016acbddd8958a588caa0c8faaee862420251e9`, with the canonical standalone JAR and ordered companion JAR identities in the production manifest. The build applies the version-pinned native overlay to selected upstream source files and generates preview walker variants. Production classpath precedence puts those classes and the adapter before the official JAR and companions. The stock walker classes remain in the upstream JAR. See [upstream provenance](../third_party/maptool/1.18.9/provenance.md) and [pathfinding](NATIVE-PATHFINDING.md).
+
+`BuildProduction` uses a fresh output, compiling main sources, the patched upstream layer, preview walkers and isolated pathfinding support. The manifest records artifact and source identity, dirty state, compiler configuration and dependency hashes. The resolver verifies the explicit artifact name, class-tree digest, pinned JAR and companions and constructs the ordered classpath. Source and dependency metadata are local provenance, not publisher authentication. The manifest source digest currently includes generated paths and working-source bytes. See [build and selection](../src/MapTool.Headless.Java/README.md#select-and-launch-a-production-artifact).
+
+## Connection and campaign lifecycle
+
+The adapter loads configuration with credentials from the process environment, opens the native connection and waits for the campaign. Native event application and request handling use the event dispatch thread. The standard launcher enables observer mode. Readiness checks include GM authority, native client state, a live transport, expected local roster membership and absence of application windows. Game data and add-on availability have separate status and authority boundaries. Native synchronization can temporarily invalidate reads.
+
+A session owns its input, output, model and transient runtime data. EOF or `shutdown` initiates native cleanup. The caller supervises exit, handles timeouts, and verifies actual transport and roster state when needed. Cleanup and a disconnect event do not establish server receipt or successful mutation. See [lifecycle and shutdown](PROTOCOL.md#lifecycle-and-shutdown).
+
+## Execution and mutation boundaries
+
+Native presentation, callbacks, macros and movement follow the pinned model and checked overlays. Inspection of stored macro definitions is not macro execution. Socket-free and restricted fixtures can exercise controlled behavior under narrower, separately authorized conditions. Their assertions do not grant execution on a live server.
+
+Production starts with mutation controls disabled. The native mutation coordinator supports explicitly scoped initiative advancement and token movement under its existing prerequisites. It binds proposals to scope and expected state, checks grants, prevents replay, and reconciles authoritative results. Human approval is established outside the native process by the trusted caller. The native check on an exact grant does not itself establish human approval, and a successful IPC response is not proof of a successful mutation. See [mutation and uncertain outcomes](PROTOCOL.md#mutation-and-uncertain-outcomes).
+
+## Test layers and transitional ownership
+
+- The socket-free smoke test launches the real production adapter with disposable support classes. Compile-time overlays are removed before runtime, and the test checks zero production overlap. The synthetic connected smoke uses a separate native server test build and an unmodified production client classpath.
+- The reviewed PF2e rehearsal uses an explicit restricted build against the selected artifact. Its classpath is restricted output, production output, a verified private standalone JAR copy for the rehearsal, and manifest-ordered companions. The restricted layer intentionally overrides `AddOnLibrary` (including its nested `MTScript` class) for resource ordering. The stored Use Action variant also overrides `NativeTokenDeltas` and its nested classes. The production output excludes the restricted gameplay hook. See [restricted inputs](../src/MapTool.Headless.Java/RESTRICTED-INPUTS.md).
+- `NativeFixtureClient` and `NativeConnectedFixtureClient` remain production source dependencies. Their package-private interactions and framework-specific compatibility logic are existing coupling. `NativeServerSnapshot` is test support. PF2e scenario code remains transitional pending an approved ownership move. Some historical Java harness scripts still orchestrate MCP and .NET tests. Consumer workflows remain cross-project responsibilities.
+
+## Framework regression objective
+
+Headless aims to provide the disposable native runtime and reusable execution
+and reporting mechanisms for automated MapTool framework regression. The
+target workflow builds a new .mtlib, loads a known campaign into a fresh
+offline Headless runtime, loads and initializes that library, executes native
+macros with deterministic inputs, asserts gameplay and state changes, emits
+results, and cleans up. This design excludes a required desktop server, MCP
+process or recurring manual library import.
+
+Framework consumers own the library build, campaign fixtures, scenarios and
+ruleset-specific expected results. Headless owns native behavior, isolation,
+lifecycle and the evidence needed to distinguish execution from simulation.
+The reviewed PF2e rehearsal establishes initialization and a stored Use
+Action in its exact admitted configuration. It does not establish generic
+library replacement, deterministic macro input or full framework regression.
+Those remain [backlog work](../BACKLOG.md#framework-regression).
+
+## Technical records
+
+- [Runtime investigation](HEADLESS-RUNTIME-INVESTIGATION.md) covers native state, add-ons, callbacks, lifecycle and historical regressions.
+- [Pathfinding](NATIVE-PATHFINDING.md) explains preview walkers, topology, movement work limits and offline parity evidence.
+- [Mutation assessment](NATIVE-MUTATION-ASSESSMENT.md) records movement, initiative, refresh guarantees and limitations.
+- [Framework compatibility](NATIVE-FRAMEWORK-COMPATIBILITY.md) retains initialization, resource ordering, asset and presentation findings.
+- [Reuse assessment](REUSE-ASSESSMENT.md), [native Headless reuse](REUSE-HEADLESS.md), [upstream reuse](REUSE-UPSTREAM.md) and [Burguer assessment](REUSE-BURGUER.md) preserve evaluated options and upstream contribution opportunities.
+
+These records include earlier experiments and known failures. Treat their historical claims as scoped to the stated revision and test. See [historical provenance](../CHANGELOG.md#historical-reference-index) for decisions and records that remain cross-project.

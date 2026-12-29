@@ -1,19 +1,16 @@
 # Native MapTool GM client
 
-The ordinary C# console launches the persistent Java `NativeAdapter`. The
-bounded `StageOne` proof remains available through the native launcher. Both
-use the unmodified root `MapTool-1.18.9.jar` with the pinned source overlay
-ahead of it. The MVP 2H.8 patch touches 41 upstream Java source
-files (38 at Increment 6A, 36 at H1 and 34 at Increment 5). The launcher
-verifies SHA-256
-`23cad5dc002750980adb3398a77a5f3f71a4fea4e6533e102d87c3a7cd1d12f9`
-before compilation. It assumes the supplied source tree is at the specified
-revision and checks patch application, while the C# launcher checks that the
-classes directory, Java executable, JAR and dependency directory exist. It does
-not recompile or rehash the JAR. Preserve the source pin and original JAR.
-The production build and restricted probe actions additionally verify a digest
-of the normalized UTF-8 upstream source inputs in patch order and compile into
-fresh build directories.
+Use the [Headless root README](../../README.md) for standalone build and launch,
+[the process interface](../../docs/PROTOCOL.md) for JSON lines, and
+[the testing guide](../../docs/TESTING.md) before running any live or restricted
+scenario. The standalone launcher starts Java directly. The historical C# and
+PF2e harness sections below document cross-project workflows and retained
+evidence. Those workflows may require their original projects or fixture inputs.
+
+The native build applies the pinned overlay to selected upstream source files.
+The production build and restricted probe actions verify normalized upstream
+source bytes and compile into fresh directories. See the artifact selection
+section below for production verification.
 
 ## Windows prerequisites
 
@@ -22,14 +19,17 @@ fresh build directories.
 - Supply the official standalone RPTools release JAR as `MapTool-1.18.9.jar`
   in the repository root. Its SHA-256 must match the pin above. Keep the
   companion dependency JARs in the installed MapTool 1.18.9 `app` directory.
-  The launcher does not verify the companion JARs.
+  The production resolver verifies the ordered companion manifest.
 - Use a clean checkout or extracted source tree from [MapTool revision
   `0016acbddd8958a588caa0c8faaee862420251e9`](https://github.com/RPTools/maptool/tree/0016acbddd8958a588caa0c8faaee862420251e9).
   Set `$upstreamSource` to the directory containing `src/main/java`.
 - PowerShell and Git. The masked password helper uses PowerShell 7.
-- For the persistent C# console, also follow the [.NET SDK prerequisites](../../README.md#prerequisites).
+- For the persistent C# console, also follow the [frozen .NET SDK prerequisites](../../CHANGELOG.md#historical-reference-index) (`README.md#prerequisites`).
 
 ## Standalone production smoke test
+
+See the [accepted production validation record](../../docs/PRODUCTION-VALIDATION.md)
+for the separate socket-free, synthetic connected, and owner-observed desktop results.
 
 Run from the checkout in Windows PowerShell with Java 21, the pinned
 MapTool 1.18.9 standalone JAR at the repository root, and the companion JARs
@@ -77,13 +77,13 @@ checkout, repository-root standalone JAR, and an explicit production artifact.
 
 ```powershell
 Set-Location -LiteralPath 'F:\GitHub\Headless MapTool'
-$connectedSmoke = `{
+$connectedSmoke = @{
     ProductionArtifact = 'F:\GitHub\Headless MapTool\artifacts\native-headless\production-3f7d1b175d3a41769350ea5bb8d5eb5f'
     JavaHome = "$env:LOCALAPPDATA\Programs\Eclipse Adoptium\jdk-21\jdk-21.0.13.1+2"
     MapToolApp = 'C:\Program Files\Maptool 1.18.9\app'
     UpstreamSource = 'F:\GitHub\maptool-upstream-0016acbddd8958a588caa0c8faaee862420251e9'
 }
-.\src\MapTool.Headless.Java\Test-NativeProductionConnectedSmoke.ps1 `connectedSmoke
+.\src\MapTool.Headless.Java\Test-NativeProductionConnectedSmoke.ps1 @connectedSmoke
 ```
 
 The supervisor builds only the disposable synthetic host. The client uses
@@ -197,7 +197,7 @@ referenced by production code remain in the production source set.
 proofs](../../docs/NATIVE-MUTATION-ASSESSMENT.md#offline-synthetic-gameplay-evidence-mvp-2h)
 with isolated preferences and the Java 21 offline network guard. It then
 runs four C# MCP checks against a synthetic Java process over stdio.
-These require the [.NET SDK](../../README.md#prerequisites) and previously
+These require the [frozen .NET SDK](../../CHANGELOG.md#historical-reference-index) (`README.md#prerequisites`) and previously
 restored test dependencies. The launcher uses `dotnet test --no-restore`.
 The integrated Java `Test` action includes the Java cases only. A standalone
 .NET run without the fixture reports the four cross-language rows and three
@@ -222,7 +222,7 @@ ahead of timeout invalidation), the bounded child-process timeout case
 and the deliberate rejected outbound `execFunction`. The `TestControlled`
 supervisor runs separate scenario children and result-checking probes,
 with separate logs and process deadlines. See
-[historical validation](../../CHANGELOG.md#native-runtime-increment-5--semantic-and-presentation-adapters).
+[frozen historical validation](../../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#native-runtime-increment-5--semantic-and-presentation-adapters`).
 `TestHarness` uses separate, supervised JVMs with an in-memory scripted
 connection to exercise the native handshake, model synchronization and a
 fixed ordinary-init synthetic library. Its observer and runner snapshots
@@ -247,7 +247,7 @@ boundary and preserve detached native state for comparison. Map replacement
 can reset the activity cursor, which the verification result records. At that
 checkpoint, MCP exposed the existing observer tools. Mutation IPC, owner
 interaction and concrete native transmission were introduced in later milestones.
-See the [internal safety boundary](../../docs/ARCHITECTURE.md#offline-native-mutation-safety-foundation-mvp-2b)
+See the [internal safety boundary](../../docs/ARCHITECTURE.md#execution-and-mutation-boundaries) (historical source: `docs/ARCHITECTURE.md#offline-native-mutation-safety-foundation-mvp-2b`)
 and [native mutation assessment](../../docs/NATIVE-MUTATION-ASSESSMENT.md)
 for the authorization model and protocol limitations. Connected validation
 and gameplay operations require later milestones and separate approval.
@@ -258,7 +258,7 @@ and gameplay operations require later milestones and separate approval.
 a disconnect can each retire a fresh synthetic session. It takes no client
 arguments and also runs under `Test`. The Java and C# tests compare the
 baseline, proposed list and full message against a [shared synthetic fixture](../../tests/fixtures/native-initiative-1.18.9.txt).
-The [native Next proof](../../docs/PROTOCOL.md#offline-native-advancement-proof-mvp-2c)
+The [native Next proof](../../docs/TESTING.md#supported-validation-paths) (historical source: `docs/PROTOCOL.md#offline-native-advancement-proof-mvp-2c`)
 captures requests in memory. It adds no production MCP tool or mutation IPC.
 
 ## Offline native token movement (MVP 2D)
@@ -268,7 +268,7 @@ single-writer fixture. It runs movement and disconnect scenarios in
 separate JVMs, accepts no client arguments and also runs under `Test`.
 The fixture captures a full token update in memory and checks its ordered
 path, previous coordinates and unrelated fields. The legacy C# `setXY`
-command leaves the old path in place. See the [movement proof and limits](../../docs/PROTOCOL.md#offline-native-movement-proof-mvp-2d).
+command leaves the old path in place. See the [movement proof and limits](../../docs/NATIVE-MUTATION-ASSESSMENT.md) (historical source: `docs/PROTOCOL.md#offline-native-movement-proof-mvp-2d`).
 There is no live server or MCP write tool in this proof.
 
 ## Isolated synthetic native mutation validation (MVP 2E)
@@ -300,12 +300,12 @@ paths assigned above.
 
 Host validation requires separate authorization and uses the same command
 with `-HostValidation`. See the [verification design](../../docs/NATIVE-MUTATION-ASSESSMENT.md#mvp-2e-synthetic-only-validation)
-and [recorded result](../../CHANGELOG.md#mvp-2e-isolated-vanilla-mutation-validation).
+and [frozen recorded result](../../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#mvp-2e-isolated-vanilla-mutation-validation`).
 
 ## Isolated MCP encounter readiness (MVP 2F)
 
 The production MCP launch and tool arguments for the two conditional
-mutation tools are documented in [vanilla mutation readiness](../../README.md#vanilla-mutation-readiness-mvp-2f).
+mutation tools are documented in [frozen vanilla mutation readiness](../../CHANGELOG.md#historical-reference-index) (`README.md#vanilla-mutation-readiness-mvp-2f`).
 The ordinary native console and default MCP observer retain their passive
 mode. The C# MCP host privately enables Java mutation control for the one
 attested campaign and map, validates each native proposal, and handles
@@ -338,14 +338,14 @@ writer, host and fresh observer, then checks owned process and TCP closure and
 removes the isolated run directories. The host and clients are supervised
 with synthetic inputs and an internal test approval provider. They require no
 owner credentials, campaign files or personal MapTool server. The
-[validation history](../../CHANGELOG.md#mvp-2f-persistent-vanilla-encounter-readiness)
+[frozen validation history](../../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#mvp-2f-persistent-vanilla-encounter-readiness`)
 records both full runs and their timings. The hidden
 desktop runtime and test approvals do not establish that the actual Windows
 owner dialog or the hosting GM/player UI behaves as intended.
 
-The separate [MVP 2F.9 GM trial](../../CHANGELOG.md#mvp-2f9-live-vanilla-gm-validation)
+The separate [frozen MVP 2F.9 GM trial](../../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#mvp-2f9-live-vanilla-gm-validation`)
 verified the production Windows approval dialog and native writes on one
-connection. The [launch instructions](../../README.md#vanilla-mutation-readiness-mvp-2f)
+connection. The [frozen launch instructions](../../CHANGELOG.md#historical-reference-index) (`README.md#vanilla-mutation-readiness-mvp-2f`)
 describe how to obtain IDs from a disposable save and verify the live target.
 
 For any future trial, arrange an identified,
@@ -397,7 +397,7 @@ the fresh observer. This does not establish first-initialization behavior,
 independent server persistence or the outcome of 6C.3D. None of these
 trials tests the desktop initiative panel or requires personal campaign data.
 See the [2H assessment](../../docs/NATIVE-MUTATION-ASSESSMENT.md#isolated-mcp-gameplay-and-datastore-validation)
-and [validation record](../../CHANGELOG.md#mvp-2h4-and-2h5-isolated-synthetic-validation).
+and [frozen validation record](../../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#mvp-2h4-and-2h5-isolated-synthetic-validation`).
 
 ## Isolated two-round pursuit (MVP 2H.6)
 
@@ -538,7 +538,7 @@ from the pinned 1.18.9 sources. Those classes coexist with the ordinary
 The ordinary host continues to use its existing build and native walkers.
 See the [native pathfinding design](../../docs/NATIVE-PATHFINDING.md) for
 the supported inputs and limits. Focused MVP 1D.4 desktop evidence is recorded
-in the [validation history](../../CHANGELOG.md#mvp-1d4d-desktop-validation).
+in the [frozen validation history](../../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#mvp-1d4d-desktop-validation`).
 
 ## Restricted probe launcher (increment 6B.2A)
 
@@ -601,7 +601,7 @@ connection variables and the GM password through the masked helper from
 PowerShell 7 (`pwsh`). Choose a
 distinct GM username for this client. The helper is for human operators.
 Agents must stop if the password variable is unavailable, as required by
-[live testing instructions](../../AGENTS.md#live-development-server-testing).
+[live testing instructions](../../docs/TESTING.md#credentials-live-authorization-and-cleanup) (historical source: `AGENTS.md#live-development-server-testing`).
 
 ```powershell
 .\Set-MapToolPassword.ps1
@@ -671,35 +671,35 @@ then `get_token <mapId> <tokenId>` for a specific token. Results and events
 print as JSON. The adapter stays connected between requests. Enter
 `shutdown` to close the session.
 The console `get_token` retains its full stored properties response.
-[MVP 1B creature inspection](../../README.md#creature-inspection-mvp-1b)
+[frozen MVP 1B creature inspection](../../CHANGELOG.md#historical-reference-index) (`README.md#creature-inspection-mvp-1b`)
 uses the narrower internal `get_token_details` IPC through MCP, alongside
 token inventory and token-scoped macro queries. Property values and macro
 definitions are returned there only on explicit request. These inspection
 queries perform no expression evaluation or macro execution.
-[MVP 1C encounter awareness](../../README.md#encounter-awareness-mvp-1c)
+[frozen MVP 1C encounter awareness](../../CHANGELOG.md#historical-reference-index) (`README.md#encounter-awareness-mvp-1c`)
 uses internal `get_encounter` and `get_recent_activity` IPC through MCP.
 The native adapter retains up to 128 observations per map, gathered on the
 EDT independently of queries. Its history and cursors are session-local.
-See [activity IPC](../../docs/PROTOCOL.md#native-encounter-activity-ipc-mvp-1c)
+See [frozen activity IPC](../../CHANGELOG.md#historical-reference-index) (`docs/PROTOCOL.md#native-encounter-activity-ipc-mvp-1c`)
 for event fields, paging and reset behavior.
-[MVP 1E focused activity and chat](../../README.md#focused-activity-and-chat-mvp-1e)
+[frozen MVP 1E focused activity and chat](../../CHANGELOG.md#historical-reference-index) (`README.md#focused-activity-and-chat-mvp-1e`)
 adds selective property comparisons and filters to the same activity history,
 and a separate campaign-scoped, 128-message received chat history for the GM.
 The integrated test runner includes `activity-properties`, `chat` and
 `chat-observer` scenarios. The MCP child receives `-Dmaptool.mcpObserver=true`,
 which suppresses unsolicited raw chat IPC events only in MCP mode. The ordinary
 console keeps its existing chat event stream. Recent chat uses explicit paging and
-returns bounded, sanitized plain text. See [recent chat IPC](../../docs/PROTOCOL.md#native-recent-chat-ipc-mvp-1e)
+returns bounded, sanitized plain text. See [frozen recent chat IPC](../../CHANGELOG.md#historical-reference-index) (`docs/PROTOCOL.md#native-recent-chat-ipc-mvp-1e`)
 for audiences, limits and recovery. The owner accepted this activity and chat
 interface after live observation. Large-string comparisons now share a bounded
 comparison-work allowance while preserving existing retention limits. See the
 [validation history](../../CHANGELOG.md) for GM checks and offline large-value tests.
-[MVP 1F tool discovery and guides](../../README.md#discover-tools-and-guides-mvp-1f)
+[frozen MVP 1F tool discovery and guides](../../CHANGELOG.md#historical-reference-index) (`README.md#discover-tools-and-guides-mvp-1f`)
 are implemented entirely in C#. Standard MCP initialization, `tools/list`,
 `resources/list` and `resources/read` require no Java adapter or GM credentials.
 The first valid native data tool call starts a Java session using the existing
 prerequisites and launch configuration.
-[MVP 1D spatial queries](../../README.md#spatial-queries-mvp-1d) use native
+[frozen MVP 1D spatial queries](../../CHANGELOG.md#historical-reference-index) (`README.md#spatial-queries-mvp-1d`) use native
 grid and footprint geometry, distance and area measurements, bounded
 movement-segment topology contacts, and GM vision context through MCP. The
 adapter reports work limits and supports bounded whole-contour retries.
@@ -707,7 +707,7 @@ GM checks confirmed nearby line and sweep results. A longer diagonal and
 geometric sight reached work limits. The read-only `preview_movement_path`
 adds a single snapped square-grid GM leg with bounded native movement cost and
 optional complete cell details. Focused desktop evidence is recorded in the
-[1D.4D validation history](../../CHANGELOG.md#mvp-1d4d-desktop-validation).
+[frozen 1D.4D validation history](../../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#mvp-1d4d-desktop-validation`).
 The `--mcp` launcher, the integrated `spatial`, `distances`, `obstruction` and
 `vision` scenarios and `NativePathPreviewTests` use the two stock desktop JVM
 options needed for XStream to deserialize the pinned footprint table on JDK 21.
@@ -719,17 +719,17 @@ options needed for XStream to deserialize the pinned footprint table on JDK 21.
 
 The isolated walker fixtures use additional test-only options. The ordinary
 console and StageOne retain their existing JVM flags. See the
-[spatial IPC contract](../../docs/PROTOCOL.md#native-spatial-queries-ipc-mvp-1d)
+[frozen spatial IPC contract](../../CHANGELOG.md#historical-reference-index) (`docs/PROTOCOL.md#native-spatial-queries-ipc-mvp-1d`)
 for status values, bounds and limitations. The preview reports a route and
 cost without deciding movement legality.
 The console waits up to two minutes for native readiness, uses 30-second
 request deadlines and a ten-second shutdown request deadline.
 Use `get_current_map`, `set_current_map <mapId>`, `get_selected_tokens`,
 `select_tokens <mapId> [tokenIds...]` and `clear_selection` for local map and
-selection. See the [complete IPC command index](../../docs/PROTOCOL.md#persistent-native-adapter-ipc-72d).
+selection. See the [complete IPC command index](../../docs/PROTOCOL.md) (historical source: `docs/PROTOCOL.md#persistent-native-adapter-ipc-72d`).
 `get_status` includes `gameDataStatus` (`pending`, `missing`, `malformed`,
 `failed` or `ready`). The native handshake imports shared game data before campaign readiness. See
-[passive game data](../../docs/PROTOCOL.md#passive-game-data) for status and
+[frozen passive game data](../../CHANGELOG.md#historical-reference-index) (`docs/PROTOCOL.md#passive-game-data`) for status and
 failure semantics.
 The existing C# standalone commands require --legacy-protocol as their
 first application argument after `--`. They launch independent C# sessions.
@@ -738,7 +738,7 @@ Use `list_macros all`, `list_macros campaign`, `list_macros gm`,
 `list_macros token`, `list_macros library` or `list_macros context` to
 enumerate native macro metadata. The context scope includes selected tokens
 from the adapter's own map context, campaign/GM buttons and library-token
-candidates. See [scope and runtime coverage](../../docs/PROTOCOL.md#native-macro-enumeration-ipc-72g1).
+candidates. See [frozen scope and runtime coverage](../../CHANGELOG.md#historical-reference-index) (`docs/PROTOCOL.md#native-macro-enumeration-ipc-72g1`).
 
 Inspect one returned identity with `inspect_macro campaign <index> [id]`,
 `inspect_macro gm <index> [id]`, or

@@ -1,0 +1,61 @@
+# Headless backlog
+
+These items carry no implementation or release authorization. The owner chooses the next increment. The [milestone record](CHANGELOG.md) and [production validation](docs/PRODUCTION-VALIDATION.md) record completed evidence.
+
+| Area | Status and next decision |
+|---|---|
+| Deterministic native macro input | Deferred. Preserve native callback and input semantics. Any adapter for deterministic input needs explicit scope and testing with faithful native behavior. |
+| Offline native initiative insertion and sorting | Deferred. The focused regression covers advancement and reconciliation. Preserve native occurrence, hold, round and stable order semantics when evaluating additions. |
+| Actual IPC classification | Open test gap for PC, explicit-null and malformed stored classification. In-process or consumer projections are separate evidence. |
+| Framework compatibility debt | Keep current fixture-client package dependencies until an approved review can separate generic native behavior from framework-specific compatibility. Preserve resource-order, datastore, presentation and lifecycle rationale in the [native technical records](docs/ARCHITECTURE.md#technical-records). |
+| PF2e and restricted test support | Transitional. Move framework scenario ownership only after consumer migration is approved. Evaluate generic restricted support with exact fixture admission, minimal intentional overrides and evidence preservation. |
+| MCP-specific orchestration and B2/B3 | Pending independent consumer acceptance. Use explicit production selection and transfer optional .NET orchestration to the owning consumer while preserving shared fixture identities, native ownership, credential and approval boundaries, cancellation, and separate legacy validation. |
+| Lifecycle and timeouts | Review overall observation bounds, asynchronous callbacks, uncertain termination and cleanup. Preserve the known uncertainty in historical connected ordinary PF2e and deferred overlay/profile checks. Extend transport evidence only under separately approved conditions. |
+| Secure standalone credential prompting | Deferred. Retain process-environment delivery and evaluate an owner-approved prompt mechanism without logging or persisting credentials. |
+| Dependency provisioning and versioning | Future work. Design portable acquisition, independently pinned MapTool, Headless and consumer versions, compatibility checks, and rollback. Keep the 1.18.9 baseline pending approval. |
+| Reproducible source identity | Future work. Review generated path identifiers, checkout line endings and source byte normalization. Keep effective build inputs auditable. |
+| Release verification and B5 | Open. Review publisher-authenticated release metadata, component-specific attribution, licenses and Corresponding Source, fixture rights and sensitive-content checks before publication or redistribution. |
+| Upstream contributions | Evaluate isolated upstream compatibility and minimal upstreamable fixes before substantial additional native overlay work. See [reuse options](docs/REUSE-ASSESSMENT.md) and [upstream review](docs/REUSE-UPSTREAM.md). |
+
+## Framework regression
+
+First-class objective, pending implementation. Establish an automated offline
+workflow that builds an updated .mtlib, creates a disposable native Headless
+runtime, loads a known campaign fixture and initializes the new library,
+executes actual native macros with deterministic inputs, checks gameplay and
+state changes, reports the results, and cleans up. It should require no
+desktop server, MCP host or repeated manual library imports. Framework
+consumers own the scenarios and assertions. The pinned PF2e rehearsal is
+accepted evidence for its reviewed initialization and stored Use Action only.
+See the [architecture boundary](docs/ARCHITECTURE.md#framework-regression-objective).
+
+## Proposed Stage 5D packaging
+
+After independent Stage 5C acceptance and before consumer migration,
+investigate a minimal reproducible, versioned Headless runtime distribution.
+Determine required production classes and dependencies, JAR packaging
+feasibility, class-loading precedence, pinned dependency identities and
+compatibility, redistribution and attribution obligations, clean-directory
+execution, consumer-independent artifact selection, release rollback, and
+reproducibility. Bring package structure and release decisions to the owner
+for approval. No package format has been approved and this documentation
+checkpoint implements no packaging.
+
+## Deferred Stage 11 historical artifact inventory and cleanup
+
+Preserve the original checkout and historical artifacts at
+`F:\GitHub\Maptool MCP` as an archive and recovery reference during migration.
+Inventory and cleanup are deferred. Cleanup requires all of the following:
+
+- Headless builds and runs independently from a clean checkout.
+- MCP successfully consumes the packaged Headless runtime.
+- PF2e framework regression integration is accepted.
+- Required historical evidence and technical knowledge are preserved.
+- Active repositories have no unintended dependencies on original artifacts.
+- Reproduction and rollback are established.
+
+The future retention policy retains accepted release artifacts and meaningful
+milestone evidence, reuses versioned dependency caches, disposes of successful
+temporary test stages, and preserves failed diagnostics until investigated.
+Remove superseded intermediate output only after appropriate review. No
+artifact deletion is authorized by this checkpoint.
