@@ -29,6 +29,41 @@ fresh build directories.
 - PowerShell and Git. The masked password helper uses PowerShell 7.
 - For the persistent C# console, also follow the [.NET SDK prerequisites](../../README.md#prerequisites).
 
+## Standalone production smoke test
+
+Run from the checkout in Windows PowerShell with Java 21, the pinned
+MapTool 1.18.9 standalone JAR at the repository root, and the companion JARs
+in the installed MapTool app directory. Select an existing production
+artifact explicitly. The test requires Git and a writable local temporary
+directory. It uses the selected artifact directly, so no upstream source
+checkout or .NET installation is needed.
+
+```powershell
+$smoke = @{
+    ProductionArtifact = 'C:\path\to\production-artifact'
+    JavaHome = 'C:\path\to\jdk-21'
+    MapToolApp = 'C:\path\to\installed-maptool-app'
+}
+.\src\MapTool.Headless.Java\Test-NativeProductionSmoke.ps1 @smoke
+```
+
+The resolver verifies the artifact and ordered dependencies. The smoke test
+compiles the existing socket-free fixture in a temporary directory and removes
+the classes generated from compile-time overlays before launch. The guarded
+Java child runs with the selected production classes first on the classpath.
+The test checks loaded class origins, two NPCs in the token list and detail
+responses, explicit shutdown, exit code, and production artifact preservation.
+It does not cover PC, explicit-null or malformed classifications, or live TCP
+transport and teardown.
+
+The test removes the fixture and session directories after checking process
+exit, including on a test failure. Compilation and Java execution have
+separate time limits. A timeout fails the test and triggers cleanup of the
+owned child. If the child cannot be stopped or safe removal cannot be
+confirmed, the test fails and leaves the directory for inspection. Use a
+native Windows PowerShell session if a PowerShell 7 parent causes module
+loading errors. The script leaves module paths and execution policy alone.
+
 ## Build and test
 
 From the repository root, set the paths to the available JDK, installed
