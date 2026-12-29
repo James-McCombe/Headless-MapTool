@@ -19,9 +19,8 @@ preserves the original 297 ordered companion identities from the Stage 5A
 manifest for comparison and rollback. Both locks target MapTool 1.18.9 and
 share the same standalone asset. MapTool version alone does not select a lock.
 
-The preferred acquisition step will download only the official standalone JAR
-from RPTools GitHub and verify its exact SHA-256 before cache admission.
-Acquisition is not implemented here. The Windows ZIP candidate and published
+The explicit acquisition command below downloads only the official standalone
+JAR from RPTools GitHub and verifies its exact SHA-256 before cache admission. The Windows ZIP candidate and published
 hash remain in the historical full lock. Its extracted members were never
 verified, and the ZIP is outside the preferred acquisition plan. Any additional
 dependency requires demonstrated need, a pinned identity, and owner approval.
@@ -30,6 +29,50 @@ JAR with its embedded native libraries and resources, external Java, and
 verification and launch metadata. Restricted test support remains optional
 and separately selected. Acquisition metadata does not confer redistribution
 clearance.
+
+## Official standalone acquisition
+
+From the Headless root in Windows PowerShell 5.1, with Windows curl available:
+
+```powershell
+.\src\MapTool.Headless.Java\distribution\Install-MapToolStandalone.ps1 `
+    -Target 1.18.9 `
+    -LockId '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F' `
+    -CacheRoot 'F:\Headless-Runtimes'
+```
+
+Choose an external cache root outside source repositories. The example path
+is a local choice. This command supports only the exact approved lock and
+official GitHub standalone asset. It uses normal HTTPS verification, bounded
+connection and transfer time, and HTTPS-only redirects. It verifies the
+whole JAR in an owned staging directory before moving that directory into
+the immutable SHA-256 location. Concurrent publication can reuse only a
+fully verified winning entry. A corrupt existing entry is rejected without
+replacement. Failed transfers are not retried, and the repository JAR is
+never used as a fallback. Owned partial files are cleaned up.
+
+Resolution stays read-only and does not initiate acquisition. The
+standalone-only result contains exactly one JAR and no companion entries.
+No desktop installation, installer, Windows ZIP, bundled executable, or
+bundled Java runtime is required or acquired. Stage 5D.2d verifies acquisition
+and resolution only. It does not qualify the packaged Headless runtime.
+
+## Java compatibility
+
+Java 21 is required. Eclipse Temurin is preferred. The reference validation
+environment is Eclipse Adoptium Temurin 21.0.13.1+2 on Windows x64. Other
+compatible Java 21 distributions are permitted and require their own
+qualification when compatibility is claimed. The reference patch version
+is not a runtime-selection requirement. Setup does not download, install,
+or bundle Java. See the [Java compatibility policy](../src/MapTool.Headless.Java/distribution/java-compatibility.json).
+Record the actual vendor, runtime version, OS and architecture in validation
+evidence separately from immutable MapTool dependency identity.
+
+Microsoft OpenJDK and Apache Ant previously encountered a compatibility issue
+during an upstream MapTool Gradle build. This is a development toolchain
+observation. The exact diagnostic was not available in the reviewed records.
+It does not establish Microsoft OpenJDK incompatibility with Headless runtime
+execution or explain desktop rendering issues.
 
 ## Identity and explicit selection
 

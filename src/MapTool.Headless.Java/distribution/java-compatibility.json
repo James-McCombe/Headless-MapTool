@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "requiredJavaMajor": 21,
+  "preferredDistribution": "Eclipse Temurin",
+  "referenceValidatedEnvironment": {
+    "distribution": "Eclipse Temurin",
+    "vendor": "Eclipse Adoptium",
+    "runtimeVersion": "21.0.13.1+2-LTS",
+    "os": "Windows",
+    "architecture": "x64"
+  },
+  "otherJava21Distributions": "permitted-not-automatically-qualified",
+  "acquireOrBundleJava": false
+}
