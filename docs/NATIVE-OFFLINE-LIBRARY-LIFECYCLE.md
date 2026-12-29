@@ -655,3 +655,102 @@ Deferred local execution, native map rename, campaign and GM macro
 installation, presentation and overlay disposition, and PF2e
 initialization remain open. Qualify the owned deferred self queue and
 its replay and shutdown boundaries with an inert fixture next.
+
+
+## Stage 5E.7f.5 Owned deferred self execution
+
+The checkpoint for scoped initialization scripts is
+fe6c7cd01d5fa779a3de51136d8b5c3d43ada480. Its focused missing-grant rerun
+verified the Graal wrapper and the native registration-gate frames and
+completed native disposal. The original failed assertion remains in the
+Stage 5E.7f.4 diagnostics.
+
+### Native call chain and supported boundary
+
+MapTool 1.18.9 ExecFunction validates a trusted macro, resolves the
+function, decodes its arguments, and defaults the destination to self.
+For deferred calls it schedules the sender on the EDT after the parent
+returns. ServerCommandClientImpl delivers locally first, then forwards
+global targets. Local execution resolves the function again with
+MapToolExpressionParser, enters a trusted exec-function location, and
+uses a fresh MapToolVariableResolver with no executing token. Neither
+the parent's token nor its variables are propagated. Native connected
+delivery retains its exception logging behavior.
+
+The Headless ExecFunction overlay shares that native local evaluator
+and its trusted context and resolver. For an authorized offline self
+call, NativeDispatch bypasses the sender and player-target lookup. The
+evaluator returns the actual function result and propagates parser
+failures to the owning activation. It exits the parser context in a
+finally block. No client, server, player identity or renderer is
+created for local delivery.
+
+ExecLink is a separate path. Its recipient parses the link's output
+routing and targeting and uses the zone renderer, command-panel
+impersonation or selection to resolve tokens. It converts aborts and
+parser failures to desktop behavior or presentation. The offline
+initialization branch rejects links before reaching the native
+sender. An exact local overlay-recipient disposition remains open.
+
+### Ownership and outcomes
+
+OfflineDeferredExecution holds only the required calls for its
+existing activation. A grant binds the owning prepared object, exact
+campaign and zone, and reviewed library through the activation
+coordinator. A call must match the original callback phase, an owned
+registered function, immutable reviewed scalar arguments, and the
+single self destination. The existing callback is checked again
+before entering the same session's native parser. Work uses the
+original monotonic deadline and script-effect policy.
+
+The queue accepts each reviewed call once. It records queueing,
+parent return, invocation and terminal disposition separately.
+Activation waits for the native lifecycle and all required call
+completions. A missing required call is a failure. A duplicate fences
+previously queued work when the parent fails. A running deferred
+function cannot enqueue a nested call under this grant. Revocation or
+expiry before invocation fences the queued work. A parser failure is
+retained by the activation. A post-dispatch deadline miss, fatal
+execution error or supervisor timeout can leave the activation
+uncertain. The supervisor bounds a stalled JVM and retains the last
+observed phase. These controls do not preempt a native call already
+executing on the EDT. No uncertain execution was induced in this
+qualification.
+
+### Guarded validation
+
+The positive fixture org.headless.deferred 1.0.0 has SHA-256
+6B59057640804BB6C02CE8197B2056D8370C4ECF16FCE211030A1E3C209B2963
+and native asset key b694cacd5f26c1ec8c12cb2344bd32f3.
+The trace observed one queued call, parent return, one native
+invocation and result 42 before initialization completed. The
+disposable campaign snapshot remained equal and native function,
+library and datastore lookup confirmed disposal.
+
+Nine distinct negative cases covered missing deferred authority,
+remote target, wrong arguments, duplicate request, deadline before
+invocation, shutdown while queued, a native assertion failure after
+invocation, nested scheduling, and missing required work. The deadline
+case used an eight-second original grant and a test-owned EDT delay
+ahead of invocation. The shutdown case revoked the session ahead of
+invocation. Both verified no deferred execution. Every case checked
+replay and fenced work after disposal.
+
+The [guard supervisor](../src/MapTool.Headless.Java/Test-NativeOfflineDeferredExecution.py)
+retained exact fixture and per-entry digests, timestamps, incremental
+output, class initialization traces, exit and cleanup evidence under
+the ignored artifacts/stage-5e7f5 directory. The ten lifecycle
+scenarios exited 0 and disposed natively. The supervised stages were
+removed. No JVM required forced termination or a thread dump. The
+Java guard reported zero network checks and protected writes. The
+class trace checks excluded the connected client, server, server
+command, renderer, desktop frame and connected datastore proxy.
+These observations apply to the guarded JVM and its observation
+scope. The final build used the pinned standalone JAR and Java 21.
+The scoped-resource positive and fresh marker activation regressions
+also passed.
+
+Registration replacement, native map rename, campaign and GM macro
+writes, HTML presentation and local overlay delivery, and real PF2e
+initialization remain pending. The deferred grant is internal to the
+guarded qualification path and adds no IPC operation.

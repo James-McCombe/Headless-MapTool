@@ -2087,9 +2087,38 @@
 -    } else {
 -      sendExecFunction(execName, execArgs, targets);
 -    }
-+    NativeDispatch.dispatch(
-+        "execFunction", execName, execArgs, defer, targets, () -> sendExecFunction(execName, execArgs, targets));
++    NativeDispatch.dispatchFunction(execName, execArgs, defer, targets,
++        () -> sendExecFunction(execName, execArgs, targets), ExecFunction::invokeLocalFunction);
    }
+@@ -208,15 +205,24 @@
+    * @param execArgs the arguments to the function
+    */
+   private static void runExecFunction(String functionName, List<Object> execArgs) {
++    try {
++      invokeLocalFunction(functionName, execArgs);
++    } catch (ParserException pe) {
++      log.error("execFunction failed:", pe);
++    }
++  }
++
++  private static Object invokeLocalFunction(String functionName, List<Object> execArgs)
++      throws ParserException {
+     Parser parser = new MapToolExpressionParser().getParser();
+     Function function = parser.getFunction(functionName);
++    if (function == null) throw new ParserException("Deferred function is unavailable: " + functionName);
+     var loc = macroLocationFactory.createExecFunctionLocation(functionName);
+     MapTool.getParser().enterTrustedContext(functionName, loc);
+     try {
+-      function.evaluate(parser, new MapToolVariableResolver(null), functionName, execArgs);
+-    } catch (ParserException pe) {
+-      log.error("execFunction failed:", pe);
++      return function.evaluate(parser, new MapToolVariableResolver(null), functionName, execArgs);
++    } finally {
++      MapTool.getParser().exitContext();
+     }
+-    MapTool.getParser().exitContext();
+   }
+ }
 --- a/net/rptools/maptool/client/functions/MacroLinkFunction.java
 +++ b/net/rptools/maptool/client/functions/MacroLinkFunction.java
 @@ -20,3 +20,2 @@

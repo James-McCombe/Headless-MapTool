@@ -41,6 +41,22 @@ public final class NativeDispatch {
 
     private NativeDispatch() {}
 
+    @FunctionalInterface
+    public interface LocalFunction {
+        Object invoke(String name, List<Object> arguments) throws net.rptools.parser.ParserException;
+    }
+
+    /** Deferred self execution uses the native local parser entry without entering the sender. */
+    public static void dispatchFunction(String name, List<Object> arguments, boolean defer,
+                                        Collection<String> targets, Runnable send, LocalFunction invoke) {
+        var offline = OfflineLibraryActivation.callbackSession();
+        if (offline != null) {
+            offline.deferFunction(name, arguments, defer, targets, invoke);
+            return;
+        }
+        dispatch("execFunction", name, arguments, defer, targets, send);
+    }
+
     /** Called after native MTScript validation, before immediate execution or queueing. */
     public static void dispatch(String operation, boolean deferred, Collection<String> targets, Runnable send) {
         dispatch(operation, null, List.of(), deferred, targets, send);
@@ -49,6 +65,8 @@ public final class NativeDispatch {
     /** Includes the native function name and arguments for the offline withheld-call contract. */
     public static void dispatch(String operation, String name, List<Object> arguments,
                                 boolean deferred, Collection<String> targets, Runnable send) {
+        var offline = OfflineLibraryActivation.callbackSession();
+        if (offline != null) throw offline.rejectDeferred("Offline initialization cannot dispatch macro links");
         var initialization = NativeExecution.activeCallbackInitialization();
         if (initialization == null) {
             // Ordinary initialization has its own reviewed withholding contract. The

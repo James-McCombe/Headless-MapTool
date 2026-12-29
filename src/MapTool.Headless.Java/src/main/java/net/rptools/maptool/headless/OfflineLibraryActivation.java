@@ -61,6 +61,7 @@ public final class OfflineLibraryActivation {
     private final OfflineLibraryPreparation.Identity reviewed;
     private Object scriptMarkers;
     private ScopedInitializationScripts scopedScripts;
+    private OfflineDeferredExecution deferred;
     private final MemoryDataStore store = OfflineMemoryDataStore.create();
     private final CompletableFuture<Result> completion = new CompletableFuture<>();
     private final AtomicReference<Lifecycle> lifecycle = new AtomicReference<>(Lifecycle.PREPARED);
@@ -90,6 +91,45 @@ public final class OfflineLibraryActivation {
                              ScopedInitializationScripts.Effects effects, Duration budget) {
         this(campaign, map, preparation, reviewed, null);
         scopedScripts = new ScopedInitializationScripts(this, Objects.requireNonNull(effects), budget);
+    }
+
+    OfflineLibraryActivation(Campaign campaign, Zone map, OfflineLibraryPreparation preparation,
+                             OfflineLibraryPreparation.Identity reviewed,
+                             ScopedInitializationScripts.Effects effects, Duration budget,
+                             java.util.Set<OfflineDeferredExecution.Call> required,
+                             java.util.function.Consumer<OfflineDeferredExecution.Event> observer) {
+        this(campaign, map, preparation, reviewed, effects, budget);
+        deferred = new OfflineDeferredExecution(this, required, observer);
+    }
+
+    void deferFunction(String name, java.util.List<Object> arguments, boolean defer,
+                       java.util.Collection<String> targets, NativeDispatch.LocalFunction invoke) {
+        if (deferred == null) throw rejectDeferred("Deferred local execution requires an explicit grant");
+        deferred.enqueue(name, arguments, defer, targets, invoke);
+    }
+
+    IllegalStateException rejectDeferred(String message) {
+        return rejectDeferred(message, null);
+    }
+
+    IllegalStateException rejectDeferred(String message, Throwable cause) {
+        var failure = new IllegalStateException(message, cause);
+        retainScriptDenial(failure);
+        return failure;
+    }
+
+    Runnable beginDeferredCallback(String originPhase) {
+        checkSession();
+        if (!phase.equals(originPhase)) throw rejectDeferred("Deferred local callback phase changed");
+        if (callbackFailure != null) throw callbackFailure;
+        if (new LibraryManager().getLibrary(reviewed.namespace()).orElse(null) != library)
+            throw rejectDeferred("Deferred local library ownership changed");
+        return beginCallback(library);
+    }
+
+    void checkDeferredResult() {
+        scopedScripts.checkDeadline();
+        if (callbackFailure != null) throw callbackFailure;
     }
 
     ScopedInitializationScripts scopedScripts() {
@@ -125,9 +165,9 @@ public final class OfflineLibraryActivation {
         admissionOpen = true;
         try {
             new LibraryManager().registerControlledAddOnLibrary(library, this::advance)
-                    .whenComplete((ignored, failure) -> complete(failure));
+                    .whenComplete((ignored, failure) -> finishNative(failure));
         } catch (RuntimeException failure) {
-            complete(failure);
+            finishNative(failure);
         } finally {
             admissionOpen = false;
         }
@@ -164,7 +204,12 @@ public final class OfflineLibraryActivation {
         if (scopedScripts != null) scopedScripts.checkDeadline();
     }
 
-    private void complete(Throwable failure) {
+    private void finishNative(Throwable failure) {
+        if (deferred == null) complete(failure);
+        else deferred.nativeFinished(failure);
+    }
+
+    void complete(Throwable failure) {
         if (failure == null && scopedScripts != null) failure = callbackFailure;
         if (failure == null && scopedScripts != null) {
             try {
@@ -197,7 +242,8 @@ public final class OfflineLibraryActivation {
                 System.err.println("  at " + frames[index]);
         }
         for (var cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof TimeoutException || cause instanceof InterruptedException) {
+            if (cause instanceof TimeoutException || cause instanceof InterruptedException
+                    || cause instanceof OfflineDeferredExecution.Uncertain) {
                 lifecycle.set(Lifecycle.UNCERTAIN);
                 completion.complete(new Result(true, registered, false, Outcome.UNCERTAIN, phase,
                         cause.getClass().getSimpleName()));
@@ -289,6 +335,7 @@ public final class OfflineLibraryActivation {
             preparation = null;
             scriptMarkers = null;
             scopedScripts = null;
+            deferred = null;
             if (lifecycle.compareAndSet(Lifecycle.DISPOSING, Lifecycle.DISPOSED))
                 disposal.complete(new Disposal(Lifecycle.DISPOSED, ""));
         } catch (RuntimeException | net.rptools.parser.ParserException failure) {
@@ -322,7 +369,11 @@ public final class OfflineLibraryActivation {
         if (session.library != library || !session.registered || callback.get() != null)
             throw new IllegalStateException("Offline callback is not authorized");
         callback.set(session);
-        return callback::remove;
+        String phase = session.phase;
+        return () -> {
+            callback.remove();
+            if (session.deferred != null) session.deferred.parentReturned(phase);
+        };
     }
 
     public static DataStore selectStore(AddOnLibrary library) {

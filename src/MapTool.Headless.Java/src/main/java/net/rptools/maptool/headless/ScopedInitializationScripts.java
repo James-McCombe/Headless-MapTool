@@ -44,8 +44,12 @@ public final class ScopedInitializationScripts {
         this.deadline = System.nanoTime() + duration.toNanos();
     }
 
+    boolean expired() {
+        return deadline - System.nanoTime() <= 0;
+    }
+
     void checkDeadline() {
-        if (deadline - System.nanoTime() <= 0)
+        if (expired())
             throw new CompletionException(new TimeoutException("Offline script initialization deadline exceeded"));
     }
 
@@ -144,6 +148,10 @@ public final class ScopedInitializationScripts {
                     || scope.contexts.get(context.name()) == context))
             throw scope.deny("JavaScript registration");
         scope.jsFunctions.put(name, remove);
+    }
+
+    boolean ownsFunction(String name) {
+        return mtFunctions.containsKey(name) || jsFunctions.containsKey(name);
     }
 
     public static void checkInvocation(String name, boolean javascript) {

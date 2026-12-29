@@ -60,7 +60,7 @@ def write_json(path, result):
     path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 
-def validate_case(case, body, java, classpath, evidence):
+def validate_case(case, body, java, classpath, evidence, probe):
     run = evidence / case
     run.mkdir()
     archive = run / "reviewed.mtlib"
@@ -77,7 +77,7 @@ def validate_case(case, body, java, classpath, evidence):
     try:
         for name in ("home", "tmp", "data", "logs"):
             (stage / name).mkdir()
-        command = SUPPORT["guarded_command"](stage, java, classpath, "OfflineInitializationScriptsProbe",
+        command = SUPPORT["guarded_command"](stage, java, classpath, probe,
                                               case, str(archive), sha, key)
         command[1:1] = ["--add-opens=java.base/java.util=ALL-UNNAMED",
                         "--add-opens=java.desktop/java.awt=ALL-UNNAMED"]
@@ -141,13 +141,13 @@ def validate_case(case, body, java, classpath, evidence):
     print(f"PASS {case} SHA-256={sha} assetKey={key}", flush=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(cases=CASES, build_fixture=fixture, probe="OfflineInitializationScriptsProbe", description=__doc__):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("classes", type=Path)
     parser.add_argument("standalone", type=Path)
     parser.add_argument("java_home", type=Path)
     parser.add_argument("evidence_directory", type=Path)
-    parser.add_argument("--case", choices=CASES, action="append", required=True)
+    parser.add_argument("--case", choices=cases, action="append", required=True)
     args = parser.parse_args()
     assert len(set(args.case)) == len(args.case), "Duplicate cases are not allowed"
     classes = args.classes.resolve(strict=True)
@@ -164,7 +164,7 @@ def main():
             path.mkdir()
         base_cp = os.pathsep.join(map(str, (classes, standalone)))
         sources = [MODULE / "src/isolatedHost/java/IsolatedNetworkGuard.java",
-                   MODULE / "src/offlineBootstrap/java/OfflineInitializationScriptsProbe.java"]
+                   MODULE / f"src/offlineBootstrap/java/{probe}.java"]
         SUPPORT["execute"]([str(java / "bin/javac.exe"), "-proc:none", "-encoding", "UTF-8", "-cp", base_cp,
                             "-d", str(output), *map(str, sources)],
                            stage=stage, java=java, timeout=35, log=evidence / "probe-build")
@@ -174,7 +174,7 @@ def main():
             assert support_classes.isdisjoint(upstream.namelist())
         cp = base_cp + os.pathsep + str(output)
         for case in args.case:
-            validate_case(case, fixture(case), java, cp, evidence)
+            validate_case(case, build_fixture(case), java, cp, evidence, probe)
 
 
 if __name__ == "__main__":
