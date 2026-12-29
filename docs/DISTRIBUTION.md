@@ -276,3 +276,79 @@ and temporary hard links to the verified MapTool asset. Use Windows
 PowerShell 5.1 for the installation checks and supply a PowerShell 7
 executable with `-SchemaPowerShell` for the compatibility schema check.
 The test performs no Java or MapTool work.
+
+## Start the installed prototype
+
+For a source-independent launch, copy the following four PowerShell files
+from the distribution directory into `<installation-root>/tools/`.
+
+- `Start-Headless.ps1`
+- `Install-HeadlessPackage.ps1`
+- `MapToolDependencies.ps1`
+- `StandaloneAcquisition.ps1`
+
+The launcher uses the installed package's lock and index. Launch tooling
+does not need the development package, source checkout or desktop MapTool.
+From any working directory, start Windows PowerShell 5.1 with the
+absolute script path and an exact selection. This example assumes that
+the caller has already configured and authorized a native server session.
+
+```powershell
+$root = 'F:\Headless-Runtimes'
+$script = Join-Path $root 'tools\Start-Headless.ps1'
+$powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+& $powershell -NoProfile -NonInteractive -File $script `
+    -InstallationRoot $root -Version '0.1.0-dev.1' -MapToolVersion '1.18.9' `
+    -PackageSha256 'E724DC195C03E4ACCB553C44F78BA6969891A90CB46D9BECC3D7AFB02ED51072' `
+    -LockId '1822ECE00BCEF1AB74AA2E2CA67EBB48C41688FE094F4367B8BD4DB836471D5F' `
+    -JavaHome 'C:\path\to\jdk-21' -AllowExperimental -ForwardGmCredential
+```
+
+Use `-JavaExecutable` for a direct executable path, or omit both Java
+options to discover candidates via `JAVA_HOME` and `PATH`. Discovery
+prefers a compatible Adoptium or Temurin candidate, then uses the first
+compatible candidate. Explicit selections fail if incompatible. The
+launcher requires Windows x64 Java 21 and records the reported vendor,
+runtime version and architecture. It accepts compatible patch versions
+without qualifying them as tested. The only runtime classpath is the
+verified installed Headless JAR followed by the locked standalone JAR.
+
+### Process and session contract
+
+Consumers start a dedicated launcher process with operating-system
+stdin, stdout and stderr pipes. Write UTF-8 JSON lines without a BOM to
+stdin and drain stdout and stderr concurrently. Native stdout and stderr
+inherit the corresponding pipes directly. Stdout carries native IPC
+without a launcher banner, and stderr carries launcher and Java
+diagnostics. The launcher sends input bytes in order and flushes chunks
+while keeping the native stdin pipe open.
+
+Send the existing JSON-lines `shutdown` request and wait for the native
+acknowledgment and launcher exit. On consumer stdin EOF, the launcher
+closes native stdin and allows ten seconds for exit. An overdue owned
+process is terminated with a further five-second exit-verification
+deadline. A shutdown timeout returns 124 after confirmed termination.
+Ordinary child exits propagate the native status. The launcher owns
+its Java process. Consumers own the launcher and should use shutdown
+and close stdin for cancellation. Forced termination of the launcher
+itself can interrupt cleanup and does not guarantee child exit.
+
+Each session has a unique `sessions/<id>/` directory beneath the
+installation root, containing `home/`, `tmp/`, `data/`, `logs/` and
+`java.txt`. The home includes session-specific roaming and local
+application data. Successful sessions are removed after process exit.
+Failed sessions are retained and their paths appear on stderr.
+
+The Java child receives a fresh environment with basic Windows paths
+and session storage. `CLASSPATH` and JVM injection variables are
+excluded. Native `MAPTOOL_HOST`, `MAPTOOL_PORT` and `MAPTOOL_USERNAME`
+are forwarded from the launcher's environment when present.
+`-ForwardGmCredential` explicitly forwards `MAPTOOL_GM_PASSWORD` in
+the runtime child's environment only. The Java version probe receives
+neither credentials nor connection settings. The launcher supplies no
+native mutation-control argument.
+
+Stage 5D.4b uses a disposable process double to test launcher selection,
+session lifecycle, raw IPC and exit handling. Actual installed native
+startup, connected lifecycle and macro execution remain pending. The
+compatibility record stays partially validated.
