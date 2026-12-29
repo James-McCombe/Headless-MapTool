@@ -5,7 +5,11 @@ package net.rptools.maptool.model.gamedata;
 public final class OfflineMemoryDataStore {
     private OfflineMemoryDataStore() {}
 
-    public static DataStore create() {
+    public static MemoryDataStore create() {
         return new MemoryDataStore();
+    }
+
+    public static void disposeNamespace(MemoryDataStore store, String propertyType, String namespace) {
+        store.disposeOfflineNamespace(propertyType, namespace);
     }
 }

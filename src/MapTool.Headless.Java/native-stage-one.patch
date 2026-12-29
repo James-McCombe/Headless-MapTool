@@ -699,7 +699,7 @@
              return new ByteArrayInputStream(asset.getData());
            });
      } else {
-@@ -634,6 +644,59 @@
+@@ -634,6 +644,60 @@
          .join();
    }
  
@@ -717,6 +717,7 @@
 +    }, edt).thenComposeAsync(needInit -> {
 +      if (needInit) phase.accept("first initialization required");
 +      phase.accept("JavaScript context");
++      net.rptools.maptool.headless.OfflineLibraryActivation.checkScriptContext(this, jsContextName);
 +      if (JSScriptEngine.hasAddOnContext(jsContextName)) {
 +        JSScriptEngine.removeAddOnContext(jsContextName);
 +      }
@@ -759,7 +760,7 @@
    /** Registers the stat sheets that this add-on defines. */
    public void registerSheets() {
      var statSheetManager = new StatSheetManager();
-@@ -704,8 +767,10 @@
+@@ -704,8 +768,10 @@
            if (val == null) {
              return DataValueFactory.undefined(path);
            }
@@ -864,7 +865,7 @@
      String namespace = library.getNamespace().join().toLowerCase();
  
      var registeredLib = namespaceLibraryMap.computeIfAbsent(namespace, k -> library);
-@@ -79,10 +85,27 @@
+@@ -79,10 +85,28 @@
        throw new IllegalStateException("Library is already registered");
      }
  
@@ -886,6 +887,7 @@
 +      throw new IllegalStateException("Library is already registered");
 +    }
 +    insertLibrary(library);
++    net.rptools.maptool.headless.OfflineLibraryActivation.recordRegistration(library);
 +    return library.initializeControlled(phase).thenRunAsync(() -> {
 +      phase.accept("registration event");
 +      postAdded(library);
@@ -2205,3 +2207,37 @@
      if (tis.isEmpty()) return I18N.getText("macro.function.TokenInit.notOnList");
      for (TokenInitiative ti : tis) {
        if (ret.length() > 0) ret += ", ";
+--- a/net/rptools/maptool/model/gamedata/MemoryDataStore.java
++++ b/net/rptools/maptool/model/gamedata/MemoryDataStore.java
+@@ -443,4 +443,16 @@
+           return null;
+         });
+   }
++  /** Removes an offline-owned namespace after all work on that store has drained. */
++  void disposeOfflineNamespace(String propertyType, String namespace) {
++    synchronized (propertyTypeNamespaceMap) {
++      namespaceDataMap.remove(new PropertyTypeNamespace(propertyType, namespace));
++      var namespaces = propertyTypeNamespaceMap.get(propertyType);
++      if (namespaces != null) {
++        namespaces.remove(namespace);
++        if (namespaces.isEmpty()) propertyTypeNamespaceMap.remove(propertyType);
++      }
++    }
++  }
++
+ }
+--- a/net/rptools/maptool/client/script/javascript/JSScriptEngine.java
++++ b/net/rptools/maptool/client/script/javascript/JSScriptEngine.java
+@@ -119,6 +119,12 @@
+     return contexts.containsKey(name);
+   }
+ 
++  /** Checks the exact context before offline disposal invokes native removal. */
++  public static boolean ownsAddOnContext(String name, Context expected) {
++    var registered = addOnContexts.get(name);
++    return registered != null && registered.context() == expected;
++  }
++
+   public static boolean hasAddOnContext(String name) {
+     return addOnContexts.containsKey(name);
+   }

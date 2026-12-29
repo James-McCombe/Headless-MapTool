@@ -2,15 +2,22 @@
 package net.rptools.maptool.headless;
 
 import java.awt.EventQueue;
+import java.lang.ref.WeakReference;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import net.rptools.maptool.client.script.javascript.JSScriptEngine;
 import net.rptools.maptool.model.Campaign;
 import net.rptools.maptool.model.Zone;
 import net.rptools.maptool.model.gamedata.DataStore;
+import net.rptools.maptool.model.gamedata.MemoryDataStore;
 import net.rptools.maptool.model.gamedata.OfflineMemoryDataStore;
 import net.rptools.maptool.model.library.LibraryManager;
 import net.rptools.maptool.model.library.addon.AddOnLibrary;
@@ -18,27 +25,43 @@ import org.graalvm.polyglot.Context;
 
 /** Internal activation authority for a single, disposable offline JVM. No IPC entry point. */
 public final class OfflineLibraryActivation {
-    enum Outcome { INITIALIZED, FAILED, UNCERTAIN }
+    enum Outcome { INITIALIZED, FAILED, CANCELLED, UNCERTAIN }
+    enum Lifecycle { PREPARED, ACTIVATING, INITIALIZED, FAILED, CANCELLING, DISPOSING, DISPOSED, UNCERTAIN }
+
+    record Disposal(Lifecycle state, String failureType) {}
+
+    private static boolean cancellable(Lifecycle state) {
+        return switch (state) {
+            case PREPARED, ACTIVATING, INITIALIZED, FAILED -> true;
+            default -> false;
+        };
+    }
 
     record Result(boolean prepared, boolean registered, boolean initialized,
                   Outcome outcome, String phase, String failureType) {}
 
     private static volatile OfflineLibraryActivation active;
+    private static volatile WeakReference<AddOnLibrary> disposedLibrary = new WeakReference<>(null);
+    private static boolean admissionSpent; // Only the EDT can admit a session.
     private static final ThreadLocal<OfflineLibraryActivation> callback = new ThreadLocal<>();
 
-    private final Campaign campaign;
-    private final Zone map;
-    private final OfflineLibraryPreparation preparation;
+    private Campaign campaign;
+    private Zone map;
+    private OfflineLibraryPreparation preparation;
     private final OfflineLibraryPreparation.Identity reviewed;
-    private final Object scriptMarkers;
-    private final DataStore store = OfflineMemoryDataStore.create();
+    private Object scriptMarkers;
+    private final MemoryDataStore store = OfflineMemoryDataStore.create();
     private final CompletableFuture<Result> completion = new CompletableFuture<>();
+    private final AtomicReference<Lifecycle> lifecycle = new AtomicReference<>(Lifecycle.PREPARED);
+    private final AtomicBoolean disposalScheduled = new AtomicBoolean();
+    private final CompletableFuture<Disposal> disposal = new CompletableFuture<>();
+    private Context scriptContext;
+    private String scriptContextName;
     private AddOnLibrary library;
     private OfflineLibraryPreparation.Prepared prepared;
     private boolean admissionOpen;
     private boolean admissionUsed;
     private volatile boolean registered;
-    private volatile boolean abandoned;
     private volatile String phase = "prepared";
     private RuntimeException callbackFailure;
 
@@ -57,7 +80,8 @@ public final class OfflineLibraryActivation {
 
     void activate(String campaignId, OfflineLibraryPreparation.Identity identity) {
         requireEdt();
-        if (active != null) throw new IllegalStateException("Offline activation already attempted");
+        if (admissionSpent || lifecycle.get() != Lifecycle.PREPARED)
+            throw new IllegalStateException("Offline activation already attempted or closed");
         var candidate = preparation.current();
         if (!Boolean.getBoolean("maptool.stageOne") || !"offline".equals(System.getProperty("isolated.mode"))
                 || candidate == null || !preparation.isActivationFixture(candidate)
@@ -66,6 +90,9 @@ public final class OfflineLibraryActivation {
                 || campaign.getZone(map.getId()) != map) {
             throw new IllegalArgumentException("Prepared identity is not authorized for this offline campaign and map");
         }
+        if (!lifecycle.compareAndSet(Lifecycle.PREPARED, Lifecycle.ACTIVATING))
+            throw new IllegalStateException("Offline activation was cancelled before admission");
+        admissionSpent = true;
         prepared = candidate;
         library = candidate.library();
         active = this;
@@ -87,27 +114,40 @@ public final class OfflineLibraryActivation {
         if ("sheets".equals(next)) {
             if (new LibraryManager().getLibrary(reviewed.namespace()).orElse(null) != library)
                 throw new IllegalStateException("Native offline registration was not observed");
-            registered = true;
         }
+    }
+
+    /** Record native insertion even if shutdown raced with the next initialization phase. */
+    public static void recordRegistration(AddOnLibrary library) {
+        var session = active;
+        if (session != null && session.library == library) session.registered = true;
     }
 
     private void checkSession() {
         requireEdt();
-        if (active != this || abandoned || preparation.current() != prepared
+        if (lifecycle.get() != Lifecycle.ACTIVATING)
+            throw new CancellationException("Offline activation authority revoked");
+        if (active != this || preparation.current() != prepared
                 || campaign.getZone(map.getId()) != map
                 || !prepared.campaignId().equals(campaign.getId().toString()))
             throw new IllegalStateException("Offline activation authority expired");
     }
 
     private void complete(Throwable failure) {
-        if (abandoned) return;
         if (failure == null && registered) {
-            completion.complete(new Result(true, true, true, Outcome.INITIALIZED, "complete", ""));
-            return;
+            if (lifecycle.compareAndSet(Lifecycle.ACTIVATING, Lifecycle.INITIALIZED)) {
+                completion.complete(new Result(true, true, true, Outcome.INITIALIZED, "complete", ""));
+                return;
+            }
+            failure = new CancellationException("Offline activation completion fenced");
         }
         if (failure == null) failure = new IllegalStateException("Activation completed without native registration");
         while (failure instanceof java.util.concurrent.CompletionException && failure.getCause() != null) {
             failure = failure.getCause();
+        }
+        if (failure instanceof CancellationException && lifecycle.get() != Lifecycle.ACTIVATING) {
+            completion.complete(new Result(true, registered, false, Outcome.CANCELLED, phase, ""));
+            return;
         }
         System.err.printf("Offline activation failure phase=%s%n", phase);
         var causeToReport = failure;
@@ -119,12 +159,13 @@ public final class OfflineLibraryActivation {
         }
         for (var cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof TimeoutException || cause instanceof InterruptedException) {
-                abandoned = true;
+                lifecycle.set(Lifecycle.UNCERTAIN);
                 completion.complete(new Result(true, registered, false, Outcome.UNCERTAIN, phase,
                         cause.getClass().getSimpleName()));
                 return;
             }
         }
+        lifecycle.compareAndSet(Lifecycle.ACTIVATING, Lifecycle.FAILED);
         completion.complete(new Result(true, registered, false, Outcome.FAILED, phase,
                 failure.getClass().getSimpleName()));
     }
@@ -134,12 +175,93 @@ public final class OfflineLibraryActivation {
         try {
             return completion.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException failure) {
-            abandoned = true;
+            lifecycle.set(Lifecycle.UNCERTAIN);
             return new Result(true, registered, false, Outcome.UNCERTAIN, phase, "TimeoutException");
         } catch (InterruptedException failure) {
-            abandoned = true;
+            lifecycle.set(Lifecycle.UNCERTAIN);
             throw failure;
         }
+    }
+
+    void requestShutdown() {
+        var ownedPreparation = preparation;
+        var previous = lifecycle.getAndUpdate(state -> cancellable(state) ? Lifecycle.CANCELLING : state);
+        if (cancellable(previous)) {
+            ownedPreparation.revoke();
+            if (previous == Lifecycle.PREPARED)
+                completion.complete(new Result(false, false, false, Outcome.CANCELLED, phase, ""));
+        }
+    }
+
+    Disposal dispose(Duration timeout) throws InterruptedException, ExecutionException {
+        if (EventQueue.isDispatchThread()) throw new IllegalStateException("Cannot drain offline work on the EDT");
+        requestShutdown();
+        if (disposalScheduled.compareAndSet(false, true)) {
+            completion.thenAccept(result -> {
+                if (result.outcome() == Outcome.UNCERTAIN || lifecycle.get() == Lifecycle.UNCERTAIN) {
+                    disposal.complete(new Disposal(Lifecycle.UNCERTAIN, result.failureType()));
+                } else {
+                    EventQueue.invokeLater(this::disposeOnEdt);
+                }
+            });
+        }
+        try {
+            return disposal.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException failure) {
+            lifecycle.getAndUpdate(state -> state == Lifecycle.DISPOSED ? state : Lifecycle.UNCERTAIN);
+            disposal.complete(new Disposal(Lifecycle.UNCERTAIN, "TimeoutException"));
+            return disposal.join();
+        } catch (InterruptedException failure) {
+            lifecycle.getAndUpdate(state -> state == Lifecycle.DISPOSED ? state : Lifecycle.UNCERTAIN);
+            disposal.complete(new Disposal(Lifecycle.UNCERTAIN, "InterruptedException"));
+            throw failure;
+        }
+    }
+
+    private void disposeOnEdt() {
+        if (!lifecycle.compareAndSet(Lifecycle.CANCELLING, Lifecycle.DISPOSING)) return;
+        try {
+            if (scriptContext != null && !JSScriptEngine.ownsAddOnContext(scriptContextName, scriptContext))
+                throw new IllegalStateException("Native add-on context ownership changed");
+            if (registered) {
+                var registry = new LibraryManager();
+                if (registry.getLibrary(reviewed.namespace()).orElse(null) != library)
+                    throw new IllegalStateException("Native registry ownership changed");
+                registry.deregisterAddOnLibrary(reviewed.namespace());
+                if (registry.addOnLibraryExists(reviewed.namespace()))
+                    throw new IllegalStateException("Offline library remained in the registry");
+            }
+            if (scriptContext != null) {
+                scriptContext.getBindings("js").removeMember("Markers");
+                scriptContext.close();
+                scriptContext = null;
+                scriptContextName = null;
+            }
+            if (library != null)
+                OfflineMemoryDataStore.disposeNamespace(store, "addon:", reviewed.namespace().toLowerCase(Locale.ROOT));
+            preparation.close();
+            if (library != null) disposedLibrary = new WeakReference<>(library);
+            if (active == this) active = null;
+            library = null;
+            prepared = null;
+            campaign = null;
+            map = null;
+            preparation = null;
+            scriptMarkers = null;
+            if (lifecycle.compareAndSet(Lifecycle.DISPOSING, Lifecycle.DISPOSED))
+                disposal.complete(new Disposal(Lifecycle.DISPOSED, ""));
+        } catch (RuntimeException failure) {
+            System.err.printf("Offline disposal failed: %s%n", failure.getClass().getName());
+            for (int i = 0; i < Math.min(8, failure.getStackTrace().length); i++)
+                System.err.println("  at " + failure.getStackTrace()[i]);
+            lifecycle.set(Lifecycle.UNCERTAIN);
+            disposal.complete(new Disposal(Lifecycle.UNCERTAIN, failure.getClass().getSimpleName()));
+        }
+    }
+
+    Context ownedScriptContext() {
+        requireEdt();
+        return scriptContext;
     }
 
     static boolean verifyRegistration(AddOnLibrary library) {
@@ -164,8 +286,13 @@ public final class OfflineLibraryActivation {
 
     public static DataStore selectStore(AddOnLibrary library) {
         var session = active;
-        if (session == null) return null;
-        if (session.library != library || session.abandoned)
+        if (session == null) {
+            if (disposedLibrary.get() == library)
+                throw new IllegalStateException("Offline library was disposed");
+            return null;
+        }
+        var state = session.lifecycle.get();
+        if (session.library != library || (state != Lifecycle.ACTIVATING && state != Lifecycle.INITIALIZED))
             throw new IllegalStateException("Offline datastore access is outside the authorized library");
         return session.store;
     }
@@ -174,12 +301,25 @@ public final class OfflineLibraryActivation {
         return callback.get() != null;
     }
 
-    public static void bindScriptMarkers(AddOnLibrary library, Context context) {
+    public static void checkScriptContext(AddOnLibrary library, String name) {
         var session = active;
         if (session == null) return;
         session.checkSession();
-        if (!session.registered || session.library != library)
+        if (session.library != library || session.scriptContextName != null
+                || JSScriptEngine.hasContext(name) || JSScriptEngine.hasAddOnContext(name))
+            throw new IllegalStateException("Offline JavaScript context name is unavailable");
+        session.scriptContextName = name;
+    }
+
+    public static void bindScriptMarkers(AddOnLibrary library, Context context) {
+        var session = active;
+        if (session == null) return;
+        // Retain ownership even if shutdown arrived while the engine was constructing the context.
+        if (!session.registered || session.library != library || session.scriptContextName == null
+                || !JSScriptEngine.ownsAddOnContext(session.scriptContextName, context))
             throw new IllegalStateException("Offline JavaScript context is not authorized");
+        session.scriptContext = context;
+        session.checkSession();
         context.getBindings("js").putMember("Markers", session.scriptMarkers);
     }
 

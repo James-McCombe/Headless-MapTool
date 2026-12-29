@@ -209,3 +209,67 @@ The fresh fixture left the following resources for the teardown design.
 
 The harness closed the existing preparation scope and exited the
 disposable process. Full native teardown remains a separate increment.
+
+## Stage 5E.5d guarded native disposal
+
+The offline coordinator tracks activation separately from disposal.
+Activation records prepared, native registry insertion and initialization
+outcome independently. An atomic lifecycle fence moves the session to
+cancelling before awaiting the native initialization chain. Native
+continuations check the fence at phase boundaries. Callback admission
+checks it again on the EDT. The supervisor waits off the EDT. An
+already-running callback is allowed to return, and its later writes
+must still pass the activation fence. Successful drain queues disposal
+on the EDT. Failure to drain within the deadline yields `UNCERTAIN` and
+requires the owned JVM to exit under supervision. Late work cannot
+publish a disposed result after that deadline.
+
+Disposal verifies the exact native registry object and JavaScript
+context before deregistering. It uses native deregistration and observes
+the removal event. Native removal drops the add-on map entry. The
+offline owner then removes its marker binding and explicitly closes the
+captured Graal context. The native offline datastore helper removes the
+value map and namespace index once work has drained. Existing
+`clearNamespace()` semantics and connected datastore selection are
+unchanged. Disposal closes the preparation scope, clears its asset map
+and owned model references, and prevents a retained library object
+from falling back to the connected datastore. Global assets are left
+alone. Repeated disposal returns the same result and a spent process
+cannot admit another activation.
+
+The unchanged reviewed marker fixture exercised these paths.
+
+| Case | Observed result |
+| --- | --- |
+| Shutdown before callback entry | The registry entry was removed. No callback marker or added event occurred. Disposal completed. |
+| Shutdown during first-init JavaScript | The running callback reached its controlled pause. Disposal waited off the EDT, the next attempted write was rejected, and the first marker remained the only marker. Cancellation completed and native resources were disposed. |
+| Shutdown after success | All four markers were verified. The added and removed events occurred once each. The owned Graal context rejected access after close and the unrelated ordinary context remained usable. |
+| Shutdown after failure | A deliberate `PolyglotException` at `onInit JavaScript` left the earlier markers and a partial registration. Disposal removed the owned registry, context, namespace and scoped assets. Repeated disposal did not post a second removal. |
+| Deadline while blocked | The controlled callback did not return inside the requested drain window. The result was `UNCERTAIN` and the supervisor terminated the owned JVM at its deadline. Native cleanup was not observed in this case. |
+| Overlapping JVMs | Both activated the same namespace with distinct campaign and map IDs, local values, contexts and scoped assets. Beta passed those checks again after Alpha disposed and exited. |
+
+Successful disposal preserved the unrelated datastore namespace, native
+campaign DTO, current map, and empty token inventory. Native registry
+and context lookups no longer found the owned entries. Datastore
+namespace and value lookups were empty, and the retained prepared
+object could no longer retrieve its scoped macro. The reviewed profile
+has no sheet definitions, slash commands, or activation-owned event
+subscriptions. The probe used its own event subscriber and removed it
+in test cleanup. It did not establish teardown for optional resources
+outside this profile.
+
+The seven guarded JVMs reported zero network checks and protected
+writes. In the timeout case the last counters were recorded while the
+controlled callback was blocked, before the supervisor termination.
+Traces showed no native client, server, renderer or connected datastore
+proxy initialization. Disposable directories were removed. The nine
+guarded preparation and inspection IPC cases also passed on the new
+development artifact. Production activation has no IPC entry point and
+`executionReady` remains false. Connected registration and cleanup
+methods retain their existing behavior. No connected session was run.
+
+The standalone-only build `production-e923991285f24ab2ba51cad8ed3c7be0`
+compiled 89 units into 277 classes. Class-tree SHA-256 is
+`E76CEC9D2BECEFD4AEA972FF04ABCB8D674F7AA403E8D9649CE026FE8836EE63`.
+Local evidence is under `artifacts/stage-5e5d`. The accepted activation
+build, both dependency locks and installed dev.1 and dev.2 were preserved.

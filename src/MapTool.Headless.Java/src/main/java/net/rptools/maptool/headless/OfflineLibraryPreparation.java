@@ -61,6 +61,7 @@ final class OfflineLibraryPreparation implements AutoCloseable {
     private boolean activationFixture;
     private Map<MD5Key, Asset> preparedAssets;
     private boolean closed;
+    private volatile boolean revoked;
 
     OfflineLibraryPreparation(Campaign campaign, Path data) throws IOException {
         this.campaign = Objects.requireNonNull(campaign);
@@ -161,13 +162,17 @@ final class OfflineLibraryPreparation implements AutoCloseable {
     }
 
     private void requireOpen(String campaignId) {
-        if (closed || !campaign.getId().toString().equals(campaignId))
+        if (closed || revoked || !campaign.getId().toString().equals(campaignId))
             throw new IllegalStateException("Offline session or campaign is no longer available");
     }
 
     Prepared current() {
         if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Inspect prepared libraries on the EDT");
-        return prepared;
+        return revoked ? null : prepared;
+    }
+
+    void revoke() {
+        revoked = true;
     }
 
     boolean isActivationFixture(Prepared candidate) {

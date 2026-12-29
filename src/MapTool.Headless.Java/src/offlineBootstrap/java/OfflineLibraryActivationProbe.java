@@ -31,10 +31,20 @@ public final class OfflineLibraryActivationProbe {
         private OfflineLibraryActivation owner;
         private final boolean fail;
         private final String session;
+        private final java.util.function.Consumer<OfflineLibraryActivation> afterFirstMarker;
 
         MarkerApi(String session) {
+            this(session, ignored -> {});
+        }
+
+        MarkerApi(String session, java.util.function.Consumer<OfflineLibraryActivation> afterFirstMarker) {
             this.session = session;
+            this.afterFirstMarker = afterFirstMarker;
             fail = session.equals("failure");
+        }
+
+        void attach(OfflineLibraryActivation activation) {
+            owner = activation;
         }
 
         @HostAccess.Export
@@ -49,6 +59,7 @@ public final class OfflineLibraryActivationProbe {
             await(store.setStringProperty(TYPE, NAMESPACE, ORDER,
                     previous.isUndefined() ? marker : previous.asString() + "|" + marker));
             await(store.setStringProperty(TYPE, NAMESPACE, "session", session));
+            if (first) afterFirstMarker.accept(owner);
         }
 
         @HostAccess.Export
@@ -91,7 +102,7 @@ public final class OfflineLibraryActivationProbe {
             var preparation = new OfflineLibraryPreparation(campaign, data);
             var marker = new MarkerApi(scenario);
             var activation = new OfflineLibraryActivation(campaign, map, preparation, reviewed, marker);
-            marker.owner = activation;
+            marker.attach(activation);
             var store = activation.datastore();
             await(store.createNamespace(TYPE, UNRELATED));
             await(store.setStringProperty(TYPE, UNRELATED, ORDER, "preserved"));
