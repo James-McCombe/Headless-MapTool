@@ -15,17 +15,7 @@ New-Item -ItemType Directory -Path $data | Out-Null
 
 # Inherit the process pipes. Stdout belongs to the native JSON-lines endpoint.
 # NativeAdapter reads connection settings and the GM credential from its environment.
-$start = [Diagnostics.ProcessStartInfo]::new($java)
-$start.UseShellExecute = $false
-$start.Arguments = (@(
-    '-Djava.awt.headless=true', '-Dmaptool.stageOne=true', '-Dmaptool.mcpObserver=true',
-    '--add-opens=java.base/java.util=ALL-UNNAMED', '--add-opens=java.desktop/java.awt=ALL-UNNAMED',
-    ('"-DMAPTOOL_DATADIR=' + $data + '"'), ('"-DMAPTOOL_LOGDIR=' + (Join-Path $data 'logs') + '"'),
-    '-cp', ('"' + $runtime.ClassPath + '"'), 'net.rptools.maptool.headless.NativeAdapter'
-) -join ' ')
-foreach ($name in @('JDK_JAVA_OPTIONS', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS')) {
-    $start.EnvironmentVariables.Remove($name)
-}
+$start = New-NativeProductionLaunch $java $runtime.ClassPath $data
 $process = [Diagnostics.Process]::Start($start)
 try {
     $process.WaitForExit()

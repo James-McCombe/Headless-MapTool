@@ -8,7 +8,8 @@ param(
     [string] $ReviewedBuildRoot,
     [string] $ReviewedJar,
     [switch] $ReviewedGameplay,
-    [string] $ProductionArtifact
+    [string] $ProductionArtifact,
+    [string] $SyntheticHostBuildRoot
 )
 $ErrorActionPreference = 'Stop'
 $hostSource = Join-Path $PSScriptRoot 'src/isolatedHost'
@@ -56,7 +57,24 @@ if ($PSBoundParameters.ContainsKey('ProductionArtifact')) {
         throw 'The selected artifact must record the matching NativeTokenDeltas source. Rebuild with BuildProduction.'
     }
 }
-$buildPath = if ($ReviewedBuildRoot) { 'build' } else { 'artifacts/isolated-host/' + [Guid]::NewGuid().ToString('N') }
+if ($PSBoundParameters.ContainsKey('SyntheticHostBuildRoot')) {
+    if (!$Mutation -or $Rehearsal -or $ReviewedBuildRoot -or $ReviewedJar -or $production) {
+        throw 'SyntheticHostBuildRoot is only for a standalone synthetic host build.'
+    }
+    $stageRoot = Get-Item -LiteralPath $SyntheticHostBuildRoot -Force
+    if (!$stageRoot.PSIsContainer -or $stageRoot.Name -cnotmatch '^maptool-isolated-[0-9a-f]{32}$' -or
+        $stageRoot.Parent.FullName -ine (Get-Item -LiteralPath ([IO.Path]::GetTempPath())).FullName.TrimEnd('\', '/') -or
+        @(Get-ChildItem -LiteralPath $stageRoot.FullName -Force).Count) {
+        throw 'Expected an empty owned temporary host build directory.'
+    }
+    for ($directory = $stageRoot; $directory; $directory = $directory.Parent) {
+        if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw 'Synthetic host build directory contains a reparse point.'
+        }
+    }
+    $repo = $stageRoot.FullName
+}
+$buildPath = if ($ReviewedBuildRoot -or $SyntheticHostBuildRoot) { 'build' } else { 'artifacts/isolated-host/' + [Guid]::NewGuid().ToString('N') }
 $output = Join-Path $repo $buildPath
 $sources = Join-Path $output 'upstream'
 $classes = Join-Path $output 'classes'

@@ -60,3 +60,18 @@ function Resolve-ProductionArtifact([string] $Artifact, [string] $MapToolJar, [s
     if ($entries -match ';') { throw 'Runtime classpath entries cannot contain semicolons.' }
     [pscustomobject]@{ Root = $root; Manifest = $manifest; ClassPath = $entries -join ';' }
 }
+
+function New-NativeProductionLaunch([string] $JavaExe, [string] $ClassPath, [string] $DataDirectory) {
+    $start = [Diagnostics.ProcessStartInfo]::new($JavaExe)
+    $start.UseShellExecute = $false
+    $start.Arguments = (@(
+        '-Djava.awt.headless=true', '-Dmaptool.stageOne=true', '-Dmaptool.mcpObserver=true',
+        '--add-opens=java.base/java.util=ALL-UNNAMED', '--add-opens=java.desktop/java.awt=ALL-UNNAMED',
+        ('"-DMAPTOOL_DATADIR=' + $DataDirectory + '"'), ('"-DMAPTOOL_LOGDIR=' + (Join-Path $DataDirectory 'logs') + '"'),
+        '-cp', ('"' + $ClassPath + '"'), 'net.rptools.maptool.headless.NativeAdapter'
+    ) -join ' ')
+    foreach ($name in @('JDK_JAVA_OPTIONS', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS')) {
+        $start.EnvironmentVariables.Remove($name)
+    }
+    return $start
+}

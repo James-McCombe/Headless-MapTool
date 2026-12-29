@@ -54,6 +54,7 @@ import net.rptools.maptool.server.proto.CampaignDto;
 import net.rptools.maptool.server.proto.ClientAuthMsg;
 import net.rptools.maptool.server.proto.ClientInitMsg;
 import net.rptools.maptool.server.proto.ConnectionSuccessfulMsg;
+import net.rptools.maptool.server.proto.GetAssetMsg;
 import net.rptools.maptool.server.proto.GetZoneMsg;
 import net.rptools.maptool.server.proto.HandshakeMsg;
 import net.rptools.maptool.server.proto.HeartbeatMsg;
@@ -90,6 +91,8 @@ public final class IsolatedHost {
     private static volatile int sessionNumber;
     private static volatile int armedOperation, verifiedOperations;
     private static volatile String sessionName = WRITER;
+    private static boolean productionLifecycle;
+    private static CampaignDto lifecycleCampaign;
     private static volatile Connection connection;
     private static volatile String stage = "startup";
     private static volatile String modelCheck;
@@ -115,9 +118,11 @@ public final class IsolatedHost {
     public static void main(String[] args) {
         try {
             if (args.length != 1 && !(args.length == 2
-                    && List.of("encounter", "chase", "gameplay", "datastore", "ordinary", "framework", "combined", "linked", "restricted").contains(args[1]))) {
+                    && List.of("encounter", "chase", "gameplay", "datastore", "ordinary", "framework", "combined", "linked", "restricted", "production-lifecycle").contains(args[1]))) {
                 throw new IllegalArgumentException("Invalid host arguments");
             }
+            productionLifecycle = args.length == 2 && "production-lifecycle".equals(args[1]);
+            if (productionLifecycle) sessionName = "production-smoke-gm";
             encounter = args.length == 2 && "encounter".equals(args[1]);
             restricted = args.length == 2 && "restricted".equals(args[1]);
             linked = restricted || (args.length == 2 && "linked".equals(args[1]));
@@ -138,10 +143,8 @@ public final class IsolatedHost {
             var input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
             gmPassword = input.readLine();
             playerPassword = input.readLine();
-            if (gmPassword == null || playerPassword == null || gmPassword.length() < 24
-                    || playerPassword.length() < 24 || gmPassword.equals(playerPassword)) {
-                throw new IllegalArgumentException("Invalid disposable credentials");
-            }
+            require(validCredentials(productionLifecycle, gmPassword, playerPassword),
+                    "Invalid isolated host credentials");
             Thread.setDefaultUncaughtExceptionHandler((thread, error) -> abort("uncaught host exception", error));
             Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
                 if (event instanceof WindowEvent window && event.getID() == WindowEvent.WINDOW_OPENED
@@ -206,7 +209,11 @@ public final class IsolatedHost {
             else assertBaseline(originalZone);
             stage = "synthetic-expected-frames";
             RestrictedFixture.Timeline restrictedTimeline = null;
-            if (linked) {
+            if (productionLifecycle) {
+                lifecycleCampaign = authoritative;
+                expectedZones = List.of(originalZone);
+                expectedFrames = List.of();
+            } else if (linked) {
                 var campaigns = new ArrayList<CampaignDto>();
                 var frames = new ArrayList<Message>();
                 campaigns.add(authoritative);
@@ -423,7 +430,10 @@ public final class IsolatedHost {
         try {
             require(admitted && !departed && !outgoing.isAlive() && player != null && player.isGM()
                     && sessionName.equals(player.getName()), "Unexpected remote departure");
-            if (!gameplay && !datastore) {
+            if (productionLifecycle) {
+                require(lifecycleCountersClean(reads.get(), acceptedWrites.get(), importedWrites.get(), verifiedOperations),
+                        "Unexpected lifecycle operation");
+            } else if (!gameplay && !datastore) {
                 require(verifiedOperations == operationCount() && reads.get() > 0,
                         "Incomplete authorized remote session");
             }
@@ -445,6 +455,10 @@ public final class IsolatedHost {
     /** Overlay guard runs on the native server before any message dispatch. */
     public static void requireObserverMessage(String id, byte[] bytes, Message message) {
         if (!matchesConnection(id) || !admitted || departed || stopping) abort("unexpected remote protocol message");
+        if (productionLifecycle) {
+            if (!lifecycleFrameAllowed(authenticated, sessionName, bytes, message)) abort("unexpected lifecycle frame");
+            return;
+        }
         if (matchesHeartbeat(sessionName, bytes, message)) return;
         if (linked && message.hasGetZoneMsg()) {
             int count = reads.get();
@@ -521,8 +535,66 @@ public final class IsolatedHost {
                 bytes, actual);
     }
 
+    private static boolean validCredentials(boolean lifecycle, String gm, String player) {
+        if (gm == null || player == null || player.length() < 24 || gm.equals(player)) return false;
+        return lifecycle ? !gm.isEmpty() && gm.indexOf('\r') < 0 && gm.indexOf('\n') < 0
+                && gm.indexOf('\0') < 0 : gm.length() >= 24;
+    }
+
+    private static boolean lifecycleFrameAllowed(boolean admittedGm, String name, byte[] bytes, Message message) {
+        return admittedGm && matchesHeartbeat(name, bytes, message);
+    }
+
+    private static boolean lifecycleCountersClean(int reads, int accepted, int imported, int verified) {
+        return reads == 0 && accepted == 0 && imported == 0 && verified == 0;
+    }
+
+    private static boolean lifecycleSessionComplete(boolean released, int handshakes, int joins, int leaves,
+                                                    int admissions, int departures, boolean countersClean) {
+        return released && handshakes == 2 && joins == 1 && leaves == 1
+                && admissions == 1 && departures == 1 && countersClean;
+    }
+
+    private static void lifecycleControl(BufferedReader input) throws Exception {
+        require("ADMIT".equals(input.readLine()) && ready && !armed, "Unexpected lifecycle admission request");
+        arm(originalZone);
+        require("stop".equals(input.readLine()), "Unexpected lifecycle shutdown request");
+        require(lifecycleSessionComplete(armed && authenticated && admitted && departed
+                        && connection != null && !connection.isAlive(), handshakeFrames.get(), rosterJoins.get(),
+                rosterLeaves.get(), admissions.get(), departures.get(),
+                lifecycleCountersClean(reads.get(), acceptedWrites.get(), importedWrites.get(), verifiedOperations)),
+                "Incomplete lifecycle session");
+        stage = "final-lifecycle-baseline";
+        var settled = settle(originalZone, false, 0);
+        require(lifecycleCampaign.equals(edt(() -> MapTool.getServer().getCampaign().toDto())),
+                "Lifecycle campaign changed");
+        require(dataBaseline.equals(new DataStoreManager().toDto().get(5, TimeUnit.SECONDS)),
+                "Lifecycle datastore changed");
+        stopping = true;
+        ready = false;
+        edt(() -> {
+            MapTool.disconnect();
+            MapTool.stopServer();
+            return null;
+        });
+        var event = evidence("shutdown", settled);
+        event.addProperty("admissionCount", admissions.get());
+        event.addProperty("departureCount", departures.get());
+        event.addProperty("campaignUnchanged", true);
+        event.addProperty("datastoreUnchanged", true);
+        event.addProperty("remoteReads", reads.get());
+        event.addProperty("acceptedWrites", acceptedWrites.get());
+        event.addProperty("wirePolicy", "heartbeat-only");
+        write(event);
+        System.exit(0);
+    }
+
     private static void control(BufferedReader input) {
         try {
+            if (productionLifecycle) {
+                lifecycleControl(input);
+                return;
+            }
             require("ADMIT_WRITER".equals(input.readLine()) && ready && !armed, "Unexpected writer admission request");
             arm(originalZone);
             if (combined) {
@@ -1076,6 +1148,21 @@ public final class IsolatedHost {
         public static void main(String[] args) throws Exception {
             IsolatedNetworkGuard.requireMode("offline");
             require(args.length == 0, "Unexpected policy test arguments");
+            var shortGm = "fixture-gm";
+            var longGm = "g".repeat(24);
+            var player = "p".repeat(24);
+            require(validCredentials(true, shortGm, player) && !validCredentials(false, shortGm, player)
+                    && validCredentials(false, longGm, player), "Incorrect mode-specific GM credential policy");
+            for (boolean lifecycle : new boolean[]{false, true}) {
+                require(!validCredentials(lifecycle, "", player)
+                        && !validCredentials(lifecycle, null, player)
+                        && !validCredentials(lifecycle, longGm, player.substring(1))
+                        && !validCredentials(lifecycle, longGm, null)
+                        && !validCredentials(lifecycle, player, player), "Invalid host credentials admitted");
+            }
+            for (var delimiter : List.of("\r", "\n", "\0")) {
+                require(!validCredentials(true, shortGm + delimiter, player), "Unsafe lifecycle credential admitted");
+            }
             var init = InitiativeListDto.newBuilder().setZoneId("map").setCurrent(1).setRound(1);
             var next = Message.newBuilder().setUpdateInitiativeMsg(UpdateInitiativeMsg.newBuilder().setList(init)).build();
             var token = TokenDto.newBuilder().setId("token").setX(100).setY(50)
@@ -1094,6 +1181,24 @@ public final class IsolatedHost {
             var read = Message.newBuilder().setGetZoneMsg(GetZoneMsg.newBuilder().setZoneGuid("map")).build();
             var readWrongMap = Message.newBuilder().setGetZoneMsg(GetZoneMsg.newBuilder().setZoneGuid("other")).build();
             var frames = List.of(next, move);
+            var heartbeat = Message.newBuilder().setHeartbeatMsg(HeartbeatMsg.newBuilder().setData(OBSERVER)).build();
+            var asset = Message.newBuilder().setGetAssetMsg(GetAssetMsg.getDefaultInstance()).build();
+            require(lifecycleFrameAllowed(true, OBSERVER, heartbeat.toByteArray(), heartbeat), "Lifecycle heartbeat rejected");
+            require(!lifecycleFrameAllowed(false, OBSERVER, heartbeat.toByteArray(), heartbeat), "Unadmitted heartbeat accepted");
+            require(!lifecycleFrameAllowed(true, WRITER, heartbeat.toByteArray(), heartbeat), "Wrong heartbeat identity accepted");
+            for (var forbidden : List.of(next, move, read, asset)) {
+                require(!lifecycleFrameAllowed(true, OBSERVER, forbidden.toByteArray(), forbidden),
+                        "Lifecycle non-heartbeat frame accepted");
+            }
+            require(lifecycleCountersClean(0, 0, 0, 0) && !lifecycleCountersClean(1, 0, 0, 0)
+                    && !lifecycleCountersClean(0, 1, 0, 0) && !lifecycleCountersClean(0, 0, 1, 0)
+                    && !lifecycleCountersClean(0, 0, 0, 1), "Invalid lifecycle operation counters");
+            require(lifecycleSessionComplete(true, 2, 1, 1, 1, 1, true)
+                    && !lifecycleSessionComplete(false, 2, 1, 1, 1, 1, true)
+                    && !lifecycleSessionComplete(true, 1, 1, 1, 1, 1, true)
+                    && !lifecycleSessionComplete(true, 2, 1, 0, 1, 0, true)
+                    && !lifecycleSessionComplete(true, 2, 1, 1, 2, 1, true)
+                    && !lifecycleSessionComplete(true, 2, 1, 1, 1, 1, false), "Invalid lifecycle completion");
             require(validIdentity(2, false, WRITER, WRITER, true), "Valid writer role rejected");
             require(!validIdentity(2, false, WRITER, WRITER, false), "Player role accepted");
             require(!validIdentity(2, false, WRITER, OBSERVER, true), "Wrong session identity accepted");

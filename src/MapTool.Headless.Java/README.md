@@ -64,6 +64,51 @@ confirmed, the test fails and leaves the directory for inspection. Use a
 native Windows PowerShell session if a PowerShell 7 parent causes module
 loading errors. The script leaves module paths and execution policy alone.
 
+## Owner-run connected production smoke test
+
+Run this once from an authenticated Windows PowerShell 5.1 desktop session.
+The session must already contain a non-empty MapTool GM credential in
+`MAPTOOL_GM_PASSWORD`. CR, LF and NUL are prohibited by the private input
+protocol. The lifecycle mode accepts the original credential without a
+minimum length. Existing mutation and PF2e fixtures retain their stricter
+disposable credential requirements. Use the
+Java 21 JDK, installed MapTool 1.18.9 app directory, pinned upstream source
+checkout, repository-root standalone JAR, and an explicit production artifact.
+
+```powershell
+Set-Location -LiteralPath 'F:\GitHub\Headless MapTool'
+$connectedSmoke = `{
+    ProductionArtifact = 'F:\GitHub\Headless MapTool\artifacts\native-headless\production-3f7d1b175d3a41769350ea5bb8d5eb5f'
+    JavaHome = "$env:LOCALAPPDATA\Programs\Eclipse Adoptium\jdk-21\jdk-21.0.13.1+2"
+    MapToolApp = 'C:\Program Files\Maptool 1.18.9\app'
+    UpstreamSource = 'F:\GitHub\maptool-upstream-0016acbddd8958a588caa0c8faaee862420251e9'
+}
+.\src\MapTool.Headless.Java\Test-NativeProductionConnectedSmoke.ps1 `connectedSmoke
+```
+
+The supervisor builds only the disposable synthetic host. The client uses
+the same production launch helper and classpath as `Start-NativeProduction.ps1`,
+with isolated session data, an IPv4 preference and local JVM class-load
+instrumentation. The host generates the vanilla campaign in memory. It
+admits one GM, permits only the authenticated heartbeat, and checks that
+campaign and datastore snapshots match at shutdown. The client issues
+`list_maps` and `shutdown`. The supervisor samples TCP ownership independently
+of the server and client reports.
+
+Sanitized lifecycle observations are written to a unique JSON-lines log
+under `artifacts/stage-5b5`. No raw process output or credentials are copied
+into the evidence. Build, readiness, IPC and shutdown have bounded time
+limits. On failure the supervisor records the phase, closes only its owned
+processes, and retains any stage whose cleanup cannot be confirmed. It does
+not reconnect or retry. The artifact manifest and class tree are checked
+again on exit.
+
+This test covers actual loopback authentication, synchronization, one local
+read, and observed shutdown and transport closure. It supplies controlled
+loopback configuration and checks observed TCP endpoints. It provides no
+OS-level client egress containment and cannot rule out connections between
+samples. It does not exercise gameplay writes, PF2e, or a live campaign.
+
 ## Build and test
 
 From the repository root, set the paths to the available JDK, installed
