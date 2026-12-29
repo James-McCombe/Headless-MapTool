@@ -113,4 +113,7 @@ $quoted = $files | ForEach-Object { '"' + $_.Replace('\', '/') + '"' }
 & $javac '-proc:none' '-encoding' 'UTF-8' '-cp' $classpath '-d' $classes "@$sourceList"
 if ($LASTEXITCODE -ne 0) { throw 'Isolated host compilation failed' }
 if ($Rehearsal) { Assert-NoStockWalkerClasses $classes }
+if (!$Mutation) {
+    Copy-Item -LiteralPath (Join-Path $hostSource 'fixture-profiles') -Destination $classes -Recurse
+}
 [pscustomobject]@{ JavaExe = $java; ClassPath = $classpath }

@@ -1,0 +1,10 @@
+schema=1
+operation=offline-preflight
+campaignSha256=774af724e9cf875a5d8ad8bcafe39a33a2d95aad80331ea61767f5511d1eb219
+namespace=ca.pz2e
+version=0.16.1
+assetKey=5df93c52ce671e878631834e08521f2e
+librarySha256=f6d391cada8df0eac9fd99da907c8902089f5e60e958614db0fe2afc3c65be86
+events=onInit,onFirstInit
+legacyEvents=onInitiativeChange,onTokenMove,onMouseOver
+needsInit=false

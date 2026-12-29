@@ -5,7 +5,10 @@ param(
     [string] $MapToolApp,
     [string] $UpstreamSource,
     [ValidateRange(1, 600)] [int] $RunSeconds = 30,
-    [switch] $PursuitProfile
+    [switch] $PursuitProfile,
+    [string] $ReviewedProfile,
+    [string] $CampaignPath,
+    [string] $PreflightJar
 )
 $ErrorActionPreference = 'Stop'
 
@@ -75,12 +78,19 @@ function New-IsolatedEmptyStage([string] $TemporaryDirectory) {
     return [pscustomobject]@{ Root = $root; Parent = $parent; ActiveProcess = $null }
 }
 
-function New-IsolatedCampaignStage([string] $FixtureDirectory, [string] $Name, [string] $TemporaryDirectory) {
-    if ($Name -cnotin @('TestCampaign.cmpgn', 'pf2eTestCampaign.cmpgn')) {
-        throw 'Only the two designated test campaign filenames are permitted'
+function New-IsolatedCampaignStage([string] $FixtureDirectory, [string] $Name, [string] $TemporaryDirectory,
+    [string] $ReviewedSourcePath) {
+    if ($ReviewedSourcePath) {
+        $source = Get-Item -LiteralPath $ReviewedSourcePath -Force
+        if ($source.Extension -ine '.cmpgn') { throw 'Expected a campaign file' }
+        $Name = 'ReviewedCampaign.cmpgn'
+    } else {
+        if ($Name -cnotin @('TestCampaign.cmpgn', 'pf2eTestCampaign.cmpgn')) {
+            throw 'Only the two designated test campaign filenames are permitted'
+        }
+        $source = Get-Item -LiteralPath (Join-Path $FixtureDirectory $Name) -Force
+        if ($source.Name -cne $Name) { throw 'Unexpected designated campaign filename' }
     }
-    $source = Get-Item -LiteralPath (Join-Path $FixtureDirectory $Name) -Force
-    if ($source.Name -cne $Name) { throw 'Unexpected designated campaign filename' }
     Assert-IsolatedRegularFile $source $true
     $empty = New-IsolatedEmptyStage $TemporaryDirectory
     $parent = $empty.Parent
@@ -106,6 +116,7 @@ function New-IsolatedCampaignStage([string] $FixtureDirectory, [string] $Name, [
             Copy = $copy
             Hash = $baseline
             FixtureProfile = $null
+            ReviewedProfile = $null
             ActiveProcess = $null
         }
         Assert-IsolatedCampaignUnchanged $stage
@@ -152,6 +163,11 @@ function New-IsolatedJavaLaunch($Build, $Stage, [string] $Mode, [string] $MainCl
     if ($Mode -cnotin @('offline', 'host', 'rehearsal', 'client')) { throw 'Invalid isolated process mode' }
     if (($Mode -ceq 'client' -and ($Port -lt 1 -or $Port -gt 65535)) -or
         ($Mode -cne 'client' -and $Port -ne 0)) { throw 'Invalid isolated client port' }
+    if ($Stage.PSObject.Properties['ReviewedProfile'] -and $Stage.ReviewedProfile -and
+        ($Mode -cne 'offline' -or $MainClass -cne 'net.rptools.maptool.headless.CampaignPreflight' -or
+         $Arguments.Count -ne 2 -or $Arguments[0] -cne $Stage.Copy -or $Arguments[1] -cne $Stage.ReviewedProfile)) {
+        throw 'Reviewed fixture profile authorizes offline archive preflight only'
+    }
     $processRoot = Join-Path $Stage.Root $Mode
     $processData = Join-Path $processRoot 'data'
     $processHome = Join-Path $processRoot 'home'
@@ -280,7 +296,9 @@ function Stop-IsolatedChild($Child, [bool] $Graceful) {
 }
 
 function Invoke-IsolatedPreflight($Build, $Stage) {
-    $child = Start-IsolatedJava $Build $Stage 'offline' 'net.rptools.maptool.headless.CampaignPreflight' @($Stage.Copy)
+    $arguments = @($Stage.Copy)
+    if ($Stage.ReviewedProfile) { $arguments += $Stage.ReviewedProfile }
+    $child = Start-IsolatedJava $Build $Stage 'offline' 'net.rptools.maptool.headless.CampaignPreflight' $arguments
     try {
         $child.Process.StandardInput.Close()
         if (!$child.Process.WaitForExit(60000)) { throw 'Campaign preflight timed out' }
@@ -818,6 +836,53 @@ function Invoke-IsolatedHost($Build, $Stage, [string] $Name, [int] $Seconds) {
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return } # Offline tests exercise the private staging helpers.
+if ($PSBoundParameters.ContainsKey('ReviewedProfile') -or $PSBoundParameters.ContainsKey('CampaignPath') -or
+    $PSBoundParameters.ContainsKey('PreflightJar')) {
+    if ($Action -cne 'Preflight' -or $CampaignName -or $PursuitProfile -or $PSBoundParameters.ContainsKey('RunSeconds')) {
+        throw 'Reviewed fixture profile authorizes offline archive preflight only'
+    }
+    if ($ReviewedProfile -cnotmatch '^[a-z0-9][a-z0-9-]{0,63}\z' -or !$CampaignPath -or
+        !$JavaHome -or !$PreflightJar -or $MapToolApp -or $UpstreamSource) {
+        throw 'Reviewed preflight requires ReviewedProfile, CampaignPath, JavaHome and PreflightJar'
+    }
+    $hostJava = Join-Path $PSScriptRoot 'src/isolatedHost/java'
+    $profiles = Join-Path $PSScriptRoot 'src/isolatedHost/fixture-profiles'
+    $profileFile = Join-Path $profiles ($ReviewedProfile + '.profile')
+    if (!(Test-Path -LiteralPath $profileFile -PathType Leaf)) { throw 'Unknown fixture profile' }
+    $jar = (Resolve-Path -LiteralPath $PreflightJar).Path
+    if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne
+        '23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9') {
+        throw 'Unexpected MapTool JAR'
+    }
+    $java = (Resolve-Path -LiteralPath (Join-Path $JavaHome 'bin/java.exe')).Path
+    $javac = (Resolve-Path -LiteralPath (Join-Path $JavaHome 'bin/javac.exe')).Path
+    $stage = New-IsolatedCampaignStage '' '' ([IO.Path]::GetTempPath()) $CampaignPath
+    try {
+        $stage.ReviewedProfile = $ReviewedProfile
+        $classes = Join-Path $stage.Root 'classes'
+        $resources = Join-Path $classes 'fixture-profiles'
+        New-Item -ItemType Directory -Path $classes, $resources | Out-Null
+        Copy-Item -LiteralPath $profileFile -Destination $resources
+        $sources = @('CampaignPreflight', 'ReviewedFixtureProfile', 'IsolatedNetworkGuard', 'IsolatedPreferencesFactory') |
+            ForEach-Object { Join-Path $hostJava ($_ + '.java') }
+        & $javac '-proc:none' '-encoding' 'UTF-8' '-cp' $jar '-d' $classes @sources
+        if ($LASTEXITCODE -ne 0) { throw 'Reviewed preflight compilation failed' }
+        Invoke-IsolatedPreflight @{ JavaExe = $java; ClassPath = "$classes;$jar" } $stage
+        Write-Host "Reviewed fixture preflight passed: $ReviewedProfile ($($stage.Hash))."
+    } finally {
+        try {
+            Assert-IsolatedCampaignUnchanged $stage
+            Write-Host 'Source and disposable campaign hashes verified.'
+        } finally {
+            if ($stage.ActiveProcess -and !$stage.ActiveProcess.HasExited) {
+                throw 'The owned child is still running and its run directory has been retained'
+            }
+            Remove-IsolatedCampaignStage $stage.Root $stage.Parent
+            Write-Host 'Isolated run files removed.'
+        }
+    }
+    return
+}
 if (!$CampaignName -or !$JavaHome -or !$MapToolApp -or !$UpstreamSource) { throw 'Campaign name and isolated build paths are required' }
 if ($PursuitProfile -and $CampaignName -cne 'pf2eTestCampaign.cmpgn') { throw 'Pursuit profile requires the PF2E campaign' }
 $fixtureDirectory = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path

@@ -824,6 +824,41 @@ and forces it to stop before dialing. Only that case requires Microsoft
 OpenJDK `21.0.13.1+2-LTS`, the build verified to make both checks before
 opening a TCP connection.
 
+## Reviewed fixture archive preflight
+
+The isolated launcher accepts an explicitly selected reviewed profile and a
+local campaign path. Use Java 21 and the pinned MCP application JAR described
+above. The launcher compiles the archive checker and its guards in the
+disposable stage.
+
+```powershell
+.\src\MapTool.Headless.Java\Invoke-IsolatedCampaign.ps1 -Action Preflight `
+    -ReviewedProfile pf2e-custom-v0-16-1 -CampaignPath 'C:\path\to\disposable.cmpgn' `
+    -JavaHome 'C:\path\to\jdk-21' -PreflightJar 'C:\path\to\MapTool-1.18.9.jar'
+```
+
+Reviewed profiles live in
+[`src/isolatedHost/fixture-profiles`](src/isolatedHost/fixture-profiles).
+The campaign path selects the input. The profile supplies its expected
+SHA-256, the add-on namespace and version, the embedded archive asset key
+(MD5) and SHA-256, the allowed event names with same-name MTScript mappings,
+and the expected Boolean initialization flag. The guarded JVM checks the
+staged archive against that profile and rechecks the campaign hash.
+The launcher verifies source and staged hashes and removes the owned stage.
+
+The sole supported operation in schema 1 is `offline-preflight`.
+This path only inspects archives. Initialization, hosting, rehearsal,
+and macro execution require separate authorization and qualification.
+The original designated fixtures and pursuit profile retain their own
+selection and checks.
+
+For a future framework version, review a disposable save against its intended
+library artifact, record both SHA-256 values and the embedded asset key,
+inspect the event mappings and typed initialization flag, and obtain owner
+approval for the exact identities and operation. Add a new profile under a
+new ID and validate it with the guarded preflight. Keep campaign bytes and
+local paths outside Git. Preserve older profile IDs and their evidence.
+
 ## Offline PF2E ordinary initialization (6C.3C)
 
 With explicit approval, run the ordinary callback on a fresh disposable copy
