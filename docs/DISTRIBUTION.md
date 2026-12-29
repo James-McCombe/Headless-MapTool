@@ -239,11 +239,10 @@ class equivalence, archive integrity and reproducibility. Installed
 `dev.3` startup and activation and packaged live connected lifecycle are
 pending. Accepted installed default-campaign startup belongs to
 `dev.2`. The installed tools admit the exact dev.3 tuple and expose its
-implementation capabilities separately from validation evidence. Startup
-selection forwards only native mode. Library startup arguments and
-approval forwarding remain separate work. Promotion remains a separate increment under the same selectable
-installation root. Installed `dev.1` and `dev.2` remain selectable by
-their own identities. See [dev.3 validation](PRODUCTION-VALIDATION.md#headless-dev3-package-validation)
+implementation capabilities separately from validation evidence. Launcher
+process doubles cover library startup arguments and private approval
+forwarding. Dev.3 is installed alongside dev.1 and dev.2, and each remains
+selectable by its own identity. See [dev.3 validation](PRODUCTION-VALIDATION.md#headless-dev3-package-validation)
 and the [offline activation contract](PROTOCOL.md#offline-library-activation-approval-and-lifecycle).
 
 ## Portable installation boundary
@@ -427,10 +426,39 @@ execution is unsupported. The launcher checks the exact admitted index
 before starting Java, so edited capability claims cannot grant authority.
 
 The independently copied launcher tools still use the same two-JAR
-classpath beneath the selected root. Offline mode forwards no
-connection settings, GM credential, library path, or activation
-approval. A future installed library workflow requires explicit,
-separately reviewed forwarding and acceptance.
+classpath beneath the selected root. Offline mode excludes inherited
+connection settings and the GM credential.
+
+### Offline library authorization
+
+For the exact admitted dev.3 package, append these options to the installed
+launch command in explicit `-Mode Offline`:
+
+| Launcher parameter | Value |
+| --- | --- |
+| `-LibraryInput` | Absolute local drive path to the reviewed `.mtlib` |
+| `-LibrarySha256` | Expected archive SHA-256 as 64 hexadecimal characters |
+| `-LibraryNamespace` | Exact native library namespace |
+| `-LibraryVersion` | Exact native library version |
+
+Supply all four options together. The launcher verifies the file digest
+before creating a session, and Java independently verifies the staged
+bytes and native identity. Offline startup can also omit the entire set.
+Preparation alone grants no activation authority.
+
+For the [reviewed activation fixture](PROTOCOL.md#offline-library-activation-approval-and-lifecycle),
+an authorized supervisor supplies a fresh 64-hex-character token as a
+PowerShell `SecureString` using `-ActivationApproval`. For an interactive
+invocation, capture it with `Read-Host -AsSecureString` and splat the
+secure object into the script from the same PowerShell process. The
+supervisor must retain access to the same token for the private activation
+IPC request. Keep the token out of command lines, shell history, transcripts,
+logs and IPC traces. The launcher supplies the fixture's pinned startup
+asset key and forwards the token only in the owned Java runtime environment.
+Native preparation derives the actual key; the request must use the prepared
+identity. Java expires the approval after two minutes and consumes it on
+the first accepted request. Installed activation qualification remains
+pending.
 
 ### Process and session contract
 

@@ -9,6 +9,11 @@ param(
     [Parameter(ParameterSetName = 'Executable', Mandatory)] [ValidateNotNullOrEmpty()] [string] $JavaExecutable,
     [Parameter(ParameterSetName = 'Home', Mandatory)] [ValidateNotNullOrEmpty()] [string] $JavaHome,
     [ValidateSet("Connected", "Offline")] [string] $Mode = "Connected",
+    [string] $LibraryInput,
+    [string] $LibrarySha256,
+    [string] $LibraryNamespace,
+    [string] $LibraryVersion,
+    [Security.SecureString] $ActivationApproval,
     [switch] $AllowExperimental,
     [switch] $ForwardGmCredential
 )
@@ -179,6 +184,8 @@ function Remove-OwnedHeadlessSession([string] $Path, [string] $Parent) {
 }
 
 $session = $null
+$approval = $null
+$approvalName = 'MAPTOOL_OFFLINE_ACTIVATION_APPROVAL'
 $process = $null
 $exitCode = 1
 try {
@@ -197,6 +204,54 @@ try {
     $runtime = & (Join-Path $PSScriptRoot 'Install-HeadlessPackage.ps1') @selection
     if ($Mode -notin $runtime.StartupModes) {
         throw "Startup mode $Mode is not supported by the selected Headless package."
+    }
+
+    $libraryKeys = @('LibraryInput', 'LibrarySha256', 'LibraryNamespace', 'LibraryVersion')
+    $libraryCount = 0
+    foreach ($key in $libraryKeys) { if ($PSBoundParameters.ContainsKey($key)) { $libraryCount++ } }
+    $hasApproval = $PSBoundParameters.ContainsKey('ActivationApproval')
+    $libraryArguments = ''
+    if ($libraryCount -or $hasApproval) {
+        if ($Mode -ne 'Offline' -or !$runtime.PSObject.Properties['ImplementedCapabilities'] -or
+            'libraryPreparation' -cnotin $runtime.ImplementedCapabilities) {
+            throw 'Library authorization requires offline mode and a package with library preparation support.'
+        }
+        if ($libraryCount -ne $libraryKeys.Count) { throw 'Supply all four library authorization settings.' }
+        if ($LibraryInput -notmatch '\A[A-Z]:\\[^\r\n\x00"]+\.mtlib\z' -or
+            $LibrarySha256 -cnotmatch '\A[A-Fa-f0-9]{64}\z' -or
+            $LibraryNamespace -cnotmatch '\A[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9][A-Za-z0-9-]*)*\z' -or
+            $LibraryNamespace.Length -gt 128 -or [string]::IsNullOrWhiteSpace($LibraryVersion) -or
+            $LibraryVersion.Length -gt 128 -or $LibraryVersion -match '[\r\n\x00"]') {
+            throw 'Invalid offline library authorization settings.'
+        }
+        if ($LibraryNamespace -match '\A(?:(?:rptools|maptool|maptools|internal|builtin|standard)(?:\.|\z)|tokentool\.|net\.rptools\.)') {
+            throw 'Reserved offline library namespace.'
+        }
+        if ((Get-FileHash -LiteralPath (Get-MapToolPlainItem $LibraryInput $false).FullName -Algorithm SHA256).Hash -ine $LibrarySha256) {
+            throw 'Offline library archive SHA-256 does not match the authorized identity.'
+        }
+        # Double trailing backslashes before the closing Windows argument quote.
+        $quotedVersion = $LibraryVersion -replace '(\\+)$', '$1$1'
+        $libraryArguments = ' --library-input "' + $LibraryInput + '" --library-sha256 ' + $LibrarySha256 +
+            ' --library-namespace ' + $LibraryNamespace + ' --library-version "' + $quotedVersion + '"'
+        if ($hasApproval) {
+            if ('explicitLibraryActivation' -cnotin $runtime.ImplementedCapabilities -or
+                $LibrarySha256 -ine '1408FACED784D39C56F14C331DF86577938283E2A0F5A5D1AB312447E6334F40' -or
+                $LibraryNamespace -cne 'org.headless.activation' -or $LibraryVersion -cne '1.0.0') {
+                throw 'Activation approval requires the reviewed activation archive.'
+            }
+            if ($null -eq $ActivationApproval -or $ActivationApproval.Length -ne 64) {
+                throw 'Activation approval must contain exactly 64 hexadecimal characters.'
+            }
+            $secret = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($ActivationApproval)
+            try { $approval = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($secret) }
+            finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($secret) }
+            if (![regex]::IsMatch($approval, '\A[0-9A-Fa-f]{64}\z')) {
+                throw 'Activation approval must contain exactly 64 hexadecimal characters.'
+            }
+            # dev.3 requires the pinned archive's reviewed asset key at startup.
+            $libraryArguments += ' --library-activation-asset-key 61c47033f8061a6507529515d5eeac7c'
+        }
     }
 
     $sessions = Initialize-MapToolCacheDirectory (Join-Path $root 'sessions')
@@ -222,7 +277,7 @@ try {
         ('"-DMAPTOOL_DATADIR=' + $data + '"'), ('"-DMAPTOOL_LOGDIR=' + $logs + '"'),
         '-cp', ('"' + $runtime.ClassPath + '"'), 'net.rptools.maptool.headless.NativeAdapter'
     ) -join ' '
-    if ($Mode -eq 'Offline') { $arguments += ' --mode offline' }
+    if ($Mode -eq 'Offline') { $arguments += ' --mode offline' + $libraryArguments }
     $start = New-HeadlessProcessStart $java.Executable $arguments
     $start.RedirectStandardInput = $true
     if ($Mode -eq 'Connected') {
@@ -243,15 +298,19 @@ try {
     $consoleEncoding = [Console]::InputEncoding
     try {
         [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+        if ($hasApproval) { $start.EnvironmentVariables[$approvalName] = $approval }
         $process = [Diagnostics.Process]::Start($start)
     } finally {
         [Console]::InputEncoding = $consoleEncoding
         $start.EnvironmentVariables.Remove('MAPTOOL_GM_PASSWORD')
+        $start.EnvironmentVariables.Remove($approvalName)
+        $approval = $null
     }
     $exitCode = Invoke-HeadlessProtocol $process
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
 } finally {
+    $approval = $null
     if ($process) {
         try { Stop-HeadlessChild $process }
         catch { $exitCode = 1; [Console]::Error.WriteLine($_.Exception.Message) }

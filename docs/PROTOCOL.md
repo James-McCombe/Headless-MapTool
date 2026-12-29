@@ -47,7 +47,8 @@ arguments as a set alongside `--mode offline`.
 | `--library-version` | Exact reviewed native version |
 
 The trusted caller chooses these arguments before launching the adapter.
-The installed launcher has no forwarding for them. Missing, duplicate or
+The installed dev.3 launcher forwards them only with explicit library
+configuration in offline mode. Missing, duplicate or
 malformed options, URI inputs (including `file:`), and network share paths
 are rejected before campaign initialization. Malformed authorization returns
 the existing `runtime_error` event with `reason: IllegalArgumentException`.
@@ -97,7 +98,13 @@ approval value is a fresh 64-hex-character token selected by the
 supervisor. Keep it out of command-line arguments and logs. Supply the
 two settings together with the four preparation arguments. The approval
 expires two minutes after the session's library controller starts.
-The installed launchers have no forwarding for this workflow.
+The installed dev.3 launcher accepts a PowerShell `SecureString` via
+`-ActivationApproval`. It sends the token only in the owned runtime
+child's environment and supplies the expected asset key for the exact
+reviewed archive below. Native preparation derives the actual asset key
+from staged bytes and checks it against the prepared identity used for
+activation. Callers do not supply a launcher asset-key override.
+See [installed launcher usage](DISTRIBUTION.md#offline-library-authorization).
 
 This increment admits one reviewed archive for activation.
 

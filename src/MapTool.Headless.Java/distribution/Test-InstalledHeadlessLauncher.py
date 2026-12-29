@@ -21,6 +21,8 @@ DEVELOPMENT_RELEASE = Path("headless") / "0.1.0-dev.2" / DEV2
 ACTIVATION_RELEASE = Path("headless") / "0.1.0-dev.3" / DEV3
 MAPTOOL = Path("maptool") / "1.18.9"
 STANDALONE = MAPTOOL / "assets" / ASSET / "MapTool-1.18.9.jar"
+LIBRARY_SHA = "1408FACED784D39C56F14C331DF86577938283E2A0F5A5D1AB312447E6334F40"
+SYNTHETIC_APPROVAL = "aB" * 32
 PS = str(Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe")
 DOUBLE = r'''
 using System;
@@ -36,10 +38,13 @@ public static class JavaDouble {
         bool probe = args.Length == 2 && args[0] == "-XshowSettings:properties" && args[1] == "-version";
         string[] blocked = {"CLASSPATH", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS",
             "JDK_JAVA_OPTIONS", "JDK_JAVAC_OPTIONS", "MAPTOOL_MUTATION_CONTROL",
-            "MAPTOOL_OFFLINE_ACTIVATION_APPROVAL", "UNRELATED_SENTINEL"};
+            "HEADLESS_DOUBLE_APPROVAL", "UNRELATED_SENTINEL"};
         foreach (string key in blocked)
             if (Environment.GetEnvironmentVariable(key) != null) return 32;
+        string approval = Environment.GetEnvironmentVariable("MAPTOOL_OFFLINE_ACTIVATION_APPROVAL");
+        if (approval != null && Array.Exists(args, arg => arg.Contains(approval))) return 42;
         if (probe) {
+            if (approval != null) return 43;
             if (Environment.GetEnvironmentVariable("MAPTOOL_GM_PASSWORD") != null ||
                 Environment.GetEnvironmentVariable("MAPTOOL_HOST") != null) return 33;
             Console.Error.WriteLine("    java.specification.version = " + (exe.Contains("wrong") ? "17" : "21"));
@@ -59,7 +64,25 @@ public static class JavaDouble {
         int cp = Array.IndexOf(args, "-cp");
         if (cp < 0 || args.Length < cp + 3 ||
             args[cp + 2] != "net.rptools.maptool.headless.NativeAdapter") return 39;
-        bool offline = args.Length == cp + 5 && args[cp + 3] == "--mode" && args[cp + 4] == "offline";
+        bool offline = args.Length >= cp + 5 && args[cp + 3] == "--mode" && args[cp + 4] == "offline";
+        bool library = offline && args.Length > cp + 5;
+        bool activation = library && args.Length == cp + 15;
+        if (library) {
+            if ((!activation && args.Length != cp + 13) || args[cp + 5] != "--library-input" ||
+                Path.GetFileName(args[cp + 6]) != "reviewed archive.mtlib" || !File.Exists(args[cp + 6]) ||
+                args[cp + 7] != "--library-sha256" ||
+                args[cp + 8] != "1408FACED784D39C56F14C331DF86577938283E2A0F5A5D1AB312447E6334F40" ||
+                args[cp + 9] != "--library-namespace" || args[cp + 10] != "org.headless.activation" ||
+                args[cp + 11] != "--library-version" || args[cp + 12] != "1.0.0") return 44;
+            if (activation && (args[cp + 13] != "--library-activation-asset-key" ||
+                args[cp + 14] != "61c47033f8061a6507529515d5eeac7c")) return 45;
+        }
+        if (activation ? approval != string.Concat(System.Linq.Enumerable.Repeat("aB", 32)) : approval != null)
+            return 46;
+        if (activation) {
+            foreach (string file in Directory.GetFiles(cwd, "*", SearchOption.AllDirectories))
+                if (File.ReadAllText(file).Contains(approval)) return 47;
+        }
         if (offline) {
             foreach (string key in new[] {"MAPTOOL_HOST", "MAPTOOL_PORT", "MAPTOOL_USERNAME", "MAPTOOL_GM_PASSWORD"})
                 if (Environment.GetEnvironmentVariable(key) != null) return 36;
@@ -78,6 +101,7 @@ public static class JavaDouble {
         File.WriteAllText(expected, args[cp + 1]);
         Console.WriteLine("{\"event\":\"ready\",\"pid\":" + Process.GetCurrentProcess().Id + "}");
         Console.Error.WriteLine("double diagnostic");
+        if (library) Console.Error.WriteLine(activation ? "double private approval verified" : "double preparation only");
         string message = Console.ReadLine();
         if (message == "hang") {
             Console.ReadLine();
@@ -309,7 +333,62 @@ def verify_dev3_selection(root, elsewhere, launch, java, arguments, environment,
     print("PASS detached launcher, caller scope, no activation or credential forwarding, session cleanup and unchanged older releases")
 
 
-def run_checks(scratch, installed, offline_package=None, schema_powershell=None, dev3_package=None):
+def verify_library_forwarding(launch, java, arguments, fixture, environment, scratch, root):
+    archive = scratch / "reviewed archive.mtlib"
+    shutil.copyfile(fixture, archive)
+    assert hashlib.sha256(archive.read_bytes()).hexdigest().upper() == LIBRARY_SHA
+    selection = [DEV3 if arg == PACKAGE else "0.1.0-dev.3" if arg == "0.1.0-dev.1" else arg
+                 for arg in arguments]
+    offline = java + ["-Mode", "Offline"]
+    library = ["-LibraryInput", str(archive), "-LibrarySha256", LIBRARY_SHA,
+               "-LibraryNamespace", "org.headless.activation", "-LibraryVersion", "1.0.0"]
+    shutdown = '{"id":"\u00e9","operation":"shutdown"}\n'
+
+    def check(options, diagnostic, *, approval=None, reject=False, selections=selection):
+        child_env = environment.copy()
+        if approval is not None:
+            child_env["HEADLESS_DOUBLE_APPROVAL"] = approval
+        result = launch(options, selections=selections, input_data=shutdown, environment=child_env,
+                        with_approval=approval is not None)
+        for secret in (SYNTHETIC_APPROVAL, approval):
+            if secret:
+                assert secret not in result.stdout and secret not in result.stderr
+                assert all(secret not in str(arg) for arg in result.args)
+        assert result.returncode == int(reject) and diagnostic in result.stderr, result
+        if reject:
+            assert not result.stdout and "; session " not in result.stderr, result
+        else:
+            assert json.loads(result.stdout.splitlines()[-1])["success"]
+        assert not any((root / "sessions").iterdir())
+        return result
+
+    check(offline + library, "double preparation only")
+    check(offline + library[:2], "Supply all four", reject=True)
+    check(java + library, "requires offline mode", reject=True)
+    check(java + library, "requires offline mode", approval=SYNTHETIC_APPROVAL, reject=True)
+    check(offline, "Supply all four", approval=SYNTHETIC_APPROVAL, reject=True)
+    check(offline + library, "64 hexadecimal", approval="g" * 64, reject=True)
+    check(offline + library, "64 hexadecimal", approval="abc", reject=True)
+    check(offline + library[:-1] + ["2.0"], "reviewed activation archive",
+          approval=SYNTHETIC_APPROVAL, reject=True)
+    check(offline + library[:3] + ["0" * 64] + library[4:], "SHA-256 does not match", reject=True)
+    older = [DEV2 if arg == DEV3 else "0.1.0-dev.2" if arg == "0.1.0-dev.3" else arg for arg in selection]
+    check(offline + library, "package with library preparation support", reject=True, selections=older)
+    result = check(offline + library, "double private approval verified", approval=SYNTHETIC_APPROVAL)
+    assert result.stderr.count("double private approval verified") == 1
+    assert str(root / ACTIVATION_RELEASE / "headless-production.jar") + ";" + str(root / STANDALONE) in result.stderr
+    check(offline + library, "double preparation only")
+    connected_env = dict(environment, MAPTOOL_USERNAME="forward-credential")
+    connected = launch(java + ["-ForwardGmCredential"], selections=selection, input_data=shutdown,
+                       environment=connected_env)
+    assert connected.returncode == 0 and "double mode=connected" in connected.stderr, connected
+    assert "synthetic-fixture-only" not in connected.stdout + connected.stderr
+    assert not any((root / "sessions").iterdir())
+    print("PASS offline library forwarding, pre-session rejection, one-child private approval and cleanup")
+
+
+def run_checks(scratch, installed, offline_package=None, schema_powershell=None, dev3_package=None,
+               reviewed_fixture=None):
     root = scratch / "initial install"
     tools = root / "tools"
     tools.mkdir(parents=True)
@@ -390,13 +469,24 @@ def run_checks(scratch, installed, offline_package=None, schema_powershell=None,
     shutdown = '{"id":"\u00e9","operation":"shutdown"}\n'
     expected_classpath = f"{root / RELEASE / 'headless-production.jar'};{root / STANDALONE}"
 
-    def launch(options, *, selections=None, input_data="", environment=None):
-        return subprocess.run(normal + (arguments if selections is None else selections) + options,
+    def launch(options, *, selections=None, input_data="", environment=None, with_approval=False):
+        args = (arguments if selections is None else selections) + options
+        invocation = normal + args
+        if with_approval:
+            # The test supervisor constructs the SecureString in-process.
+            script = ("$approval = ConvertTo-SecureString $env:HEADLESS_DOUBLE_APPROVAL -AsPlainText -Force; "
+                      "Remove-Item Env:HEADLESS_DOUBLE_APPROVAL; & " + quote(launcher) + " "
+                      + " ".join(arg if arg.startswith("-") else quote(arg) for arg in args)
+                      + " -ActivationApproval $approval; exit $LASTEXITCODE")
+            invocation = command(script)
+        return subprocess.run(invocation,
                               input=input_data, text=True, encoding="utf-8", capture_output=True,
                               env=env if environment is None else environment, cwd=elsewhere, timeout=25)
 
     if dev3_package:
         verify_dev3_selection(root, elsewhere, launch, java, arguments, env, schema_powershell, original)
+        if reviewed_fixture:
+            verify_library_forwarding(launch, java, arguments, reviewed_fixture, env, scratch, root)
         return
     if offline_package:
         verify_selection(root, elsewhere, launch, java, arguments, env, schema_powershell)
@@ -508,12 +598,15 @@ def main():
     mode.add_argument("--offline-package-directory", type=Path)
     mode.add_argument("--dev3-package-directory", type=Path)
     parser.add_argument("--schema-powershell", type=Path)
+    parser.add_argument("--reviewed-fixture", type=Path)
     args = parser.parse_args()
+    if args.reviewed_fixture and not args.dev3_package_directory:
+        parser.error("Library forwarding checks require the dev.3 package directory.")
     if bool(args.offline_package_directory or args.dev3_package_directory) != bool(args.schema_powershell):
         parser.error("Offline package selection requires both the package directory and PowerShell 7 for schema validation.")
     with tempfile.TemporaryDirectory(prefix="headless-launch-test-", dir=args.scratch_parent) as work:
         run_checks(Path(work), args.installed_root.resolve(), args.offline_package_directory,
-                   args.schema_powershell, args.dev3_package_directory)
+                   args.schema_powershell, args.dev3_package_directory, args.reviewed_fixture)
 
 
 if __name__ == "__main__":
