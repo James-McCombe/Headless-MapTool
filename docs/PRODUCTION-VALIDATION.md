@@ -96,3 +96,41 @@ These checks do not establish packaged Headless JAR equivalence, a reduced
 synthetic server closure, connected mutation, normal default-campaign
 startup, arbitrary external .mtlib import, generic framework regression,
 cross-platform compatibility, or comprehensive network containment.
+
+## Read-only native offline lifecycle
+
+Stage 5E.2b built a separate production class tree with javac 21.0.13.1
+and the verified official MapTool 1.18.9 standalone JAR as the sole
+compiler classpath entry. The build used pinned upstream overlays and
+generated preview walkers, with 83 Java units and 262 class files.
+Its class-tree SHA-256 is
+`5AAC42B9E4B87793B1A41FA14717866BB0299C02BE4A443AF9DAFBC386BDE6F5`.
+Compared with Stage 5A, it adds three bootstrap and preferences classes
+and changes the Configuration and NativeAdapter class bytes. No
+production classes were removed. The development manifest records the
+prerequisite checkpoint and a dirty source tree. The existing Stage 5A
+and installed 0.1.0-dev.1 artifacts retain their accepted identities.
+
+[Test-NativeOfflineLifecycle.py](../src/MapTool.Headless.Java/Test-NativeOfflineLifecycle.py)
+exercised the real adapter in 11 disposable JVMs. The offline session
+reported `OfflineReady`, returned the native Grasslands map and an empty
+token list, and rejected operations outside the allowlist. Explicit
+shutdown and EOF exited successfully. Eight configuration rejection
+cases and a nonempty startup directory exited at preflight, without an
+offline campaign or new asset files. The caller's sentinel file
+survived the nonempty-directory case. The test monitor and guard stayed
+outside production classes. They observed zero Java networking checks
+and protected filesystem checks in these scenarios. This is guarded JVM
+evidence. Production provides no general operating-system containment.
+
+The accepted socket-free connected fixture reused the new production
+classes and matched all ten structured baseline messages, including
+connected GM readiness, NPC inventory and details, and shutdown. It used
+a synthetic transport under the offline guard. Connected transport and
+readiness code was preserved, and no live connection was exercised in
+this increment.
+
+Propose `0.1.0-dev.2` as a separate development package for this capability.
+Packaging, installed offline startup, framework loading and macro
+execution remain pending. The installed `0.1.0-dev.1` package remains
+immutable.

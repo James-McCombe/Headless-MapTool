@@ -9,6 +9,19 @@ record Configuration(String host, int port, String username, int timeoutSeconds,
         this(host, port, username, timeoutSeconds, observationSeconds, null);
     }
 
+    static boolean offlineRequested(String[] args, Map<String, String> env) {
+        for (int i = 0; i < args.length; i += 2) {
+            if (!"--mode".equals(args[i])) continue;
+            if (args.length != 2 || !"offline".equals(args[1])
+                    || env.containsKey("MAPTOOL_HOST") || env.containsKey("MAPTOOL_PORT")
+                    || env.containsKey("MAPTOOL_USERNAME") || env.containsKey("MAPTOOL_GM_PASSWORD")) {
+                throw new IllegalArgumentException("Offline mode requires only --mode offline and no connection settings");
+            }
+            return true;
+        }
+        return false;
+    }
+
     static Configuration load(String[] args, Map<String, String> env) {
         String host = env.get("MAPTOOL_HOST");
         String port = env.get("MAPTOOL_PORT");

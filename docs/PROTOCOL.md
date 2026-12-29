@@ -8,6 +8,34 @@ Supply host, port and a distinct username through `MAPTOOL_HOST`, `MAPTOOL_PORT`
 
 The client uses native MapTool authentication and protocol negotiation. Initialization waits for the native campaign and verifies connected GM state before normal requests are processed. Connection establishment in the IPC event stream is reported after model readiness checks. It is not an OS socket trace.
 
+### Explicit offline mode
+
+The Stage 5E.2b development artifact accepts `--mode offline` as the only
+native argument for an offline session. The supervisor supplies a fresh,
+owned `MAPTOOL_DATADIR` and the existing headless JVM settings. Omit
+connection environment variables and credential forwarding. Combining
+offline selection with any other argument or with `MAPTOOL_HOST`,
+`MAPTOOL_PORT`, `MAPTOOL_USERNAME`, or `MAPTOOL_GM_PASSWORD` is rejected
+before native connection setup. Invocations without `--mode offline`
+continue to require the existing connected configuration. The installed
+`0.1.0-dev.1` launcher and package predate offline mode.
+
+The native factory creates one unsaved `Default` campaign containing
+Grasslands. The adapter publishes `campaign_initialized` on the EDT,
+followed by `ready`. Offline `ready` and `get_status` return `mode: offline`,
+`state: OfflineReady`, `connected: false`, `synchronizing: false`,
+`executionReady: false`, and `windows: 0`. These status objects omit a
+remote role. Offline sessions emit no `connection_established`,
+`connection_lost` or `disconnected` events.
+
+The offline allowlist contains `get_status`, `get_campaign_info`,
+`list_maps`, `list_tokens` with an explicit `mapId`, and `shutdown`.
+Requests outside the allowlist return `unsupported_operation` in the
+existing error envelope. Missing or unknown map IDs return
+`invalid_request`. Shutdown acknowledges with `result.accepted: true`;
+EOF also ends the session. Verify process exit and let the supervisor
+clean up its owned session directory.
+
 ## Request, response and event envelopes
 
 A request has a non-blank string `id`, a string `operation` and a `parameters` object, even when empty. Use unique IDs within a session and correlate responses by ID.

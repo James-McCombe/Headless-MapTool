@@ -2,7 +2,7 @@
 
 ## Native runtime and ownership
 
-The standalone launcher is a Windows PowerShell supervisor for one Java `NativeAdapter` process. The adapter uses MapTool's own connection factory, client, campaign, zones, tokens, initiative, policy and event handling. The server remains authoritative. The Java process owns a transient model of native state, independent of consumer activity. Incoming events update that model, and authoritative refreshes reconcile discrepancies. There is no durable mirror across process exit.
+The standalone launcher is a Windows PowerShell supervisor for one Java `NativeAdapter` process. In connected mode, the adapter uses MapTool's own connection factory, client, campaign, zones, tokens, initiative, policy and event handling. The server remains authoritative. The Java process owns a transient model of native state, independent of consumer activity. Incoming events update that model, and authoritative refreshes reconcile discrepancies. There is no durable mirror across process exit.
 
 A consumer reads compact JSON-lines events and pulls details from the current model as needed. The process interface is described in [Protocol](PROTOCOL.md). Consumers own tool discovery, approval UI, process integration, delivery and policy. The MCP consumer historically supervises Java from C# and retains a separate legacy protocol implementation. Neither is part of the standalone Java session.
 
@@ -14,9 +14,28 @@ MapTool 1.18.9 is pinned to RPTools revision `0016acbddd8958a588caa0c8faaee86242
 
 ## Connection and campaign lifecycle
 
-The adapter loads configuration with credentials from the process environment, opens the native connection and waits for the campaign. Native event application and request handling use the event dispatch thread. The standard launcher enables observer mode. Readiness checks include GM authority, native client state, a live transport, expected local roster membership and absence of application windows. Game data and add-on availability have separate status and authority boundaries. Native synchronization can temporarily invalidate reads.
+Connected mode loads configuration with credentials from the process environment, opens the native connection and waits for the campaign. Native event application and request handling use the event dispatch thread. The standard launcher enables observer mode. Readiness checks include GM authority, native client state, a live transport, expected local roster membership and absence of application windows. Game data and add-on availability have separate status and authority boundaries. Native synchronization can temporarily invalidate reads.
 
 A session owns its input, output, model and transient runtime data. EOF or `shutdown` initiates native cleanup. The caller supervises exit, handles timeouts, and verifies actual transport and roster state when needed. Cleanup and a disconnect event do not establish server receipt or successful mutation. See [lifecycle and shutdown](PROTOCOL.md#lifecycle-and-shutdown).
+
+### Offline campaign lifecycle
+
+The explicit offline path creates one native unsaved campaign using
+`CampaignFactory.createBasicCampaign()`. The process configures in-memory
+Java Preferences, session-local stderr logging, and memory-only ImageIO
+before native initialization. A bounded bootstrap worker prepares the
+verified bundled Grasslands texture under the session data root and seeds
+the local native asset cache before invoking the factory. The event
+dispatch thread publishes the completed campaign and handles read-only
+inspection. The session owns the only campaign reference used by this
+path and uses neither a native client nor a server. It invokes no desktop
+activation or campaign-load callbacks.
+
+The offline IPC allowlist and readiness fields are described in
+[Protocol](PROTOCOL.md#explicit-offline-mode). The supervisor owns session
+files and applies its existing process timeout and cleanup policy. The
+guard used in validation is test support. See
+[offline production validation](PRODUCTION-VALIDATION.md#read-only-native-offline-lifecycle).
 
 ## Execution and mutation boundaries
 

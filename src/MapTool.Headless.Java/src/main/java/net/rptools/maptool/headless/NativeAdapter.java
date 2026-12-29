@@ -29,7 +29,13 @@ public final class NativeAdapter {
         initializeProtocol();
         int exit = 1;
         try {
-            exit = run(Configuration.load(args, System.getenv()));
+            var env = System.getenv();
+            if (Configuration.offlineRequested(args, env)) {
+                requireIsolatedLauncher();
+                exit = runOffline();
+            } else {
+                exit = run(Configuration.load(args, env));
+            }
         } catch (Exception | LinkageError error) {
             event("runtime_error", Map.of("reason", error.getClass().getSimpleName()));
         }
@@ -112,6 +118,73 @@ public final class NativeAdapter {
         } finally {
             StageOne.stopping.countDown();
             StageOne.campaignReady.countDown();
+        }
+    }
+
+    private static int runOffline() throws Exception {
+        var data = OfflineBootstrap.requireEmptyDataDirectory();
+        try (var logging = OfflineBootstrap.initialize();
+             var input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+            var bootstrap = new FutureTask<>(() -> OfflineBootstrap.createCampaign(data));
+            Thread.ofPlatform().daemon().name("offline-bootstrap").start(bootstrap);
+            final Campaign campaign;
+            try {
+                campaign = bootstrap.get(30, TimeUnit.SECONDS);
+            } catch (TimeoutException | InterruptedException failure) {
+                bootstrap.cancel(true);
+                throw failure;
+            }
+            EventQueue.invokeAndWait(() -> {
+                if (Window.getWindows().length != 0) throw new IllegalStateException("Offline runtime opened a window");
+                event("campaign_initialized", campaign(campaign));
+                event("ready", offlineStatus());
+            });
+
+            for (String line; (line = input.readLine()) != null;) {
+                var request = line;
+                var response = new FutureTask<>(() -> respondOffline(campaign, request));
+                EventQueue.invokeAndWait(response);
+                if (response.get()) break;
+            }
+            return 0;
+        }
+    }
+
+    private static Map<String, Object> offlineStatus() {
+        return Map.of("mode", "offline", "state", "OfflineReady", "connected", false,
+                "synchronizing", false, "executionReady", false, "windows", Window.getWindows().length);
+    }
+
+    private static boolean respondOffline(Campaign campaign, String line) {
+        String id = "";
+        try {
+            var request = JsonParser.parseString(line).getAsJsonObject();
+            id = requireString(request, "id");
+            if (id.isBlank()) throw new IllegalArgumentException("Request ID required");
+            String operation = requireString(request, "operation");
+            var parameters = request.getAsJsonObject("parameters");
+            if (parameters == null) throw new IllegalArgumentException("Parameters required");
+            if (!Set.of("get_status", "get_campaign_info", "list_maps", "list_tokens", "shutdown").contains(operation)) {
+                send(Map.of("id", id, "success", false, "error", Map.of(
+                        "code", "unsupported_operation", "message", "Operation unavailable in offline mode")));
+                return false;
+            }
+            Object result = switch (operation) {
+                case "get_status" -> offlineStatus();
+                case "get_campaign_info" -> campaign(campaign);
+                case "list_maps" -> listMaps(campaign);
+                case "list_tokens" -> listTokens(campaign, parameters);
+                case "shutdown" -> Map.of("accepted", true);
+                default -> throw new IllegalArgumentException("Unknown offline operation");
+            };
+            var response = Map.of("id", id, "success", true, "result", result);
+            if (operation.equals("list_tokens")) sendObserverStatus(response);
+            else send(response);
+            return operation.equals("shutdown");
+        } catch (RuntimeException error) {
+            send(Map.of("id", id, "success", false,
+                    "error", Map.of("code", "invalid_request", "message", "Invalid or unsupported request")));
+            return false;
         }
     }
 
@@ -225,9 +298,30 @@ public final class NativeAdapter {
     }
 
     static Map<String, Object> campaign(MapToolClient client) {
-        var c = client.getCampaign();
-        return Map.of("id", c.getId().toString(), "name", Objects.toString(c.getName(), ""),
-                "mapCount", c.getZones().size(), "landingMapId", Objects.toString(c.getLandingMapId(), ""));
+        return campaign(client.getCampaign());
+    }
+
+    private static Map<String, Object> campaign(Campaign campaign) {
+        return Map.of("id", campaign.getId().toString(), "name", Objects.toString(campaign.getName(), ""),
+                "mapCount", campaign.getZones().size(),
+                "landingMapId", Objects.toString(campaign.getLandingMapId(), ""));
+    }
+
+    private static List<Map<String, Object>> listMaps(Campaign campaign) {
+        return campaign.getZones().stream()
+                .map(z -> Map.<String, Object>of("id", z.getId().toString(), "name", z.getName(),
+                        "tokenCount", z.getAllTokens().size(), "visible", z.isVisible(),
+                        "playerAlias", Objects.toString(z.getPlayerAlias(), ""),
+                        "hasFog", z.hasFog(), "vision", z.getVisionType().name(),
+                        "gridSize", z.getGrid().getSize())).toList();
+    }
+
+    private static List<Map<String, Object>> listTokens(Campaign campaign, JsonObject parameters) {
+        return queryMap(campaign, parameters).getAllTokens().stream().map(t -> {
+            var result = tokenSummary(t);
+            result.put("id", t.getId().toString());
+            return result;
+        }).toList();
     }
 
     private static Map<String, Object> observerStatus(MapToolClient client) {
@@ -406,20 +500,10 @@ public final class NativeAdapter {
             case "get_campaign_info" -> campaign(client);
             case "get_runtime_info" -> Map.of("mapToolVersion", MapTool.getVersion().toString(),
                     "adapterVersion", 1, "javaVersion", System.getProperty("java.version"));
-            case "list_maps" -> client.getCampaign().getZones().stream()
-                    .map(z -> Map.of("id", z.getId().toString(), "name", z.getName(),
-                            "tokenCount", z.getAllTokens().size(), "visible", z.isVisible(),
-                            "playerAlias", Objects.toString(z.getPlayerAlias(), ""),
-                            "hasFog", z.hasFog(), "vision", z.getVisionType().name(),
-                            "gridSize", z.getGrid().getSize())).toList();
+            case "list_maps" -> listMaps(client.getCampaign());
             case "list_tokens" -> {
                 if (!client.getPlayer().isGM()) throw new IllegalStateException("GM session required");
-                var zone = queryMap(client.getCampaign(), parameters);
-                yield zone.getAllTokens().stream().map(t -> {
-                    var result = tokenSummary(t);
-                    result.put("id", t.getId().toString());
-                    return result;
-                }).toList();
+                yield listTokens(client.getCampaign(), parameters);
             }
             case "get_token_details", "list_token_macros", "inspect_token_macro", "get_token_footprint" -> {
                 if (!client.getPlayer().isGM()) throw new IllegalStateException("GM session required");
