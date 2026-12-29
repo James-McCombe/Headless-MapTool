@@ -47,6 +47,7 @@ gameplay assertions. See the [architecture boundary](docs/ARCHITECTURE.md#framew
 - [Dependency lock and version resolution](docs/DISTRIBUTION.md)
 - [Architecture](docs/ARCHITECTURE.md) and [JSON-lines process interface](docs/PROTOCOL.md)
 - [Build and testing guide](docs/TESTING.md), [Java launcher reference](src/MapTool.Headless.Java/README.md), and [accepted production validation](docs/PRODUCTION-VALIDATION.md)
+- [Related MapTool headless projects](docs/RELATED-PROJECTS.md)
 - [Native technical records](docs/ARCHITECTURE.md#technical-records), [backlog](BACKLOG.md), and [milestones and provenance](CHANGELOG.md)
 
 Headless owns the native session and its in-memory model. MapTool remains authoritative for campaign state. MCP consumers own human approval, tool publication, and consumer orchestration. Some historical tests still depend on the MCP checkout, and the reviewed PF2e campaign is a separate, owner-supplied input. Neither is required for a standalone production build or read-only launch.
