@@ -5,10 +5,11 @@
 - Commit source root: https://github.com/RPTools/maptool/tree/0016acbddd8958a588caa0c8faaee862420251e9
 - Retrieved: 2026-12-18, directly from official GitHub HTTPS endpoints.
 - Upstream source path for the seven schemas: `src/main/proto/`.
-- `proto/*.proto` are unmodified byte-for-byte copies. Their SHA-256 hashes are
-  recorded in `schema-sha256.json`.
-- Every schema was also compared byte-for-byte against the supplied
-  `MapTool-1.18.9.jar`; all seven matched.
+- The historical MCP snapshot retained seven unmodified copies in `proto/`
+  and recorded their hashes in `schema-sha256.json`. These files remain in
+  the original MCP material and are absent from this Headless checkout.
+- The historical verification compared all seven schemas byte-for-byte with
+  the supplied `MapTool-1.18.9.jar` and found exact matches.
 - Supplied JAR SHA-256:
   `23cad5dc002750980adb3398a77a5f3f71a4fea4e6533e102d87c3a7cd1d12f9`.
 - `LICENSE` is an unmodified copy of the root upstream GNU Affero GPL v3 license.

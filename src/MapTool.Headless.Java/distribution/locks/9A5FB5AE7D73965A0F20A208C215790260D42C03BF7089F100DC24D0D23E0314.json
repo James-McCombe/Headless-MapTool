@@ -1,0 +1,1921 @@
+{
+  "schemaVersion": 1,
+  "lockId": "9A5FB5AE7D73965A0F20A208C215790260D42C03BF7089F100DC24D0D23E0314",
+  "target": {
+    "kind": "release",
+    "version": "1.18.9",
+    "upstreamRevision": "0016acbddd8958a588caa0c8faaee862420251e9"
+  },
+  "requirements": {
+    "javaMajor": 21,
+    "observedEnvironment": {
+      "os": "windows",
+      "architecture": "x64"
+    }
+  },
+  "standalone": {
+    "name": "MapTool-1.18.9.jar",
+    "sha256": "23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9",
+    "manifestClassPath": []
+  },
+  "companions": [
+    {
+      "ordinal": 1,
+      "name": "accessors-smart-2.5.2.jar",
+      "sha256": "9B8A7BC43861D6156C021166D941FB7DDDBE4463E2FA5EE88077E4B01452A836",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 2,
+      "name": "advanced-dice-roller-1.0.3.jar",
+      "sha256": "136DCE973AAC21633C8C5B5D225636F51532FEF016F64D7F70D86DA2A65120BA",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 3,
+      "name": "annotations-24.0.1.jar",
+      "sha256": "61666DBCE7E42E6C85B43C04FCFB8293A21DCB55B3C80E869270CE42C01A6B35",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 4,
+      "name": "antlr-2.7.7.jar",
+      "sha256": "88FBDA4B912596B9F56E8E12E580CC954BACFB51776ECFDDD3E18FC1CF56DC4C",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 5,
+      "name": "antlr-runtime-3.5.3.jar",
+      "sha256": "68BF9F5A33DFCB34033495C587E6236BEF4E37AA6612919F5B1E843B90669FB9",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 6,
+      "name": "antlr4-4.13.2.jar",
+      "sha256": "E6F0B10D2AD206F338AFE16867FC47148B6729D6E3A260EA28379B91F03A3657",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 7,
+      "name": "antlr4-runtime-4.13.2.jar",
+      "sha256": "DD3E8A13A2D669BF84FB8D834DE35CE4875F27157698D206241EC8488AADCAF7",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 8,
+      "name": "apfloat-1.10.1.jar",
+      "sha256": "A1480F560F37355F6C0458C523BDA46658DA4CD3E23CC64E309FEDCD7B0782BA",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 9,
+      "name": "asm-9.7.1.jar",
+      "sha256": "8CADD43AC5EB6D09DE05FAECCA38B917A040BB9139C7EDEB4CC81C740B713281",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 10,
+      "name": "asm-analysis-7.3.1.jar",
+      "sha256": "46B8A8EFD4B94FACB5AB4B35AFE30EE0546AE7A43D2C64E6DEF56C2F168FEFA5",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 11,
+      "name": "asm-commons-7.3.1.jar",
+      "sha256": "87CD8BB3C6BF6BCBB33FCA48060C5065F66EBF6A3D7DE9BF18BFF51BCF156EBC",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 12,
+      "name": "asm-tree-7.3.1.jar",
+      "sha256": "F91A4A8AA868C5C4665BB4FD134019A91F9F8B9216527FBA295E3C8B5422B78B",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 13,
+      "name": "asm-util-7.3.1.jar",
+      "sha256": "182128592742ED4883AC82BF205F137B6BFBE1234C68E6FEB13759E75A85B729",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 14,
+      "name": "autocomplete-3.3.1.jar",
+      "sha256": "0B8E0F6286442F3EDE8C359DD42032EF9FDF1A6BBACE8512418F7CCA90ACB5C9",
+      "manifestClassPath": [
+        {
+          "name": "rsyntaxtextarea.jar",
+          "expected": "absent"
+        }
+      ]
+    },
+    {
+      "ordinal": 15,
+      "name": "autolink-0.6.0.jar",
+      "sha256": "A80BE030F6386F18111CAD9161C0B6983157352A1B59A59E6002172F0D321C04",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 16,
+      "name": "batik-all-1.17.jar",
+      "sha256": "174B616D93EA4DAB9A6D0C23C1AB5F146123C0EE2534087931607F9EE1253191",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 17,
+      "name": "bcmail-jdk18on-1.81.jar",
+      "sha256": "7F033929BC137842C6F25945C1D613424E2197BDC8AF93A27FDA61AA96F44748",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 18,
+      "name": "bcpkix-jdk18on-1.81.1.jar",
+      "sha256": "C437686255F7E202ABA1BD1A07C76A2E620877DA3DC407F71AA4869790EF9782",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 19,
+      "name": "bcprov-jdk18on-1.81.1.jar",
+      "sha256": "E1CD291BF385A7C791A6F93192BED56D012A6BF6BDB972C2DFEDAA95DE2ED298",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 20,
+      "name": "bcutil-jdk18on-1.81.1.jar",
+      "sha256": "C7C5BEA9DE6625D66B5BCE347C59ADA8454A613F1979FD6A12ABCDE286790D46",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 21,
+      "name": "cactoos-0.56.1.jar",
+      "sha256": "13C0D6F6534E70FC20727394187586D6535FCAD964D8CBB9A2257BF9EDF79E4B",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 22,
+      "name": "checker-qual-3.41.0.jar",
+      "sha256": "2F9F245BF68E4259D610894F2406DC1F6363DC639302BD566E8272E4F4541172",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 23,
+      "name": "clientserver.jar",
+      "sha256": "5EBADC5A4F4A0B9253ED37B9A2565DCBA5F5ED0A1877EADDD599E1517DB95F92",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 24,
+      "name": "common-image-3.12.0.jar",
+      "sha256": "62A3821C724FADFDA346C1E2D83B0C506A0C4074BE269A52BF4E3192C7DD92BC",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 25,
+      "name": "common-io-3.12.0.jar",
+      "sha256": "BFACFEB02ACAC47DBFD1FAB0002EAECA65547D04249498B654320C9E0FDF6647",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 26,
+      "name": "common-lang-3.12.0.jar",
+      "sha256": "5C65E504B5B64D80683E0FA70A1DD154DD83D4DE7DA37F21E950F5A9C03BC66D",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 27,
+      "name": "commons-beanutils-1.11.0.jar",
+      "sha256": "9E44BA68EC9A3F21286FA2A8BBB003B735C0F69101BB43144B79F4F8AAA74709",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 28,
+      "name": "commons-cli-1.6.0.jar",
+      "sha256": "69E1237059ACD56F0F8654DCDE09D8A1412EEE82918BEF5564D51F8FB275711B",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 29,
+      "name": "commons-codec-1.17.1.jar",
+      "sha256": "F9F6CB103F2DDC3C99A9D80ADA2AE7BF0685111FD6BFFCCB72033D1DA4E6FF23",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 30,
+      "name": "commons-collections-3.2.2.jar",
+      "sha256": "EEEAE917917144A68A741D4C0DFF66AA5C5C5FD85593FF217BCED3FC8CA783B8",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 31,
+      "name": "commons-collections4-4.4.jar",
+      "sha256": "1DF8B9430B5C8ED143D7815E403E33EF5371B2400AADBE9BDA0883762E0846D1",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 32,
+      "name": "commons-compress-1.27.1.jar",
+      "sha256": "293D80F54B536B74095DCD7EA3CF0A29BBFC3402519281332495F4420D370D16",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 33,
+      "name": "commons-configuration2-2.12.0.jar",
+      "sha256": "8834B3A04F303069DC66CCBF157E1FC337AA9169BB44DBF4EB4CBB6854ECFDBF",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 34,
+      "name": "commons-io-2.19.0.jar",
+      "sha256": "824268919B4B62F9F40F08C54381DE5993B078F58667E332D17348AE019D72B9",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 35,
+      "name": "commons-jxpath-1.3.jar",
+      "sha256": "FCBC0AD917D9D6A73C6DF21FAC322E00D213EF19CD94815A007C407A8A3FF449",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 36,
+      "name": "commons-lang3-3.17.0.jar",
+      "sha256": "6EE731DF5C8E5A2976A1CA023B6BB320EA8D3539FBE64C8A1D5CB765127C33B4",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 37,
+      "name": "commons-logging-1.3.5.jar",
+      "sha256": "6D7A744E4027649FBB50895DF9497D109F98C766A637062FE8D2EABBB3140BA4",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 38,
+      "name": "commons-net-3.11.1.jar",
+      "sha256": "3BB861274992DBA5487DE328303745B7085DE72694B63A3300BE1E057144311E",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 39,
+      "name": "commons-text-1.13.1.jar",
+      "sha256": "76434BD2DD778AB140D84B3C6FFA40C40FE6219909F5ED1D8B8977C5AE8E50C8",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 40,
+      "name": "error_prone_annotations-2.38.0.jar",
+      "sha256": "6661D5335090A5FC61DD869D2095BC6C1E2156E3AA47A6E4ABABDF64C99A7889",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 41,
+      "name": "failureaccess-1.0.2.jar",
+      "sha256": "8A8F81CF9B359E3F6DFA691A1E776985C061EF2F223C9B2C80753E1B458E8064",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 42,
+      "name": "flatlaf-3.5.4.jar",
+      "sha256": "3C34B6AEB2F170A954C4358647EB43B68B447A2C351FF311072F7157A5D4E2FE",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 43,
+      "name": "flatlaf-extras-3.5.4.jar",
+      "sha256": "167418018CC12ED50642989221C01C7ACAD0199BBD97B3F545138AEF7EF7CD20",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 44,
+      "name": "flatlaf-intellij-themes-3.5.4.jar",
+      "sha256": "2FDB1D9A452FBA1B34DD10F64D5E24252B27434450D67063CC3B8295F6B5E4E4",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 45,
+      "name": "flatlaf-jide-oss-3.5.4.jar",
+      "sha256": "7021125522606167B1C09D3C4AEAB65AA2E883D6C8930B9A45276B98D83FFB28",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 46,
+      "name": "flexmark-0.64.8.jar",
+      "sha256": "3133878D108F0E1964D7D427F379A7433E1B71A45F9F3C1FAB7ED0AC0301D3B0",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 47,
+      "name": "flexmark-all-0.64.8.jar",
+      "sha256": "4B89D89AF1251CB404E5F025714B3D52F60FB090FE546057E4640C7F30C05726",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 48,
+      "name": "flexmark-ext-abbreviation-0.64.8.jar",
+      "sha256": "4F5D2DBAC5775DCD32C1A6324618687883F0B287B3E243B836C7E8560BE0BBEA",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 49,
+      "name": "flexmark-ext-admonition-0.64.8.jar",
+      "sha256": "A6823EA45A5810AC1E97F545BDEC83710797E6FCF6CA4EEEFBE930E57A9A043D",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 50,
+      "name": "flexmark-ext-anchorlink-0.64.8.jar",
+      "sha256": "36D6849DF8548A71B0F87EB97D3690864B960A8E4979FEDF865418C8903453A6",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 51,
+      "name": "flexmark-ext-aside-0.64.8.jar",
+      "sha256": "FEBA989FC8207B3D67DF517FEAEDADB2496C35D45827B3F0AB6B49D887743884",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 52,
+      "name": "flexmark-ext-attributes-0.64.8.jar",
+      "sha256": "4DB42F300EC5490FF79E7D4E44000088E08D83D14096E7B3A9FD63119589ED77",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 53,
+      "name": "flexmark-ext-autolink-0.64.8.jar",
+      "sha256": "4850D6F895EC3F2932635829D74FF9A2FB00918965BB91C000AB497D603E11B8",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 54,
+      "name": "flexmark-ext-definition-0.64.8.jar",
+      "sha256": "D8DAC5E0732C405702C932B3C495A0FC413224335333CE6009D830734E31E0E6",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 55,
+      "name": "flexmark-ext-emoji-0.64.8.jar",
+      "sha256": "012D2DB51463AFD84702627E493FEDCE42EB7DEB1BAE309DDCEFD181AB283CBE",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 56,
+      "name": "flexmark-ext-enumerated-reference-0.64.8.jar",
+      "sha256": "E2F858BEDF356E24DB9D31C15CC57A2B14071074A850F8BBFDD8C632ACF05942",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 57,
+      "name": "flexmark-ext-escaped-character-0.64.8.jar",
+      "sha256": "01009A3473C007BDDECFE3CD3979282117B82D49812DCF347CEBFCEE47023712",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 58,
+      "name": "flexmark-ext-footnotes-0.64.8.jar",
+      "sha256": "AE5244254E270AE6479803870FA791FE0AE12BE242F72E47979412A8AE16DF06",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 59,
+      "name": "flexmark-ext-gfm-issues-0.64.8.jar",
+      "sha256": "0C332DCBEB703179DC88DF368CDB71B3A5F486CEB62488CF8A816F7BEBE71558",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 60,
+      "name": "flexmark-ext-gfm-strikethrough-0.64.8.jar",
+      "sha256": "FC6CAD026FBD036B3FFD0448264360A5F1B572756EF3427FF022715B7FC5F1C3",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 61,
+      "name": "flexmark-ext-gfm-tasklist-0.64.8.jar",
+      "sha256": "C86754BA8F0FFE997FA448DA2A6AB2CFDBEA9B381884CFED6F74BF513B77F5A9",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 62,
+      "name": "flexmark-ext-gfm-users-0.64.8.jar",
+      "sha256": "996F2E361C5918A5724A66766FE803A14C397AA9F7D0F75220EC1B9CAE0B0C06",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 63,
+      "name": "flexmark-ext-gitlab-0.64.8.jar",
+      "sha256": "36DBD3E3253BC16F09C9773BB4C9B4E3476769C0F53430380B12AC1A47D59983",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 64,
+      "name": "flexmark-ext-ins-0.64.8.jar",
+      "sha256": "5B61B83C31CB0BD3273CBF12AED3887B63B8BDC6DFA17B03ECF479CF1CE176BD",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 65,
+      "name": "flexmark-ext-jekyll-front-matter-0.64.8.jar",
+      "sha256": "B11E4E61DBD4CB3E37AE325B2F9CD16DBF78F86BFD623D952BF0DFD6D685C46A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 66,
+      "name": "flexmark-ext-jekyll-tag-0.64.8.jar",
+      "sha256": "234DE845DECDDF253F7BEBD5400E0C6C130EA5F89887C0F71958E033BCDC233E",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 67,
+      "name": "flexmark-ext-macros-0.64.8.jar",
+      "sha256": "BC846058D8A2BD66E7C4193FDE8E194DB089761E2534CE017AE99AC271FC8D3E",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 68,
+      "name": "flexmark-ext-media-tags-0.64.8.jar",
+      "sha256": "8F2E41BE52F9633AEAF36CE8D0ED222E6CC37AD9E0E6C943A0D304B2D071F600",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 69,
+      "name": "flexmark-ext-resizable-image-0.64.8.jar",
+      "sha256": "E3AF2FD6D82E4CD5ADF66A1B5CD68AE0C2CEF7C7BCCB2F2010C2EABE88EAFBEE",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 70,
+      "name": "flexmark-ext-superscript-0.64.8.jar",
+      "sha256": "457933324D1CA9F283BC15A1842777C6DF0385F318FCCEADE4DE41621395E402",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 71,
+      "name": "flexmark-ext-tables-0.64.8.jar",
+      "sha256": "CDF82D26E112E96ADE7E370138AEB16920B7E2D411D20C6C15CB1ACFACD1EF1F",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 72,
+      "name": "flexmark-ext-toc-0.64.8.jar",
+      "sha256": "BF54F1BB7BCA720341DB0E322691725AB8E022B2CA269AD1E4F3705C16D37911",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 73,
+      "name": "flexmark-ext-typographic-0.64.8.jar",
+      "sha256": "61561A811C716843FEE3CB7F18F00783C3A01C30A6CE653446738BCC900AEB13",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 74,
+      "name": "flexmark-ext-wikilink-0.64.8.jar",
+      "sha256": "F32EF779EEFB4C3B80D5BEBF3C4B7AD7206FC46E083A5901CF51DB7B4535FF79",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 75,
+      "name": "flexmark-ext-xwiki-macros-0.64.8.jar",
+      "sha256": "F986CE5AED53FA8DB20FDF2A98E36AA5CAFEFB496516C8C031B84BFB081A5672",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 76,
+      "name": "flexmark-ext-yaml-front-matter-0.64.8.jar",
+      "sha256": "6C60B85DB4CC851301C1A52D712DC0909C5D2DA9BD17EBAE4D97A3A03AFE22EE",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 77,
+      "name": "flexmark-ext-youtube-embedded-0.64.8.jar",
+      "sha256": "6FE195AFEE752DF502AD4295AB0C4EC8ED79F5B0FDC5FF85B98C8BC512F0F11A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 78,
+      "name": "flexmark-html2md-converter-0.64.8.jar",
+      "sha256": "3F24A90A8FEDD6708F06BE72BBC9F5F5211ABC49C35EE95918CE7B0B41651E62",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 79,
+      "name": "flexmark-jira-converter-0.64.8.jar",
+      "sha256": "CCC1C3A9659A104B75A53A2321E9C1D4CEDB05ACD867D4366D8B8E1647BD37DD",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 80,
+      "name": "flexmark-pdf-converter-0.64.8.jar",
+      "sha256": "2EFACBA4C37D4736F00FC35CD5685F8F00B83DB9B3C80CA5602EDA2FB9D2511C",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 81,
+      "name": "flexmark-profile-pegdown-0.64.8.jar",
+      "sha256": "1EF21E536299C25C040F26FF9B229FDEEF24C3661C6C371BC2B9462227652426",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 82,
+      "name": "flexmark-util-0.64.8.jar",
+      "sha256": "1E24C891DAC9532BB722BE7122C7026FB47868C3DE36C02400EED8E9AD535727",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 83,
+      "name": "flexmark-util-ast-0.64.8.jar",
+      "sha256": "A5342F644C6A5F37D502F225C3A0CB699C263621C82E720D9C08EBA5A9F3B8D3",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 84,
+      "name": "flexmark-util-builder-0.64.8.jar",
+      "sha256": "AFB9C88D9F652451E75F1AB069AD7DDD791D712EB211C51D8D2A83494240875D",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 85,
+      "name": "flexmark-util-collection-0.64.8.jar",
+      "sha256": "031FF01408D0F54C6235DB18D451DC6E6B15B859B0EC1E40FF3429A82375082A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 86,
+      "name": "flexmark-util-data-0.64.8.jar",
+      "sha256": "83CEB5989AB0205054BF1B42446F55CB6DA14C10AA7C2BDA05D6A2504670F353",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 87,
+      "name": "flexmark-util-dependency-0.64.8.jar",
+      "sha256": "E41ADB5E8144699B61B78D50EB004EEB7DE84F90C4C63626609E6CEE5EA28B42",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 88,
+      "name": "flexmark-util-format-0.64.8.jar",
+      "sha256": "6C9AC87686474EDF0117B3F838D9DCB3B965FA72BE4998D2177B598013679F73",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 89,
+      "name": "flexmark-util-html-0.64.8.jar",
+      "sha256": "5B19E6506AFF7913C74AD725AF7C2B8A9F23958E6324BF0710C5A645A4663017",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 90,
+      "name": "flexmark-util-misc-0.64.8.jar",
+      "sha256": "74472CA81A9080E51EA1A4F11C270898E3D6C242C92275FAB47EB993806C8F2B",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 91,
+      "name": "flexmark-util-options-0.64.8.jar",
+      "sha256": "2489F41E9CAF1D9F8061833B311B25403925CBB631FFF2B8C069192804D6FC88",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 92,
+      "name": "flexmark-util-sequence-0.64.8.jar",
+      "sha256": "6E22976FE4E9B8DE94FD529991ECB2D79CC482AAD94985367470A93BE1D82631",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 93,
+      "name": "flexmark-util-visitor-0.64.8.jar",
+      "sha256": "D9B3002A833A078C45E139568B306DAB0AC117FF9046C6A1F9E180C0154563FC",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 94,
+      "name": "flexmark-youtrack-converter-0.64.8.jar",
+      "sha256": "06E556491D36876C1D7EB66B1300263A4E774C1541B9CFFC6946F541DF38A9B6",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 95,
+      "name": "fontbox-3.0.0.jar",
+      "sha256": "6DCC4237AB52BE066C9641CB4C49CA09CEB879B2D7D08AD6BFE4237222CB90B7",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 96,
+      "name": "gdx-1.13.5.jar",
+      "sha256": "045207DD3E582360B487C60EFA99E104E0ECDE64D3FDDCAB394757537D1620DB",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 97,
+      "name": "gdx-backend-lwjgl-1.13.5.jar",
+      "sha256": "74E60B25ED8CAD0891F9BE32131C738DEEE8F399C54508A761C2A0B41C27CEF9",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 98,
+      "name": "gdx-backend-lwjgl3-1.13.1.jar",
+      "sha256": "963D49A2846D294D13A5BEB2D9A8E51BD7D32FAC78A35BFECA23EBF8F1EC2D64",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 99,
+      "name": "gdx-freetype-1.13.5.jar",
+      "sha256": "485E825E82BB40A8F32BB1E223E69C08D11DF214FB56DAD2F9BBFA57632E0087",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 100,
+      "name": "gdx-freetype-platform-1.13.5-natives-desktop.jar",
+      "sha256": "AD7ABF745E09A2F7568EA6B57C52282D6DA47E118A036412012724469972B422",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 101,
+      "name": "gdx-jnigen-loader-2.5.2.jar",
+      "sha256": "DF81F23CFD6785C52D35E108EEAA3930F559D4D2770A6102E75CA7BFA6F9F27A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 102,
+      "name": "gdx-platform-1.13.5-natives-desktop.jar",
+      "sha256": "DC37A16FBB6D83690C90ACD118CFBFCE10B652DBD1559E30B4B9354215604AE8",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 103,
+      "name": "gdx-video-1.3.3.jar",
+      "sha256": "FBB04E0A3C5AFF9AB49BD267189078AAE6D8007FAFC5FEECE12E93F422CAB4A7",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 104,
+      "name": "gdx-video-desktop-1.3.3.jar",
+      "sha256": "525F88E596156FD07783B268F670CB0A64DE7C48DDB6D42E9F9D0E4F1DC2EA58",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 105,
+      "name": "gdx-video-lwjgl3-1.3.3.jar",
+      "sha256": "A2464209B7ED2A4E8E71B1C09EA7EE1081DE31E5BBA407020DF4C99CB153E2C0",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 106,
+      "name": "gluegen-rt-2.5.0-natives-android-aarch64.jar",
+      "sha256": "345C77DBC2DBB94A5C57039535F3E9D64D0B4EA172552D65BF08B224A69D84A7",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 107,
+      "name": "gluegen-rt-2.5.0-natives-linux-aarch64.jar",
+      "sha256": "1AE407F984337249E7CD9BF1F1E163773BE05528B5562ECA061BCCF634B10DAF",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 108,
+      "name": "gluegen-rt-2.5.0-natives-linux-amd64.jar",
+      "sha256": "6D998D0C1F04F103894B769049086124505063CEA86A82896194BB53C88B040A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 109,
+      "name": "gluegen-rt-2.5.0-natives-linux-armv6hf.jar",
+      "sha256": "4932F5FB427F4C06A5FD03B38543EA02199563C417F074B58137FA2564A544DD",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 110,
+      "name": "gluegen-rt-2.5.0-natives-macosx-universal.jar",
+      "sha256": "3DBD5D054F108C3F8C0C07281E6E3494B85B89B0D8B3F0FBEF4BF6C41CA254EC",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 111,
+      "name": "gluegen-rt-2.5.0-natives-windows-amd64.jar",
+      "sha256": "A4F039E2FA9D616BE9F26284FFD6AFE5FAE26D521D21F28126E5EAA073F8A438",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 112,
+      "name": "gluegen-rt-2.5.0.jar",
+      "sha256": "3620C18536A8671FCB1C595D7448E9D31226B824117AF6A4C6D45C657F4DABE3",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 113,
+      "name": "gluegen-rt-main-2.5.0.jar",
+      "sha256": "CC114F4C0B29B2FE4D06A5C7931838814452A04CC9789E27B21AB05D3541C107",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 114,
+      "name": "graal-sdk-21.2.0.jar",
+      "sha256": "EF900B2FB59AEAD2847974D5563DA79D5B13B5EB8C0DBF203FE5CD9A69E5C4AB",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 115,
+      "name": "graphics2d-0.32.jar",
+      "sha256": "37F8F387395F96C214AC44F7475C7A2E1F832DFC1DE289A3610E0FFBF728F679",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 116,
+      "name": "gson-2.13.1.jar",
+      "sha256": "94855942D4992F112946D3DE1C334E709237B8126D8130BF07807C018A4A2120",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 117,
+      "name": "guava-33.0.0-jre.jar",
+      "sha256": "F4D85C3E4D411694337CB873ABEA09B242B664BB013320BE6105327C45991537",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 118,
+      "name": "handlebars-4.4.0.jar",
+      "sha256": "1D4056A82677C75A2D65A33CEEA8D99D9E95B2E93F30BCCA4EF901C7E3831EE1",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 119,
+      "name": "handlebars-helpers-4.4.0.jar",
+      "sha256": "2AF117E4788DD48B6EFB12F87552B355D80FCEF09C1573A11960E2E67EBC6113",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 120,
+      "name": "icu4j-72.1.jar",
+      "sha256": "3DF572B240A68D13B5CD778AD2393E885D26411434CD8F098AC5987EA2E64CE3",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 121,
+      "name": "imageio-batik-3.12.0.jar",
+      "sha256": "EE6FE4F01DC558748AECDCD9454B83C252071DF807E88ADDB948C33C376918D2",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 122,
+      "name": "imageio-bmp-3.12.0.jar",
+      "sha256": "C82EE1C28CD0F2E9712257C942E9966E924A8844EB434734D11E2AC844B137DF",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 123,
+      "name": "imageio-core-3.12.0.jar",
+      "sha256": "34C6F91BF3B217ED0115BCE8283238FBD0264562AA682B4226A3960D0EDE9815",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 124,
+      "name": "imageio-jpeg-3.12.0.jar",
+      "sha256": "FC62F5D7DF04D1AF27DC7E5B74EA5F93C23B1013064DDD4E74879D709A9D859E",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 125,
+      "name": "imageio-metadata-3.12.0.jar",
+      "sha256": "797D026B67D07E6D5EB00A1AB53A55ACAAB6F80A71C5EE325572093EB90C0CAA",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 126,
+      "name": "imageio-psd-3.12.0.jar",
+      "sha256": "E491D1576F517E827B405EA40E2C4F0AD80DDD9F19F0DD5386CEEE8D4E3806B0",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 127,
+      "name": "imageio-tga-3.12.0.jar",
+      "sha256": "B9B6A82EE7AC2727DA1740E4D77FCCC65E1CEFDA53D552BBCD2BA446853DB565",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 128,
+      "name": "imageio-tiff-3.12.0.jar",
+      "sha256": "01AC6381DE2C95603CB3C15C3B1396E28F7C3DF10A9FF55B017C36663A9DB455",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 129,
+      "name": "j2objc-annotations-2.8.jar",
+      "sha256": "F02A95FA1A5E95EDB3ED859FD0FB7DF709D121A35290EFF8B74DCE2AB7F4D6ED",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 130,
+      "name": "jai-imageio-core-1.4.0.jar",
+      "sha256": "8AD3C68E9EFFFB10AC87FF8BC589ADF64B04A729C5194C079EFD0643607FD72A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 131,
+      "name": "jai-imageio-jpeg2000-1.4.0.jar",
+      "sha256": "07FB6E3A3040122B846C5E52520033175C3251E2EC8830DF82F87CB21F388BB1",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 132,
+      "name": "java-gui-forms-rt-241.12019.jar",
+      "sha256": "A036A011963F0D7870AC6A0AC16C56C6841F35DC4D75B99EE008ECA2E8386578",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 133,
+      "name": "Java-WebSocket-1.6.0.jar",
+      "sha256": "EAE29213E4F16515639C28957200F011B3967FFFCADA1962CF0255D24919C22F",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 134,
+      "name": "javafx-base-22-win.jar",
+      "sha256": "CA376AF5CCF34BCAEE9A5BB693F0610209D45618DBAC84461F9A72E942642887",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 135,
+      "name": "javafx-base-22.jar",
+      "sha256": "E05DBD24957A6ADDAA68622180CC02D631DBD77584406D2E0CDB2B4481D38E95",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 136,
+      "name": "javafx-controls-22-win.jar",
+      "sha256": "6E59F258C7D941EA46FFEF313550CF3AF0AD8C53E1E7714A72CDF10956DEEA46",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 137,
+      "name": "javafx-controls-22.jar",
+      "sha256": "F1224BE203E2825C493CF05F82A777B7BDE547B816FA9F6FC76433532484D93B",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 138,
+      "name": "javafx-fxml-22-win.jar",
+      "sha256": "FC0F513A51FE6A4BBB2469E9A2290A60F83AA212BB56FDB0B7CAAA87BC2A4F8F",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 139,
+      "name": "javafx-graphics-22-win.jar",
+      "sha256": "801DD61D071A0ACCC63B589BCD5391C1C1751F229D43D3E881BB0A4629E27E87",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 140,
+      "name": "javafx-graphics-22.jar",
+      "sha256": "9C57D4615AED90FCED2A2D589026ECA98714C19679C1E5EBCEFAB03974193766",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 141,
+      "name": "javafx-media-22-win.jar",
+      "sha256": "E30B9B5C7B28B1AFE45130C0E36407FA9F63C45BCE15E2685A40E7C619B761B1",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 142,
+      "name": "javafx-media-22.jar",
+      "sha256": "F763C7A8D746B5704988BB390BF93705C6278FE95AC06B0DF8117AEEE2E6ADB7",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 143,
+      "name": "javafx-swing-22-win.jar",
+      "sha256": "21B809DC5721161552DC2A85B62EB4BA35F8BCC02E2EC787AFAEC0398CD72042",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 144,
+      "name": "javafx-web-22-win.jar",
+      "sha256": "47F4E737D4FF1D9FD9CB0D27730CEC130C7192D08393F569B3053D9AB97CD9D3",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 145,
+      "name": "javaosc-core-0.2.jar",
+      "sha256": "D5F3DE3241C1C360976CB97D6255EAE5E309768D394FF3F4894730A6BB5EBA0E",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 146,
+      "name": "javassist-3.28.0-GA.jar",
+      "sha256": "57D0A9E9286F82F4EAA851125186997F811BEFCE0E2060FF0A15A77F5A9DD9A7",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 147,
+      "name": "javatuples-3.0.jar",
+      "sha256": "33780A5B4253E287E0B9E2A644E57BC1372BE1A3BC50187D7078E4294883508C",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 148,
+      "name": "jcabi-log-0.24.3.jar",
+      "sha256": "8EC8DDBA23B8D0F5CB63F5AE3258948DBDA5DED4E7563B497DC1C297A49BF1EA",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 149,
+      "name": "jcabi-xml-0.33.5.jar",
+      "sha256": "EFD3D041F12A08B5C73E6A2D8EF7A5E2FED8E0EEA04619916765938933B25543",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 150,
+      "name": "jgrapht-core-1.5.2.jar",
+      "sha256": "DFA596E9F0D0838F1B5E81DD0CD60E3A76C2C290AC25A0A029FFDE58CF5E4C14",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 151,
+      "name": "jheaps-0.14.jar",
+      "sha256": "49A9898DA3758659388F1333C53CCADB6FBD142A7D18AA7B1A33577090684279",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 152,
+      "name": "jide-common-3.7.9.jar",
+      "sha256": "3FC99A36F396E684F7C4C2797CCD28527CFC017B569D866DE466E659C729ECE6",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 153,
+      "name": "jide-components-3.7.9.jar",
+      "sha256": "C74CBE8415153755568A9809CC8F687A56914480E4F865C1AD306491CD4F6B62",
+      "manifestClassPath": [
+        {
+          "name": "jide-common.jar",
+          "expected": "absent"
+        }
+      ]
+    },
+    {
+      "ordinal": 154,
+      "name": "jide-dialogs-3.7.9.jar",
+      "sha256": "427756DC65B8868F7422EF34E138FC83B1BD06ECF60BD6D0DE1BA951CC50A6D2",
+      "manifestClassPath": [
+        {
+          "name": "jide-common.jar",
+          "expected": "absent"
+        }
+      ]
+    },
+    {
+      "ordinal": 155,
+      "name": "jide-dock-3.7.9.jar",
+      "sha256": "61E2B5A65BF62C20CAB30AD281CD3DE8CE60238C31491517E1F8B58DB79EA98E",
+      "manifestClassPath": [
+        {
+          "name": "jide-common.jar",
+          "expected": "absent"
+        }
+      ]
+    },
+    {
+      "ordinal": 156,
+      "name": "jide-editor-3.7.9.jar",
+      "sha256": "052A9DC8521BF7F2396F46357E79636BB43A74461F714B1AC4B6A7A9E750BF68",
+      "manifestClassPath": [
+        {
+          "name": "jide-common.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "jide-grids.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "jide-components.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "jide-shortcut.jar",
+          "expected": "absent"
+        }
+      ]
+    },
+    {
+      "ordinal": 157,
+      "name": "jide-grids-3.7.9.jar",
+      "sha256": "2484F3A37AF35A0349311DFB8BC0124F4D023168187DE4A8BA3920EFE501AD8D",
+      "manifestClassPath": [
+        {
+          "name": "jide-common.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "poi-3.17.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "poi-ooxml-3.17.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "lucene-analyzers-common-4.10.2.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "lucene-queryparser-4.10.2.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "lucene-core-4.10.2.jar",
+          "expected": "absent"
+        }
+      ]
+    },
+    {
+      "ordinal": 158,
+      "name": "jide-properties-3.7.9.jar",
+      "sha256": "D11F0A20E4751E13B9FC0736F0624F4BF668D92D73D5783FBB88439A3FE77498",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 159,
+      "name": "jide-shortcut-3.7.9.jar",
+      "sha256": "23DC86D7D7BF7025A1938EECE894FD4445FDA7D8FA0D4389D07131BD6B06C685",
+      "manifestClassPath": [
+        {
+          "name": "jide-common.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "jide-components.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "jide-grids.jar",
+          "expected": "absent"
+        }
+      ]
+    },
+    {
+      "ordinal": 160,
+      "name": "jinput-2.0.5.jar",
+      "sha256": "79B5A4F5829E1A49A415711F7FB8EB5B9AD22DEFA72929FDA2DA96EC30D3F018",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 161,
+      "name": "jinput-platform-2.0.5-natives-linux.jar",
+      "sha256": "1AB4D194277816B6105253D224C8C69F1B6D720690EFE7C85F3CE884F0EA273D",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 162,
+      "name": "jinput-platform-2.0.5-natives-osx.jar",
+      "sha256": "171024B00F9A743B92388B48733DC30FD3F6D3A7DA4F66F9821531FBCF1AA074",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 163,
+      "name": "jinput-platform-2.0.5-natives-windows.jar",
+      "sha256": "24AFBD5E1FAB17DA57D16A4D3F19D53F36155EF46A9976484201A4BB9722287F",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 164,
+      "name": "jlayer-1.0.1-gdx.jar",
+      "sha256": "AABCDEDC2E3FA41C4E138870523D743337F189931080630BA1A2285538CD00FB",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 165,
+      "name": "jogl-all-2.5.0-natives-android-aarch64.jar",
+      "sha256": "338FF89BCF4BFD34C325239803DA3E041E1998F50DB86098CD5489A174F093B5",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 166,
+      "name": "jogl-all-2.5.0-natives-linux-aarch64.jar",
+      "sha256": "E4B9E015A91FE5229D3D53848E28B86700A90FABD8E5FE85796F6B1D49B4266E",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 167,
+      "name": "jogl-all-2.5.0-natives-linux-amd64.jar",
+      "sha256": "E97850F290D8E44BA07FA0500D7A071FF444209099F0372DF3DBA707CBA3DDC1",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 168,
+      "name": "jogl-all-2.5.0-natives-linux-armv6hf.jar",
+      "sha256": "B5080C422779EF8050A6A024ECEF805BCACFD55A7D4D4E3F6FC5D70E29D8FB8B",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 169,
+      "name": "jogl-all-2.5.0-natives-macosx-universal.jar",
+      "sha256": "032E56167443A80F9F4477FBEEF255E59988C6CD5237A151B948BDE4BCB7C80C",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 170,
+      "name": "jogl-all-2.5.0-natives-windows-amd64.jar",
+      "sha256": "CE0B755F6BC0EEEFD386539E72D13E4D8E96E1F086CA222F8A02E11320032142",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 171,
+      "name": "jogl-all-2.5.0.jar",
+      "sha256": "245717CCEABCA264A210A899F8839D47BD127F50F80892EAD2277DD89CBCD301",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 172,
+      "name": "jogl-all-main-2.5.0.jar",
+      "sha256": "CC114F4C0B29B2FE4D06A5C7931838814452A04CC9789E27B21AB05D3541C107",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 173,
+      "name": "jorbis-0.0.17.jar",
+      "sha256": "E067F29A3701426B67ED973036949C6E58CA5BB53EEF7240B2E71E286D252A9E",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 174,
+      "name": "js-21.2.0.jar",
+      "sha256": "F7120535283813542889E91175A6F9B0B0FB1C63C8BADFF9B82F1F9E548C81EA",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 175,
+      "name": "js-scriptengine-21.2.0.jar",
+      "sha256": "2197A9143885967CC9B8471E9075C92CE4D5B2DAF2FD00279B1280EE473E6AF1",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 176,
+      "name": "json-path-2.9.0.jar",
+      "sha256": "11A9EE6F88BB31F1450108D1CF6441377DEC84ACA075EB6BB2343BE157575BEA",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 177,
+      "name": "json-smart-2.5.2.jar",
+      "sha256": "4FBDEDB0105CEDC7F766B95C297D2E88FB6A560DA48F3BBAA0CC538EA8B7BF71",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 178,
+      "name": "jsoup-1.17.2.jar",
+      "sha256": "F60B33B38E9D7AC93EAAA68A6C70F706BB99036494B2E2ADD2BFEE11D09AC6F5",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 179,
+      "name": "jsr305-3.0.2.jar",
+      "sha256": "766AD2A0783F2687962C8AD74CEECC38A28B9F72A2D085EE438B7813E928D0C7",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 180,
+      "name": "jsvg-1.4.0.jar",
+      "sha256": "2F1EA19FB9611CCA2F7D0686A9B0313CB0DF8CDCBA073DF574B5CD1A6C8A86A2",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 181,
+      "name": "jts-core-1.19.0.jar",
+      "sha256": "DBB8644CF324123D06C27AA982F570811E10B4CB1F2AEF893B00DE237D33EFC0",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 182,
+      "name": "jutils-1.0.0.jar",
+      "sha256": "C3334FF39CF0AB3B54925619101054C90098B7C733B1E7834C7B75E4C41E84A5",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 183,
+      "name": "kotlin-stdlib-1.9.10.jar",
+      "sha256": "55E989C512B80907799F854309F3BC7782C5B3D13932442D0379D5C472711504",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 184,
+      "name": "kotlin-stdlib-common-1.9.10.jar",
+      "sha256": "CDE3341BA18A2BA262B0B7CF6C55B20C90E8D434E42C9A13E6A3F770DB965A88",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 185,
+      "name": "kotlin-stdlib-jdk7-1.9.10.jar",
+      "sha256": "AC6361BF9AD1ED382C2103D9712C47CDEC166232B4903ED596E8876B0681C9B7",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 186,
+      "name": "kotlin-stdlib-jdk8-1.9.10.jar",
+      "sha256": "A4C74D94D64CE1ABE53760FE0389DD941F6FC558D0DAB35E47C085A11EC80F28",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 187,
+      "name": "languagesupport-3.3.0.jar",
+      "sha256": "939C332D88E11B9D8364A6DBDD791DE26A467E70E01FFD5F420F4909E76F7608",
+      "manifestClassPath": [
+        {
+          "name": "rsyntaxtextarea.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "autocomplete.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "rhino-1.7.14.jar",
+          "expected": "locked-companion"
+        }
+      ]
+    },
+    {
+      "ordinal": 188,
+      "name": "libgdx-jogl-backend-becdde406e.jar",
+      "sha256": "FC6816667EA88DA0E750F569CD7237B0AA3D913C439911487EBB483FB9AAA00B",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 189,
+      "name": "listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar",
+      "sha256": "B372A037D4230AA57FBEFFDEF30FD6123F9C0C2DB85D0ACED00C91B974F33F99",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 190,
+      "name": "log4j-1.2-api-2.24.3.jar",
+      "sha256": "D541EBD1316F53374991E836AD52F32C11BF465CB6672D397F0444814528EF8B",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 191,
+      "name": "log4j-api-2.24.3.jar",
+      "sha256": "5B4A0A0CD0E751DED431C162442BDBDD53328D1F8BB2BAE5FC1BBEEE0F66D80F",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 192,
+      "name": "log4j-core-2.24.3.jar",
+      "sha256": "7EB4084596AE25BD3C61698E48E8D0AB65A9260758884ED5CBB9C6E55C44A56A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 193,
+      "name": "log4j-jul-2.24.3.jar",
+      "sha256": "E76B925CD6E70A82364A8059E06DB30312B74689FF4650104A755BAFF93710D5",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 194,
+      "name": "lwjgl-2.9.3.jar",
+      "sha256": "527D509F60132E5B2653C7FC0F8CF299D6F698F4A8013342BEF47705DC57ED3F",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 195,
+      "name": "lwjgl-3.3.3-natives-linux-arm32.jar",
+      "sha256": "70D3F748D45AC135832A9955EA519CA6FED3AA7D1D47EB6747CB87936846C941",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 196,
+      "name": "lwjgl-3.3.3-natives-linux-arm64.jar",
+      "sha256": "397A79A5D8907286D4018D026CBC37358C53BBB6AABC3A1534F19FF23B7F8558",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 197,
+      "name": "lwjgl-3.3.3-natives-linux.jar",
+      "sha256": "E663738C519A06F6D659882FA8E4E09AF7F10E921929EE5CC54A7587F62ED4C9",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 198,
+      "name": "lwjgl-3.3.3-natives-macos-arm64.jar",
+      "sha256": "50AC9CA09E59F051DCACF4DC0B2145E9E916E6AB14633B75694231BFE59314A8",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 199,
+      "name": "lwjgl-3.3.3-natives-macos.jar",
+      "sha256": "0294EE4E2DD7EF6BEFAFFAFC0BB99A2A89B76070B5CD8302F3D75624B6786D03",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 200,
+      "name": "lwjgl-3.3.3-natives-windows-x86.jar",
+      "sha256": "22A22338262554EB5E133C8441DEEEDAC84DA082EB3BAC84D032DA4FAF369749",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 201,
+      "name": "lwjgl-3.3.3-natives-windows.jar",
+      "sha256": "5EE63A19187EFE5BB8747FD24F7B13257DB348DF5AD641113A3695E43F213959",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 202,
+      "name": "lwjgl-3.3.3.jar",
+      "sha256": "DC9C7B2D48E8396D68895F8902FFA01E46253DE44DFE927533FF09457EBFEEC4",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 203,
+      "name": "lwjgl-glfw-3.3.3-natives-linux-arm32.jar",
+      "sha256": "DD9D4D6714FC9359D47DDA0D47C1D8C8BBE49901B7F77C23FCA7A9C9BFC29858",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 204,
+      "name": "lwjgl-glfw-3.3.3-natives-linux-arm64.jar",
+      "sha256": "CC6139C83F799D0E1484EA4C201C8CE6D57C8C7A244A5217116A806B1EB4179B",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 205,
+      "name": "lwjgl-glfw-3.3.3-natives-linux.jar",
+      "sha256": "B8306062B17741F34269088751421F1AC21A597BFBBD0C6C61226301CDE744B8",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 206,
+      "name": "lwjgl-glfw-3.3.3-natives-macos-arm64.jar",
+      "sha256": "B9451D67BC17C906FB8282A5522F258B022F30569E0B62DA001D590A17B45E19",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 207,
+      "name": "lwjgl-glfw-3.3.3-natives-macos.jar",
+      "sha256": "A89B55362AEC9E5A3BBD1364601BB85B147DB6BAE68891CA9A232D6CFB2D55EC",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 208,
+      "name": "lwjgl-glfw-3.3.3-natives-windows-x86.jar",
+      "sha256": "9646555D405F0D2A3A9576B506F57C1632AF64F69A8AE58CB0448AE04A9C7824",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 209,
+      "name": "lwjgl-glfw-3.3.3-natives-windows.jar",
+      "sha256": "98155B451DFC6F585089DEC77A12F9C05789C4DCEB8DA472F9D308160101A70D",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 210,
+      "name": "lwjgl-glfw-3.3.3.jar",
+      "sha256": "BEDC757FD2B1B255146DB26B74B9CBD1FCF5644B89B47B104FA721C741604259",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 211,
+      "name": "lwjgl-jemalloc-3.3.3-natives-linux-arm32.jar",
+      "sha256": "E4833FC2621E2E73020573E629970920F1CD1DF984FE1C9CEDBB3348DCC3786F",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 212,
+      "name": "lwjgl-jemalloc-3.3.3-natives-linux-arm64.jar",
+      "sha256": "E383D5241C0D47F4012A753E0BFFFE45AFC30D006219B9BD8903756A103789B5",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 213,
+      "name": "lwjgl-jemalloc-3.3.3-natives-linux.jar",
+      "sha256": "4E4A13D7015D42605BBCF7EF9FAEAD46DEAC6409E4377A8ED4AEA815F14634B3",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 214,
+      "name": "lwjgl-jemalloc-3.3.3-natives-macos-arm64.jar",
+      "sha256": "63956EA246FF64AAA9CE0E1D6E3CCAD686CFBF937D1FCD6CB8D5F44F6382160C",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 215,
+      "name": "lwjgl-jemalloc-3.3.3-natives-macos.jar",
+      "sha256": "2024DAA5C6AA4078664148B7390FB8B231F2370EA0E17D407894DBA7E9E564EC",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 216,
+      "name": "lwjgl-jemalloc-3.3.3-natives-windows-x86.jar",
+      "sha256": "D9B4E06E2A84205583FB05440D2238385A91CB01A060DDB1D376223AE225F14A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 217,
+      "name": "lwjgl-jemalloc-3.3.3-natives-windows.jar",
+      "sha256": "9949C8E49998BD0C878D842884011F1383E2851005091E0B2BCF7B7671B848EB",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 218,
+      "name": "lwjgl-jemalloc-3.3.3.jar",
+      "sha256": "E99E31269E6678A4BFC62EF24C50A481C01CBDD004861ECE9A59BA12768C6516",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 219,
+      "name": "lwjgl-openal-3.3.3-natives-linux-arm32.jar",
+      "sha256": "C725D17E1E4626C7F43B6F4D08A467496E091025E71F19F4FB1F3137C4DA6E67",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 220,
+      "name": "lwjgl-openal-3.3.3-natives-linux-arm64.jar",
+      "sha256": "ABF392487B3587DA89B655250008DF4A360A2FD5E1EE00ABD61F7F52915205A1",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 221,
+      "name": "lwjgl-openal-3.3.3-natives-linux.jar",
+      "sha256": "9030FED928A71EAC2FDF4CE1643CC4EC724D8710E3B437BDCE750BDC9E982B2A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 222,
+      "name": "lwjgl-openal-3.3.3-natives-macos-arm64.jar",
+      "sha256": "3992463A16A8DF19F63117B0883EAD0ED928DD4DF017F55B5E4E12B7A270489A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 223,
+      "name": "lwjgl-openal-3.3.3-natives-macos.jar",
+      "sha256": "8264AE32AC9F413C4F4501863C5F6E7576A6FDABDC5D052D3281BBACC3377F1D",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 224,
+      "name": "lwjgl-openal-3.3.3-natives-windows-x86.jar",
+      "sha256": "852CA4E36B1FDFDD3EFB6CE42F08B7D0F957B04C4BCFBD78057B0C799F399231",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 225,
+      "name": "lwjgl-openal-3.3.3-natives-windows.jar",
+      "sha256": "E3DA7C3DB25C81DB8D425EF1E3DBFA15000B040D669F008B0813C94333AC96C8",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 226,
+      "name": "lwjgl-openal-3.3.3.jar",
+      "sha256": "AE0E82767CACF08921F578FBA9D84753DDEB00CEADA0510A2B4A882BE28FBF95",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 227,
+      "name": "lwjgl-opengl-3.3.3-natives-linux-arm32.jar",
+      "sha256": "05B1A25C3FB722975AA3BF2C88843723DA6E1059A192D568DDEFC01A457FAA47",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 228,
+      "name": "lwjgl-opengl-3.3.3-natives-linux-arm64.jar",
+      "sha256": "0B2B75327D47451634123348D55503AE03E51551B0C8879AE90C8E4B4E1A4F9C",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 229,
+      "name": "lwjgl-opengl-3.3.3-natives-linux.jar",
+      "sha256": "D823A92C6A2810B5112DA304DCC6ABCD4CB102706F74F7E934A223CEA2051250",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 230,
+      "name": "lwjgl-opengl-3.3.3-natives-macos-arm64.jar",
+      "sha256": "F1B3F1DE83F973ABAE3A4BC32DB5B229AE5D55CC80DBBC5F7C841812FE20B5FE",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 231,
+      "name": "lwjgl-opengl-3.3.3-natives-macos.jar",
+      "sha256": "4C1073D0E5AE99966D0EF1D6A7795758476D247D930FDC5EC1865E38CB847CCE",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 232,
+      "name": "lwjgl-opengl-3.3.3-natives-windows-x86.jar",
+      "sha256": "9D99D203DE4E31286CAE753A1DFB981367C93734F1944644BA71BE521B3AF2CC",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 233,
+      "name": "lwjgl-opengl-3.3.3-natives-windows.jar",
+      "sha256": "F45E5F60596B03B2E3D8B98A123C855EBD0B5154C8155DC2A56B890CCC907477",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 234,
+      "name": "lwjgl-opengl-3.3.3.jar",
+      "sha256": "5062DA750E5F7EC89E27E8B67B7D40FA8C4B16890159E35F828116CE6C8ECA1E",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 235,
+      "name": "lwjgl-platform-2.9.3-natives-linux.jar",
+      "sha256": "BDE1C15125D668F4A1A2BE996C8E4CC1B299748803FE8FE9CD367D4DFA4C052A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 236,
+      "name": "lwjgl-platform-2.9.3-natives-osx.jar",
+      "sha256": "A7E07294DA3EB6F6747C2EDD4CC43F8936A0AA1B8C6BE5652E8BEC62045619EC",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 237,
+      "name": "lwjgl-platform-2.9.3-natives-windows.jar",
+      "sha256": "7D4DD95BEE064D91E1110918B0A7F63A5294E2FD9A48833A13D37D68C9C06D23",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 238,
+      "name": "lwjgl-stb-3.3.3-natives-linux-arm32.jar",
+      "sha256": "FD6603A416AE50926203157B6A340E88F5FAD06C808EF41CB035017139FE2F3C",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 239,
+      "name": "lwjgl-stb-3.3.3-natives-linux-arm64.jar",
+      "sha256": "17F0CF1B8E522EEA6B4B97C19070B39E54F5F87ED84FB89585747E40F905E1DB",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 240,
+      "name": "lwjgl-stb-3.3.3-natives-linux.jar",
+      "sha256": "C4489068DDC6DC44B103071943F801A2D076634D4B74DB470927F84A308219E1",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 241,
+      "name": "lwjgl-stb-3.3.3-natives-macos-arm64.jar",
+      "sha256": "B1F65875FD9DDD28097BE6076029E2B8FAB5EBC1626E21CEF761611DFCA715C2",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 242,
+      "name": "lwjgl-stb-3.3.3-natives-macos.jar",
+      "sha256": "32937A352DB4BAC3E92AA1BBDAE2988A958E4B907AB5B557764CBA82DB20BA97",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 243,
+      "name": "lwjgl-stb-3.3.3-natives-windows-x86.jar",
+      "sha256": "46424E45459733B26C4A7B0DD2695209CB6938DAFA3A9012C6A5682C94A2C40E",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 244,
+      "name": "lwjgl-stb-3.3.3-natives-windows.jar",
+      "sha256": "D12AB866FE1169E924AC5B4D6BB7767AE7842A9FC8652798682C0069BB73FCF2",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 245,
+      "name": "lwjgl-stb-3.3.3.jar",
+      "sha256": "0CFF7AA46EA9D70FCC20857015293EA80FBF21ADCAC34600C84DA9B81A44CA93",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 246,
+      "name": "maptool-builtin-addons-1.3.jar",
+      "sha256": "703BBA0AB03E01ECD8E7587BCBDE28FE0076C4C73A33D9BB204415BE912E06E6",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 247,
+      "name": "maptool-resources-1.6.0.jar",
+      "sha256": "550243375679109D628448782501ACD321B16202A619EB9D29A75560A09B0FC2",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 248,
+      "name": "miglayout-core-11.3.jar",
+      "sha256": "B420E2D42A2DE60A97E0EC826E9A46B970D694711729C47A60B8960551B6494B",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 249,
+      "name": "miglayout-swing-11.3.jar",
+      "sha256": "2EF1E358777566FC21B3EAE89B65124100E677DEC8DA0889A3C0676522EE0DF0",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 250,
+      "name": "mx4j-impl-2.1.1.jar",
+      "sha256": "7C6369F9BC923FB3F64FD0C73710B15234563655FFA2063AFEA249BAC900B855",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 251,
+      "name": "mx4j-jmx-2.1.1.jar",
+      "sha256": "BC4239668AAF13FCE5B4832DE41FD2170DAD2EE8E9E323CBB33D6D948DB24870",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 252,
+      "name": "mx4j-remote-2.1.1.jar",
+      "sha256": "6843AE9B2A73687932949962CBF56BDEFD559928B85EEC5786205F681CA6D430",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 253,
+      "name": "mxparser-1.2.2.jar",
+      "sha256": "AEEEE23A3303D811BCA8790EA7F25B534314861C03CFF36DAFDCC2180969EB97",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 254,
+      "name": "nashorn-core-15.4.jar",
+      "sha256": "6F816E84DFD63A81D4EAA7829C08337BBAFF3EC683FF3BF6BBD90D017A00DC6F",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 255,
+      "name": "NoiseLib-1.0.0.jar",
+      "sha256": "BE525FCF494580D409AD0BEDB3A7C9C1945EE8E5A490F8962C70B33D49C732D4",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 256,
+      "name": "okhttp-4.12.0.jar",
+      "sha256": "B1050081B14BB7A3A7E55A4D3EF01B5DCFABC453B4573A4FC019767191D5F4E0",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 257,
+      "name": "okio-jvm-3.6.0.jar",
+      "sha256": "67543F0736FC422AE927ED0E504B98BC5E269FDA0D3500579337CB713DA28412",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 258,
+      "name": "openhtmltopdf-core-1.0.10.jar",
+      "sha256": "3E6FD2250D833D500B7CD48B7A896700D0C33BD9F77A219E820493B01566EDA3",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 259,
+      "name": "openhtmltopdf-pdfbox-1.0.10.jar",
+      "sha256": "7DE90DF1B3ECF84E6F0DAF808D724C11142007A2F22BFF1936479BF17251D31A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 260,
+      "name": "openhtmltopdf-rtl-support-1.0.10.jar",
+      "sha256": "5675C0B56D613B15446F9D0922D89781AF48F05331326A87BDB3D1775C703215",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 261,
+      "name": "org.abego.treelayout.core-1.0.3.jar",
+      "sha256": "FA5E31395C39C2E7D46ACA0F81F72060931607B2FA41BD36038EB2CB6FB93326",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 262,
+      "name": "parser-2.0.0.jar",
+      "sha256": "08277A36BEBBC53E415707452E3A78FE5640EDBBC83D5DABAAF40102F8C7889C",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 263,
+      "name": "pdfbox-3.0.0.jar",
+      "sha256": "702D5D6C4A493ED3E0E085428B5CE9E1879A15950D74077354E28AEB98767104",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 264,
+      "name": "pdfbox-debugger-3.0.0.jar",
+      "sha256": "F783D863EEE7E292CE1A85D334B87289D3D29A595477D880863720EE18AB73BA",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 265,
+      "name": "pdfbox-io-3.0.0.jar",
+      "sha256": "C72D403C1BA81FF493EE621938E7A0FC2F6BD3DE1EE2E3280BBFF91DC9E694E6",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 266,
+      "name": "pdfbox-tools-3.0.0.jar",
+      "sha256": "46B27C755F5267AEDF132BBCA6E29A5FABD7AD107C3D0499E6AAFD5C219E2CB9",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 267,
+      "name": "picocli-4.7.4.jar",
+      "sha256": "1964E89575B43AA177AA4E534946B25BDE9F3A48A9675D61D9EF7C4CA83D94B4",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 268,
+      "name": "protobuf-java-4.31.1.jar",
+      "sha256": "D60DFE7C68A0D38A248CCA96924F289DC7E1966A887EE7CAE397701AF08575AE",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 269,
+      "name": "protobuf-java-util-4.31.1.jar",
+      "sha256": "FCDC37CAC8738AE7F3A3BB4BC76F01517D16358DD3095A14F1E007D0FCC12A8C",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 270,
+      "name": "reflections-0.10.2.jar",
+      "sha256": "938A2D08FE54050D7610B944D8DDC3A09355710D9E6BE0AAC838DBC04E9A2825",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 271,
+      "name": "regex-21.2.0.jar",
+      "sha256": "7ACC33D45F172B2A6D8CEFBFDC2FA743B7BA0016E5D10A709E82B7AB77C0ADDF",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 272,
+      "name": "rhino-1.7.14.jar",
+      "sha256": "C9290B0D801BF0DBBBC44338E0F769B7650A0C5D04E6BB1AEB85775C0211B003",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 273,
+      "name": "rstaui-3.3.1.jar",
+      "sha256": "5ED3097F570077B1118C3D5CBF3E213A916FE08A84799D0ED1F9807A8EC3EB32",
+      "manifestClassPath": [
+        {
+          "name": "rsyntaxtextarea.jar",
+          "expected": "absent"
+        },
+        {
+          "name": "autocomplete.jar",
+          "expected": "absent"
+        }
+      ]
+    },
+    {
+      "ordinal": 274,
+      "name": "rsyntaxtextarea-3.6.0.jar",
+      "sha256": "BF00EC1015798EDD433C3DFADF0C34A12A395B8C010F8F9FD8EC6FF4F44EB94C",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 275,
+      "name": "sentry-7.22.5.jar",
+      "sha256": "369F2BE2476AFC262D554E46C35F71EBFD4C999544CF80DE6A79D2B12BBA9851",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 276,
+      "name": "sentry-log4j2-7.22.5.jar",
+      "sha256": "19B6C2140F15774A83AD31C005467179D80BDDC7D4E44BE882CC00A079178929",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 277,
+      "name": "servicediscovery-1.0.b5.jar",
+      "sha256": "8810473AEA14512BC06323D1E08D4F07165DCCEE4695E980AF01F07120C3D49A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 278,
+      "name": "shapedrawer-2.6.0.jar",
+      "sha256": "5F50679E6303462EC9BCEA32C0F995B15E953056F33785A214DFD3700B202688",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 279,
+      "name": "slf4j-api-2.0.17.jar",
+      "sha256": "7B751D952061954D5ABFED7181C1F645D336091B679891591D63329C622EB832",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 280,
+      "name": "slf4j-simple-2.0.17.jar",
+      "sha256": "DDFEA59AC074C6D3E24AC2C38622D2D963895E17F70B38ED4BDAE4D780BE6964",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 281,
+      "name": "ST4-4.3.4.jar",
+      "sha256": "F927AC384C46D749F8B5EC68972A53AED21E00313509299616EDB73BFA15FF33",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 282,
+      "name": "tika-core-3.2.0.jar",
+      "sha256": "083229D0199B2066FEAB0BCBF41D17EA8DA3631C6187A865CDA173C910467464",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 283,
+      "name": "tinylaf-nocp-1.4.0.jar",
+      "sha256": "3385ABAB524E753A7B001E6E776A7F41F9FD67535FEE55D7F1DE9BDA922371C4",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 284,
+      "name": "truffle-api-21.2.0.jar",
+      "sha256": "79FABE9AFF5E6260AAAAA7364F50467174236F5A840724CA74D7A62E4F86C097",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 285,
+      "name": "tuio-lib-1.1.6.jar",
+      "sha256": "29E41AF0AF457ABDE2EF11A83B91C5236A9B0E11786F71F63E01F9F648324CC0",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 286,
+      "name": "upnplib-1.2.0.jar",
+      "sha256": "A7B0545BABB0A15CC82D510741C2C8892679ACB16C7EB8DA7211B7174254D6A2",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 287,
+      "name": "webp-imageio-0.2.2.jar",
+      "sha256": "65B33D440F818E075C5A45AEF74BC4D0298E49914371B434944487DDDCDE486A",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 288,
+      "name": "webrtc-java-0.9.0-windows-x86_64.jar",
+      "sha256": "AE36C816FF61F67B7844DC29B9D03A3AFD44E4FA9B20A6ADBA403072FC918923",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 289,
+      "name": "webrtc-java-0.9.0.jar",
+      "sha256": "B3C36946D4E8559D2D5030E9100C844E5D18CAA8AD0AB5984BA21AF8D9CA6DDD",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 290,
+      "name": "xml-apis-1.4.01.jar",
+      "sha256": "A840968176645684BB01AED376E067AB39614885F9EEE44ABE35A5F20EBE7FAD",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 291,
+      "name": "xml-apis-ext-1.3.04.jar",
+      "sha256": "D0B4887DC34D57DE49074A58AFFAD439A013D0BAFFA1A8034F8EF2A5EA191646",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 292,
+      "name": "xmlgraphics-commons-2.9.jar",
+      "sha256": "2EBD333AB2A624514793C336E3AF086608673286FE37BA1E639E0AC3E1B58BE2",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 293,
+      "name": "xmlpull-1.1.3.1.jar",
+      "sha256": "34E08EE62116071CBB69C0ED70D15A7A5B208D62798C59F2120BB8929324CB63",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 294,
+      "name": "xmpbox-2.0.24.jar",
+      "sha256": "27383DF2285B9E228C39F2C755ADEEBBEF774793D33C4F20F0DC99E9EBAAF673",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 295,
+      "name": "xstream-1.4.21.jar",
+      "sha256": "F56586F3DE59AE2A49430ACBC9F27942B8C5CEBEC9245C869FAE7136733333EC",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 296,
+      "name": "yasb-0.2-21012007.jar",
+      "sha256": "8DD9E51E32764174E245F37C4A6C21B6348EC25666D65C1F2A7C1FF1A5D6D514",
+      "manifestClassPath": []
+    },
+    {
+      "ordinal": 297,
+      "name": "zstd-jni-1.5.7-3.jar",
+      "sha256": "A38A4A97F1B43B878C91E0DD7F1E3D17F0E70BEEC71D95BACAF56A2F207624A3",
+      "manifestClassPath": []
+    }
+  ],
+  "acquisition": {
+    "release": "https://github.com/RPTools/maptool/releases/tag/1.18.9",
+    "assetEvidence": "https://github.com/RPTools/maptool/releases/expanded_assets/1.18.9",
+    "standalone": {
+      "url": "https://github.com/RPTools/maptool/releases/download/1.18.9/MapTool-1.18.9.jar",
+      "sha256": "23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9",
+      "status": "published-hash-matches-accepted-local-bytes"
+    },
+    "companions": {
+      "candidateUrl": "https://github.com/RPTools/maptool/releases/download/1.18.9/MapTool-1.18.9-win.zip",
+      "archiveSha256": "1C6F19F32000B496D1168DF5D3279CCA0403949C5C6527AE10786E88114BE894",
+      "status": "pending-archive-member-verification",
+      "memberPaths": null
+    }
+  },
+  "provenance": {
+    "stage": "5A",
+    "productionManifestSha256": "7AD6F7A5A10E2A785FE4722FD49A45400A63B102F44A9851627EBAE23E026EFC"
+  }
+}

@@ -44,6 +44,7 @@ gameplay assertions. See the [architecture boundary](docs/ARCHITECTURE.md#framew
 ## Repository guide
 
 - [Governance](AGENTS.md) and [development workflow](docs/DEVELOPMENT.md)
+- [Dependency lock and version resolution](docs/DISTRIBUTION.md)
 - [Architecture](docs/ARCHITECTURE.md) and [JSON-lines process interface](docs/PROTOCOL.md)
 - [Build and testing guide](docs/TESTING.md), [Java launcher reference](src/MapTool.Headless.Java/README.md), and [accepted production validation](docs/PRODUCTION-VALIDATION.md)
 - [Native technical records](docs/ARCHITECTURE.md#technical-records), [backlog](BACKLOG.md), and [milestones and provenance](CHANGELOG.md)
