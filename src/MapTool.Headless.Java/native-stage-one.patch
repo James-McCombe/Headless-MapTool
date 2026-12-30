@@ -2366,15 +2366,68 @@
  }
 --- a/net/rptools/maptool/client/functions/MacroLinkFunction.java
 +++ b/net/rptools/maptool/client/functions/MacroLinkFunction.java
-@@ -20,3 +20,2 @@
+@@ -18,7 +18,6 @@
+ import com.google.gson.JsonElement;
+ import com.google.gson.JsonObject;
  import com.google.gson.JsonPrimitive;
 -import java.awt.*;
  import java.net.URLDecoder;
-@@ -35,2 +34,3 @@
+ import java.net.URLEncoder;
+ import java.nio.charset.StandardCharsets;
+@@ -33,6 +32,8 @@
+ import net.rptools.maptool.client.functions.exceptions.AssertFunctionException;
+ import net.rptools.maptool.client.functions.json.JSONMacroFunctions;
  import net.rptools.maptool.client.macro.MacroLocationFactory;
 +import net.rptools.maptool.headless.NativeDispatch;
++import net.rptools.maptool.headless.OfflineLibraryActivation;
  import net.rptools.maptool.client.ui.commandpanel.CommandPanel;
-@@ -191,7 +191,3 @@
+ import net.rptools.maptool.client.ui.zone.renderer.ZoneRenderer;
+ import net.rptools.maptool.language.I18N;
+@@ -162,7 +163,11 @@
+       for (JsonElement ele : jsonTargets) {
+         targets.add(ele.getAsString());
+       }
+-      sendExecLink(link, defer, targets);
++      if (OfflineLibraryActivation.inCallback()) {
++        dispatchOfflineLink(link, defer, targets);
++      } else {
++        sendExecLink(link, defer, targets);
++      }
+       return "";
+     } else {
+       throw new ParserException(
+@@ -181,6 +186,28 @@
+     return sb.toString();
+   }
+ 
++  private static void dispatchOfflineLink(String link, boolean defer, Collection<String> recipients)
++      throws ParserException {
++    if (link.length() > 4096) throw NativeDispatch.rejectLocalLink("Offline macro link is too large");
++    Matcher match = MACROLINK_PATTERN.matcher(link);
++    if (!match.matches() || !match.group(1).equalsIgnoreCase("macro")
++        || !match.group(3).equalsIgnoreCase("none")
++        || !match.group(4).equalsIgnoreCase("impersonated")) {
++      throw NativeDispatch.rejectLocalLink("Offline macro link requires native format, no chat and no token");
++    }
++    String name = match.group(2);
++    String arguments;
++    try {
++      arguments = decodeLinkArguments(match.group(5));
++    } catch (IllegalArgumentException invalid) {
++      throw NativeDispatch.rejectLocalLink("Malformed offline macro link arguments");
++    }
++    // The owned offline initialization has no impersonated token or desktop selection.
++    // Run the native local evaluator before recording the disposition of any remote leg.
++    NativeDispatch.dispatchLocalLink(link, name, arguments, defer, recipients,
++        () -> evaluateLink(null, name, arguments));
++  }
++
+   /**
+    * Send the execLink to targets, either immediately or with a delay
+    *
+@@ -189,11 +216,7 @@
+    * @param targets the list of targets
+    */
    private static void sendExecLink(final String link, boolean defer, Collection<String> targets) {
 -    if (defer) {
 -      EventQueue.invokeLater(() -> sendExecLink(link, targets));
@@ -2383,6 +2436,89 @@
 -    }
 +    NativeDispatch.dispatch("execLink", defer, targets, () -> sendExecLink(link, targets));
    }
+ 
+   /**
+@@ -406,7 +429,7 @@
+     if (m.matches() && m.group(1).equalsIgnoreCase("macro")) {
+       OutputTo outputTo;
+       String macroName = "";
+-      String args = "";
++      String args;
+       Set<String> outputToPlayers = new HashSet<String>();
+ 
+       String who = m.group(3);
+@@ -428,14 +451,8 @@
+       macroName = m.group(2);
+ 
+       String val = m.group(5);
++      args = decodeLinkArguments(val);
+       if (val != null) {
+-        try {
+-          Double.parseDouble(val);
+-          // Do nothing as its a number
+-        } catch (NumberFormatException e) {
+-          val = argsToStrPropList(val);
+-        }
+-        args = val;
+         try {
+           JsonObject jobj = JSONMacroFunctions.getInstance().asJsonElement(args).getAsJsonObject();
+           if (jobj.has("mlOutputList")) {
+@@ -482,6 +499,32 @@
+     }
+   }
+ 
++  private static String decodeLinkArguments(String value) {
++    if (value == null) return "";
++    try {
++      Double.parseDouble(value);
++      return value;
++    } catch (NumberFormatException notNumeric) {
++      return argsToStrPropList(value);
++    }
++  }
++
++  private static String evaluateLink(Token token, String macroName, String args)
++      throws ParserException {
++    var loc = macroLocationFactory.createMacroLinkLocation(macroName);
++    if (MapTool.getParser().isMacroTrusted()) {
++      MapTool.getParser().enterTrustedContext(macroName, loc);
++    } else {
++      MapTool.getParser().enterUntrustedContext(macroName, loc);
++    }
++    try {
++      MapToolVariableResolver resolver = new MapToolVariableResolver(token);
++      return MapTool.getParser().runMacro(resolver, token, macroName, args);
++    } finally {
++      MapTool.getParser().exitContext();
++    }
++  }
++
+   /**
+    * Run the macro and display the output.
+    *
+@@ -496,21 +539,7 @@
+       Token token, OutputTo outputTo, String macroName, String args, Set<String> playerList)
+       throws ParserException {
+ 
+-    var loc = macroLocationFactory.createMacroLinkLocation(macroName);
+-    if (MapTool.getParser().isMacroTrusted()) {
+-      MapTool.getParser().enterTrustedContext(macroName, loc);
+-    } else {
+-      MapTool.getParser().enterUntrustedContext(macroName, loc);
+-    }
+-
+-    String line = "";
+-    // Execute the macro
+-    try {
+-      MapToolVariableResolver resolver = new MapToolVariableResolver(token);
+-      line = MapTool.getParser().runMacro(resolver, token, macroName, args);
+-    } finally {
+-      MapTool.getParser().exitContext();
+-    }
++    String line = evaluateLink(token, macroName, args);
+ 
+     // Don't output blank messages. Fixes #1867.
+     if ("".equals(line)) {
 --- a/net/rptools/maptool/client/functions/CurrentInitiativeFunction.java
 +++ b/net/rptools/maptool/client/functions/CurrentInitiativeFunction.java
 @@ -17,6 +17,8 @@

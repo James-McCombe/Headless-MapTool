@@ -1131,3 +1131,144 @@ macro-link delivery, form callback dispatch, local overlays, deterministic
 input and PF2e initialization. Generic getViewCenter and the creature and
 inventory acceptance scenario remain separate increments. MCP migration
 remains deferred.
+
+## Stage 5E.7f.10 Native local macro-link dispatch
+
+### Reuse assessment and native call chain
+
+The pinned 1.18.9 implementation supplies both the native link decoder
+and the local macro evaluator. The small overlay in MacroLinkFunction
+reuses its link pattern and argument conversion, and extracts the same
+context and evaluator used by the graphical path. The existing
+NativeDispatch boundary selects the offline activation and its owned
+OfflineDeferredExecution queue. This keeps the existing AGPL overlay
+provenance and introduces no external source or dependency.
+See [pinned MacroLinkFunction](https://github.com/RPTools/maptool/blob/0016acbddd8958a588caa0c8faaee862420251e9/src/main/java/net/rptools/maptool/client/functions/MacroLinkFunction.java)
+and [overlay provenance](../third_party/maptool/1.18.9/provenance.md).
+
+An upstream spot check found desktop impersonation identity decoupling in
+the 1.19 development line, browser bridge work and an older report
+distinguishing execLink from a direct macro call. None established an
+equivalent session-owned, renderer-free initialization path on 1.18.9.
+The existing dedicated-server fork is a synchronization test reference
+and skips headless initialization callbacks. The Burguer MCP fork
+requires the desktop client and frame for its tool service. Existing
+connected Headless execution uses native server commands within its
+controlled callback contract, and the MCP wrapper has no equivalent
+offline dispatch authority. The chosen change stays on the pin.
+See [upstream releases](https://github.com/RPTools/maptool/releases),
+[identity change #6177](https://github.com/RPTools/maptool/pull/6177),
+[browser bridge issue #1734](https://github.com/RPTools/maptool/issues/1734),
+[token-context issue #4025](https://github.com/RPTools/maptool/issues/4025),
+[dedicated-server comparison](REUSE-HEADLESS.md), and
+[Burguer comparison](REUSE-BURGUER.md).
+
+1. MacroLinkFunction.macroLink and macroLinkText emit
+   macro://name/output/token?arguments. Native generation uses UTF-8 URL
+   encoding. The parser preserves bare numeric strings and otherwise
+   decodes the native property-list argument form. Message recipient is
+   supplied separately to execLink. The URL output field governs chat,
+   and the URL token field governs the execution token.
+2. execLink requires a trusted macro and processes the native recipient
+   list before the offline gate. In desktop or connected execution, the
+   sender obtains the current player and can invoke immediately or queue
+   on the EDT. ServerCommandClientImpl.execLink calls receiveExecLink
+   first. ExecFunction.isMessageForMe tests the local recipient. Only
+   afterward does isMessageGlobal permit a server command. The server
+   relays the message, and ClientMessageHandler hands receiving clients
+   to the EDT.
+3. Native runMacroLink uses the current renderer for selected tokens and
+   the command panel for impersonation. The selected offline operation
+   is the no-token case, with the native Impersonated URL field and no
+   offline impersonation. The shared evaluator establishes the native
+   macro-link trust context, creates the token-aware resolver and calls
+   MapToolLineParser.runMacro. Native library lookup and macro.args apply.
+   Desktop presentation, chat, abort handling and parser-error display
+   stay on the native desktop path. Offline evaluation failures propagate
+   to the owning initialization result.
+
+The reviewed PF2e 0.16.1 archive has both initialization callbacks queue
+updateUI through deferred execFunction. updateUI uses a native link to
+loadOverlays in the same add-on, with no chat, blank arguments, the
+default Impersonated token field, and an immediate execLink to all.
+The local recipient runs before the connected broadcast leg.
+loadOverlays calls party_overlay to generate overlay presentation.
+The inert qualification covers that dispatch structure. The actual
+overlay output and PF2e initialization remain pending.
+
+### Authority, ordering and connected compatibility
+
+The existing activation verifies the exact campaign, prepared library,
+current callback, registration ownership and original deadline. A
+reviewed link rule also binds the phase, exact native target, decoded
+arguments, recipient and deferred flag. The native target must resolve
+to a stored public macro of that same library. The approved request can
+be spent once. The offline link subset requires no chat, the Impersonated
+field in a no-token session, and one explicitly approved self or all
+recipient. Malformed links and alternate recipients or token targets
+are denied before dispatch.
+
+The queue runs deferred calls after the parent returns and prevents
+initialization from completing with required work outstanding.
+An immediate link inside an approved deferred function runs inline
+under the original scope. Link recursion and newly nested queue work
+are denied. On successful local evaluation, the queue records the
+decoded arguments and delivery disposition. The approved all case
+records connected-client delivery as unavailable only after the local
+target has completed. Shutdown and expiry fence queued work. A failed
+callback fails initialization. Expiry or fatal failure during dispatched
+work retains the existing uncertain-outcome handling.
+
+Connected and desktop execution still use the existing native receiver,
+token resolution and server order. The decoder and local evaluator are
+shared, and the offline branch is entered only inside a controlled
+offline callback. A future connected qualification should verify
+single local delivery before the broadcast, peer receipt without sender
+replay, token context and library synchronization on a disposable host.
+Connected library synchronization and initialization qualification follow
+offline PF2e initialization. MCP migration remains deferred.
+
+Native macro-link evaluation is distinct from HTML form submission.
+Form serialization, additional presentation adapters, presentation
+update and close lifecycle, local overlay handling and deterministic
+input remain pending, along with actual PF2e initialization.
+
+### Guarded macro-link evidence
+
+The project-owned org.headless.macrolink 1.0.0 fixture used the existing
+activation archive layout. The all-local archive SHA-256 is
+33CBFF14010F8CE4A6F64BA784F96597FC6DF7C7337F337DCA9612DC72F25633,
+with native asset key 2374d81bb8a06ed2f26bc84073a854c0.
+The deferred-self archive SHA-256 is
+6036A1AD7965B1FC74D5D3476E87CF8D05D6CD24451BB151E0511F82A17AA489,
+with native asset key e38baf3af21ffd70d2b12daea9a970cf.
+
+Both variants generated the native link
+macro://first@lib:org.headless.macrolink/none/Impersonated?reviewed+%2B%26+%2F+two.
+The native evaluator delivered the decoded string reviewed +& / two to
+the linked macro exactly once per case. It ran under the owned campaign
+and library, on the EDT in the first MTScript initialization phase,
+with no executing token. The frame5 snapshot displayed 42 and the
+decoded payload. The all-local case ran inside a deferred execFunction
+after its parent returned. In both cases initialization completed only
+after the owned dispatch completed. The campaign DTO was preserved.
+
+Thirteen negative cases covered missing authority, wrong target,
+arguments, phase or library, malformed encoding, unsupported token,
+unapproved recipient, duplicate dispatch, expiry, queued shutdown,
+native evaluation failure and omitted required work. The five focused
+deferred and presentation regressions also passed. The 20 qualifying
+JVMs exited normally, disposed owned state, and removed their session
+directories. The in-process guard reported zero observed network checks
+and protected writes. Class traces and window checks covered graphical
+initialization within the fixture.
+
+Evidence is under artifacts/stage-5e7f10. macro-link-qualified retains
+both positive variants and their raw HTML and structured metadata.
+macro-link-final contains focused negatives and macro-link-required
+contains the completion-fence case. The initial archive-admission
+failure remains under macro-link. No callback ran in that attempt. The
+retained malformed-link trace first lacked the rejection origin, so the
+gate now preserves it as a checked native parser error. The native
+callback-failure assertion was verified against retained evidence for
+the actual evaluation exception without replaying the target.

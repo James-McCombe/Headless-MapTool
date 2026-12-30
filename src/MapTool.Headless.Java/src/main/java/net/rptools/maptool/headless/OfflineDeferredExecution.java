@@ -17,13 +17,28 @@ import net.rptools.parser.ParserException;
 
 /** Required deferred native function calls owned by one offline activation and its original deadline. */
 final class OfflineDeferredExecution {
-    record Call(String phase, String name, List<Object> arguments) {
+    sealed interface Request permits Call, Link {
+        String phase();
+        String name();
+    }
+
+    record Call(String phase, String name, List<Object> arguments) implements Request {
         Call {
             arguments = List.copyOf(arguments);
             if (arguments.stream().anyMatch(argument -> !(argument instanceof String
                     || argument instanceof BigDecimal || argument instanceof Boolean)))
                 throw new IllegalArgumentException("Deferred function grants require immutable scalar arguments");
         }
+    }
+
+    record Link(String phase, String name, String arguments, String recipient,
+                boolean deferred) implements Request {}
+
+    record Delivery(String nativeLink, String arguments, String recipient, boolean remoteUnavailable) {}
+
+    @FunctionalInterface
+    private interface Invoke {
+        Object run() throws ParserException;
     }
 
     enum State { QUEUED, PARENT_RETURNED, EXECUTING, COMPLETED, REJECTED, CANCELLED, FAILED, UNCERTAIN }
@@ -34,15 +49,16 @@ final class OfflineDeferredExecution {
     }
 
     private final OfflineLibraryActivation owner;
-    private final Set<Call> required;
+    private final Set<? extends Request> required;
     private final Consumer<Event> observe;
-    private final Map<Call, Work> calls = new LinkedHashMap<>();
+    private final Map<Request, Work> calls = new LinkedHashMap<>();
     private boolean running;
+    private boolean linkRunning;
     private boolean nativeDone;
     private boolean finished;
     private Throwable failure;
 
-    OfflineDeferredExecution(OfflineLibraryActivation owner, Set<Call> required, Consumer<Event> observe) {
+    OfflineDeferredExecution(OfflineLibraryActivation owner, Set<? extends Request> required, Consumer<Event> observe) {
         this.owner = owner;
         this.required = Set.copyOf(required);
         this.observe = observe;
@@ -51,21 +67,66 @@ final class OfflineDeferredExecution {
     void enqueue(String name, List<Object> arguments, boolean defer, Collection<String> targets,
                  NativeDispatch.LocalFunction invoke) {
         var phase = owner.snapshot().phase();
-        var approved = required.stream().filter(call -> call.phase().equals(phase) && call.name().equals(name)
+        var approved = required.stream().filter(Call.class::isInstance).map(Call.class::cast)
+                .filter(call -> call.phase().equals(phase) && call.name().equals(name)
                 && call.arguments().equals(arguments)).findFirst().orElse(null);
-        if (running || !defer || targets.size() != 1 || !targets.iterator().next().equalsIgnoreCase("self")
+        if (running || linkRunning || !defer || targets.size() != 1 || !targets.iterator().next().equalsIgnoreCase("self")
                 || approved == null || calls.containsKey(approved) || !owner.scopedScripts().ownsFunction(name)) {
             emit(phase, name, State.REJECTED, null);
             throw owner.rejectDeferred("Unapproved, duplicate or nested deferred local call");
         }
+        enqueue(approved, () -> invoke.invoke(approved.name(), approved.arguments()));
+    }
+
+    void dispatchLink(String linkText, String name, String arguments, boolean defer, Collection<String> targets,
+                      NativeDispatch.LocalLink invoke) throws ParserException {
+        var phase = owner.snapshot().phase();
+        var recipient = targets.size() == 1 ? targets.iterator().next().toLowerCase(java.util.Locale.ROOT) : "";
+        var link = new Link(phase, name, arguments, recipient, defer);
+        if (linkRunning || (defer && running) || (!recipient.equals("self") && !recipient.equals("all"))
+                || !required.contains(link) || calls.containsKey(link) || !owner.ownsLinkMacro(name)) {
+            emit(phase, name, State.REJECTED, null);
+            throw owner.rejectDeferred("Unapproved, duplicate or nested offline macro link");
+        }
+        Invoke local = () -> {
+            linkRunning = true;
+            try {
+                invoke.run();
+                return new Delivery(linkText, arguments, recipient, recipient.equals("all"));
+            } finally {
+                linkRunning = false;
+            }
+        };
+        if (defer) {
+            enqueue(link, local);
+            return;
+        }
+
+        var work = new Work();
+        calls.put(link, work);
+        transition(link, work, State.EXECUTING, null);
+        try {
+            var result = local.run();
+            owner.checkDeferredResult();
+            transition(link, work, State.COMPLETED, result);
+        } catch (ParserException | RuntimeException error) {
+            failExecution(link, work, error);
+            throw error;
+        } catch (Error fatal) {
+            fatalExecution(link, work, fatal);
+            throw fatal;
+        }
+    }
+
+    private void enqueue(Request request, Invoke invoke) {
         owner.callbackLibrary();
         var work = new Work();
-        calls.put(approved, work);
-        transition(approved, work, State.QUEUED, null);
+        calls.put(request, work);
+        transition(request, work, State.QUEUED, null);
         try {
-            EventQueue.invokeLater(() -> run(approved, work, invoke));
+            EventQueue.invokeLater(() -> run(request, work, invoke));
         } catch (RuntimeException error) {
-            transition(approved, work, State.REJECTED, null);
+            transition(request, work, State.REJECTED, null);
             throw owner.rejectDeferred("Unable to schedule deferred local call", error);
         }
     }
@@ -78,7 +139,7 @@ final class OfflineDeferredExecution {
         });
     }
 
-    private void run(Call call, Work work, NativeDispatch.LocalFunction invoke) {
+    private void run(Request call, Work work, Invoke invoke) {
         if (work.state != State.PARENT_RETURNED) {
             if (work.state == State.QUEUED) {
                 transition(call, work, State.REJECTED, null);
@@ -107,22 +168,30 @@ final class OfflineDeferredExecution {
         running = true;
         try {
             transition(call, work, State.EXECUTING, null);
-            var result = invoke.invoke(call.name(), call.arguments());
+            var result = invoke.run();
             owner.checkDeferredResult();
             transition(call, work, State.COMPLETED, result);
         } catch (ParserException | RuntimeException error) {
-            boolean uncertain = owner.scopedScripts().expired();
-            transition(call, work, uncertain ? State.UNCERTAIN : State.FAILED, null);
-            failed(owner.rejectDeferred("Deferred local function failed", uncertain ? new Uncertain(error) : error));
+            failExecution(call, work, error);
         } catch (Error fatal) {
-            transition(call, work, State.UNCERTAIN, null);
-            failed(owner.rejectDeferred("Deferred local function outcome uncertain", new Uncertain(fatal)));
+            fatalExecution(call, work, fatal);
             throw fatal;
         } finally {
             close.run();
             running = false;
             finishIfReady();
         }
+    }
+
+    private void failExecution(Request request, Work work, Exception error) {
+        boolean uncertain = owner.scopedScripts().expired();
+        transition(request, work, uncertain ? State.UNCERTAIN : State.FAILED, null);
+        failed(owner.rejectDeferred("Owned local execution failed", uncertain ? new Uncertain(error) : error));
+    }
+
+    private void fatalExecution(Request request, Work work, Error error) {
+        transition(request, work, State.UNCERTAIN, null);
+        failed(owner.rejectDeferred("Owned local execution outcome uncertain", new Uncertain(error)));
     }
 
     private void failed(Throwable reason) {
@@ -160,7 +229,7 @@ final class OfflineDeferredExecution {
         }
     }
 
-    private void transition(Call call, Work work, State state, Object result) {
+    private void transition(Request call, Work work, State state, Object result) {
         work.state = state;
         emit(call.phase(), call.name(), state, result);
     }

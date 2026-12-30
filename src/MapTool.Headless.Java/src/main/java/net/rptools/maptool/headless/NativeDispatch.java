@@ -57,6 +57,26 @@ public final class NativeDispatch {
         dispatch("execFunction", name, arguments, defer, targets, send);
     }
 
+    @FunctionalInterface
+    public interface LocalLink {
+        void run() throws net.rptools.parser.ParserException;
+    }
+
+    public static void dispatchLocalLink(String link, String target, String arguments, boolean deferred,
+                                         Collection<String> recipients, LocalLink invoke)
+            throws net.rptools.parser.ParserException {
+        var owner = OfflineLibraryActivation.callbackSession();
+        if (owner == null) throw new IllegalStateException("No active offline macro-link scope");
+        owner.dispatchLink(link, target, arguments, deferred, recipients, invoke);
+    }
+
+    public static net.rptools.parser.ParserException rejectLocalLink(String reason) {
+        var owner = OfflineLibraryActivation.callbackSession();
+        var denial = owner == null ? new IllegalStateException(reason) : owner.rejectDeferred(reason);
+        // The native expression parser preserves checked parser errors across its evaluation boundary.
+        return new net.rptools.parser.ParserException(denial);
+    }
+
     /** Called after native MTScript validation, before immediate execution or queueing. */
     public static void dispatch(String operation, boolean deferred, Collection<String> targets, Runnable send) {
         dispatch(operation, null, List.of(), deferred, targets, send);

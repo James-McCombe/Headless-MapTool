@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import net.rptools.maptool.client.MapToolMacroContext;
+import net.rptools.maptool.client.macro.MacroLocation;
 import net.rptools.maptool.client.ui.htmlframe.HTMLContent;
 import net.rptools.maptool.client.script.javascript.JSScriptEngine;
 import net.rptools.maptool.model.Campaign;
@@ -110,7 +111,7 @@ public final class OfflineLibraryActivation {
     OfflineLibraryActivation(Campaign campaign, Zone map, OfflineLibraryPreparation preparation,
                              OfflineLibraryPreparation.Identity reviewed,
                              ScopedInitializationScripts.Effects effects, Duration budget,
-                             java.util.Set<OfflineDeferredExecution.Call> required,
+                             Set<? extends OfflineDeferredExecution.Request> required,
                              java.util.function.Consumer<OfflineDeferredExecution.Event> observer) {
         this(campaign, map, preparation, reviewed, effects, budget);
         deferred = new OfflineDeferredExecution(this, required, observer);
@@ -142,6 +143,15 @@ public final class OfflineLibraryActivation {
                              OfflineLibraryPreparation.Identity reviewed, ScopedInitializationScripts.Effects effects,
                              Duration budget, Set<NativePresentation.Rule> presentations) {
         this(campaign, map, preparation, reviewed, effects, budget);
+        presentation = new NativePresentation.Capture(presentations);
+    }
+
+    OfflineLibraryActivation(Campaign campaign, Zone map, OfflineLibraryPreparation preparation,
+                             OfflineLibraryPreparation.Identity reviewed, ScopedInitializationScripts.Effects effects,
+                             Duration budget, Set<NativePresentation.Rule> presentations,
+                             Set<? extends OfflineDeferredExecution.Request> required,
+                             Consumer<OfflineDeferredExecution.Event> observer) {
+        this(campaign, map, preparation, reviewed, effects, budget, required, observer);
         presentation = new NativePresentation.Capture(presentations);
     }
 
@@ -228,6 +238,27 @@ public final class OfflineLibraryActivation {
                        java.util.Collection<String> targets, NativeDispatch.LocalFunction invoke) {
         if (deferred == null) throw rejectDeferred("Deferred local execution requires an explicit grant");
         deferred.enqueue(name, arguments, defer, targets, invoke);
+    }
+
+    void dispatchLink(String link, String target, String arguments, boolean defer,
+                      java.util.Collection<String> recipients, NativeDispatch.LocalLink invoke) throws ParserException {
+        if (deferred == null) throw rejectDeferred("Local macro-link execution requires an explicit grant");
+        try {
+            callbackLibrary();
+            if (callbackFailure != null) throw callbackFailure;
+            deferred.dispatchLink(link, target, arguments, defer, recipients, invoke);
+        } catch (ParserException | RuntimeException failure) {
+            recordCallbackFailure(failure);
+            throw failure;
+        }
+    }
+
+    boolean ownsLinkMacro(String name) {
+        var location = MacroLocation.parseMacroName(name, null, null);
+        return location.getSource() == MacroLocation.MacroSource.library
+                && reviewed.namespace().equalsIgnoreCase(location.getLocation())
+                && prepared.storedMacros().contains(location.getName())
+                && new LibraryManager().getLibrary(reviewed.namespace()).orElse(null) == library;
     }
 
     IllegalStateException rejectDeferred(String message) {
