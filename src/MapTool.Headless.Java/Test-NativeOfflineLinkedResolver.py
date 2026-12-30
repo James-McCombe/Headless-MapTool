@@ -10,7 +10,8 @@ SUPERVISOR = runpy.run_path(str(MODULE / "Test-NativeOfflineInitializationScript
 NS = "org.headless.linked"
 CASES = ("reuse", "replace", "missing", "wrong-campaign", "wrong-session", "wrong-library",
          "digest", "missing-resource", "external", "context", "registration", "wrong-phase",
-         "expired", "replay", "nested", "budget", "missing-envelope")
+         "expired", "replay", "nested", "budget", "missing-envelope",
+         "counted-eval", "counted-overrun", "counted-incomplete")
 
 
 def fixture(case):
@@ -20,11 +21,19 @@ def fixture(case):
     times_first = json.dumps(f"[r: {NS}.times(3)]")
     times_later = json.dumps(f"[r: {NS}.{'forbidden' if case == 'nested' else 'times'}(7)]")
     alias = f"{NS}.{'unexpected' if case == 'registration' else 'entry'}"
+    repeats = {"counted-eval": 2, "counted-overrun": 3, "counted-incomplete": 1}.get(case, 0)
+    counted = f"""
+    if (stage === 1) {{
+      for (let i = 0; i < {repeats}; i++) {{
+        const result = Number(MTScript.evalMacro("[r: 6 * 7]"));
+        if (result !== 42) MTScript.raiseError("counted result differs");
+      }}
+    }}""" if repeats else ""
     first_js = f'''
 if (MTScript.getMTScriptCallingArgs()[0] === "install") {{
   globalThis.linkedHelper = () => Number(MTScript.getVariable("phaseProof")) + Number(MTScript.evalMacro({times_first}));
   MTScript.registerMacro("{alias}", (stage, increment) => {{
-    const before = Number(MTScript.getVariable("phaseProof"));
+    const before = Number(MTScript.getVariable("phaseProof"));{counted}
     if (stage === 2) MTScript.evalMacro({load});
     const result = before + Number(linkedHelper()) + increment;
     if (Number(MTScript.getVariable("phaseProof")) !== before) MTScript.raiseError("linked resolver changed");
@@ -97,6 +106,14 @@ def inspect(case, directory):
         assert "MacroJavaScriptBridge.evaluateWithResolver(" in stderr
     output = [json.loads(line[7:]) for line in stdout.splitlines() if line.startswith("LINKED ")]
     assert len(output) == 1 and output[0]["case"] == case
+    if case in {"counted-eval", "counted-overrun", "counted-incomplete"}:
+        observed = sum(s == {"phase": "onFirstInit MTScript", "kind": "EVAL", "target": "[r: 6 * 7]"}
+                       for s in output[0]["steps"])
+        assert observed == (1 if case == "counted-incomplete" else 2)
+        denial = {"counted-overrun": "linked EVAL step",
+                  "counted-incomplete": "required linked script steps incomplete"}.get(case)
+        if denial:
+            assert f"Unapproved offline initialization effect: {denial}" in stderr
     (directory / "linked.json").write_text(json.dumps(output[0], indent=2) + "\n", encoding="utf-8")
 
 

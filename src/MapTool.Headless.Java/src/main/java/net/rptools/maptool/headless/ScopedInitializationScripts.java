@@ -57,10 +57,21 @@ public final class ScopedInitializationScripts {
     enum StepKind { CONTEXT, LIST, RESOURCE, MT_REGISTER, JS_REGISTER, MT_CALL, JS_CALL, EVAL }
     record Step(String phase, StepKind kind, String target) {}
     record ResourceIdentity(int bytes, String sha256) {}
-    record LinkedPlan(Set<Step> required, Map<String, ResourceIdentity> resources, long maxResourceBytes) {
+    record LinkedPlan(Set<Step> required, Map<String, ResourceIdentity> resources, long maxResourceBytes,
+                      Map<Step, Integer> evaluationCounts) {
+        LinkedPlan(Set<Step> required, Map<String, ResourceIdentity> resources, long maxResourceBytes) {
+            this(required, resources, maxResourceBytes, Map.of());
+        }
+
         LinkedPlan {
             required = Set.copyOf(required);
             resources = Map.copyOf(resources);
+            evaluationCounts = Map.copyOf(evaluationCounts);
+            for (var entry : evaluationCounts.entrySet()) {
+                if (entry.getKey().kind() != StepKind.EVAL || !required.contains(entry.getKey())
+                        || entry.getValue() < 2)
+                    throw new IllegalArgumentException("Invalid repeated linked evaluation");
+            }
             if (required.isEmpty() || resources.isEmpty() || maxResourceBytes <= 0
                     || resources.values().stream().anyMatch(r -> r.bytes() <= 0
                             || !r.sha256().matches("[A-Fa-f0-9]{64}")))
@@ -131,7 +142,7 @@ public final class ScopedInitializationScripts {
     private final Set<String> replacedJSFunctions = new HashSet<>();
     private Evaluation evaluation;
     private final List<Step> linkedTrace = new ArrayList<>();
-    private final Set<Step> linkedSpent = new HashSet<>();
+    private final Map<Step, Integer> linkedRemaining = new LinkedHashMap<>();
     private long linkedBytes;
     private IllegalStateException linkedDenial;
 
@@ -141,6 +152,10 @@ public final class ScopedInitializationScripts {
         this.owner = owner;
         this.effects = effects;
         this.deadline = System.nanoTime() + duration.toNanos();
+        if (effects.linked() != null) {
+            for (var step : effects.linked().required())
+                linkedRemaining.put(step, effects.linked().evaluationCounts().getOrDefault(step, 1));
+        }
     }
 
     boolean expired() {
@@ -180,15 +195,17 @@ public final class ScopedInitializationScripts {
     List<Step> linkedTrace() { return List.copyOf(linkedTrace); }
 
     void requireLinkedCompletion() {
-        if (linked() && linkedSpent.size() != effects.linked().required().size())
+        if (linked() && !linkedRemaining.isEmpty())
             throw deny("required linked script steps incomplete");
     }
 
     private void step(StepKind kind, String target) {
         if (!linked()) return;
         var step = new Step(phase(), kind, target);
-        if (!effects.linked().required().contains(step) || !linkedSpent.add(step))
-            throw deny("linked " + kind + " step");
+        var remaining = linkedRemaining.get(step);
+        if (remaining == null) throw deny("linked " + kind + " step");
+        if (remaining == 1) linkedRemaining.remove(step);
+        else linkedRemaining.put(step, remaining - 1);
         linkedTrace.add(step);
     }
 

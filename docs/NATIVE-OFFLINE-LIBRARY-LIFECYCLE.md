@@ -1995,3 +1995,139 @@ Early patch diagnostics are retained under artifacts/stage-5e7f15-3.
 No PF2e campaign was created and the single real initialization attempt
 remains unused. Archive activation, counted repeated linked steps, and
 the composed grant still require the work described in the inventory.
+
+## Stage 5E.7f.15.4 Final preflight and native memory boundary
+
+Stage 5E.7f.15.3 was checkpointed locally as
+`472617869c4d97e012d349864604215cea792dc3`. The framework revision, exact
+archive SHA-256 and native asset key, campaign properties and historical
+campaign hash matched the previously reviewed identities.
+
+The source-grounded occurrence record is
+`artifacts/stage-5e7f15-4/linked-occurrence-preflight.json`. In each phase
+the reviewed root handler schedules one named-context evaluation of each
+of 172 linked JavaScript resources, totaling 680,985 bytes per phase.
+The 57 stored public MTScript macro definitions and the 134 literal
+JavaScript registrations are separate from invocation.
+`mt.rest_call` remains registration-only. The traced bridge count is 70
+in First and 121 in Later, including repeated exact datastore and
+macro-table expressions. The two phases require 55 static reads and
+114,334,336 read bytes, and 25 plus 23 identified property writes. The
+19 direct imports account for 105,576,674 compact write-input bytes
+before merges and other values. No revised aggregate write allowance
+was issued.
+
+The internal linked plan now supports an explicit occurrence count for
+a reviewed per-phase EVAL step. Each occurrence is consumed before the
+parser runs. All other steps retain their one-use rules. Completion
+rejects unconsumed occurrences and the first excess call is denied.
+The counted positive, overrun and incomplete cases passed. Unchanged
+linked reuse, replacement and replay cases and the approved helper's
+positive registration, indirect denial and REST entry denial passed.
+
+Native preparation confirmed a fresh Grasslands campaign and installed
+the approved property and sight definitions. The baseline assertions
+verified empty campaign and GM macro tables, initiative
+inventory, and add-on registry. The checked archive was then passed to
+the existing native preparation-only importer at the approved 512 MiB
+heap cap, with unchanged archive and JVM guards.
+
+The JVM failed at 32.769 seconds while Gson parsed the native JSON
+asset pz2e_npc.json (32,526,057 bytes). The retained
+`JsonParseException` has an underlying `OutOfMemoryError: Java heap space`
+from `JsonElementTypeAdapter` during `Asset.createJsonAsset`.
+This is a callback-free preparation failure. The F7f.2 preparation
+invocation had no explicit 512 MiB heap cap, and the inert 55.7 MB case
+did not exercise this archive materialization path. The failure
+occurred before native preparation could return the library or its
+traversal order. Native `getAllFiles()` takes its order from
+`Map.copyOf` keys, so ZIP order is not substituted for the actual order
+in a prospective per-property grant.
+
+The owned JVM exited with code 1, the temporary session was removed, and
+no staged archive remained. The guards observed zero network checks and
+protected writes within their JVM observation scope. No activation grant
+was issued, no callbacks ran, and the one initialization attempt
+remains unused. The exact archive remains preparation-only. Full
+activation admission and the tightened complete grant were not installed.
+Retained native logs and process evidence are under
+`artifacts/stage-5e7f15-4/native-preparation`.
+
+Continuing requires a memory decision: review a separately bounded
+callback-free sizing run with a different heap budget, or approve
+a lower-retention native preparation design under the existing cap.
+Both options retain exact resource verification and the original
+archive and execution restrictions. Connected synchronization remains
+pending offline initialization.
+
+## Stage F15.4a Callback-free native preparation memory qualification
+
+The verified F15.4 production class tree ran with the standalone MapTool
+1.18.9 JAR and Temurin 21.0.13.1. The disposable sizing probe used the
+supported module opens and `-Xmx8g` without an explicit `-Xms`. The 65-second
+preparation deadline, eight-second diagnostic grace, guards and archive
+bounds remained in force. The archive, native asset key, campaign properties
+and framework revision matched the inventory. The production class tree
+remained unchanged. The one previously authorized framework initialization
+attempt was not used.
+
+Native archive validation, import and AddOnLibrary construction took
+31.475 seconds. The owned JVM exited successfully after 33.961 seconds,
+including bootstrap, readback, a single controlled collection while the
+prepared graph was live, and native cleanup. All 19 direct-import data
+resources were available from the prepared LibraryData, totaling
+55,660,059 exact source bytes. Each native asset was checked for size,
+SHA-256 and parsed JSON root. Two resources were arrays. The scoped library
+retained all 57 stored public macros and the expected system text,
+inventory script and NPC PNG.
+
+| Measurement | MiB |
+| --- | ---: |
+| Configured maximum Java heap | 8,192 |
+| Heap used before import | 56.5 |
+| Peak heap observed in a sample with Gson on the importer stack | 603.6 |
+| Peak sampled heap used | 783.6 |
+| Heap used immediately after import | 744.0 |
+| Heap used after one controlled collection of the still-live preparation | 575.9 |
+| Peak committed heap | 1,440.0 |
+| Peak sampled JVM non-heap used | 46.3 |
+| Peak direct buffer bytes | 13.2 |
+| Peak Windows process working set | 1,072.8 |
+| Last observed working set | 192.4 |
+| Peak sampled Windows private commit | 1,726.4 |
+
+Mapped buffers reported zero bytes. Native Memory Tracking was not enabled.
+Windows private commit includes JVM and other private allocations. It is
+not an isolated native-memory total. The machine reported 31.91 GiB of
+physical memory and 13.60 GiB available before the run.
+
+The 32,526,057-byte pz2e_npc.json resource that failed earlier at 512 MiB
+imported successfully and retained its native object root. Cached lookup
+after import took 0.050 ms and native shape and byte verification took
+117.668 ms. The heap samples bracketing verification were unchanged.
+The nearest Windows working-set samples rose by 1,142,784 bytes. Those
+samples include concurrent process activity. The native importer does
+not report a per-entry parse timer. Cached readback times and sample
+deltas are not attributed to parsing or graph allocation.
+
+The complete effective arguments, incremental logs, memory sample series,
+per-resource timings, class trace and process evidence are under
+`artifacts/stage-f15.4a/native-preparation`. The initial launcher setup
+encountered a missing evidence parent directory and stopped before a
+JVM was launched. The actual sizing launch executed once. It verified
+native Grasslands state and the empty datastore and registry, retained
+preparation-only activation rejection, and did not initialize a desktop
+client, server, renderer, browser or JavaScript engine in the class
+trace. Guard counts were zero for network checks and protected writes
+within their observed JVM scope. The owned JVM exited normally, the
+staged archive was released, and the disposable session was removed.
+
+The 512 MiB cap failed previously. The 575.9 MiB post-collection live
+heap and 783.6 MiB sampled peak describe the measured 8 GiB run. They
+do not establish the smallest successful cap. The working set also
+exceeded the historical 1 GiB acceptance reference. A 2 GiB heap cap
+and 2 GiB working-set budget are reasonable starting limits for a
+separately authorized PF2e preparation qualification. The user's
+normal 8 GB configuration provides more headroom than this preparation
+used. Combined initialization memory and time remain unmeasured,
+and permanent defaults are unchanged.

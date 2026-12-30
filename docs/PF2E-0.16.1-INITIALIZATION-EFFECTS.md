@@ -92,10 +92,11 @@ invocation denial and the independent network guard in force.
 
 ## Reconciliation and unresolved requirements
 
-- **UNRESOLVED — ordered linked effects.** Repeated exact bridge expressions
-  in the glossary, theme, property and macro-table loops need occurrence
-  bounds by phase, target and downstream effects. The existing linked plan
-  stores one-use steps in a set.
+- **UNRESOLVED — combined linked plan.** Explicit per-phase parser
+  evaluation counts are implemented and passed focused inert validation.
+  F15.4 traced 70 First and 121 Later bridge evaluations. Bind those
+  counts to native resource order and downstream effects in the
+  complete grant after the memory boundary is resolved.
 - **UNRESOLVED — exact archive activation.** Preparation still does not
   admit the real archive to activation. The combined grant needs the
   exact owned campaign, zone and archive, a reviewed ordered input-digest
@@ -104,8 +105,9 @@ invocation denial and the independent network guard in force.
 - **UNRESOLVED — actual bridge semantics and capacity.** Verify actual
   JSON resource dereference, merges, registry reading, enum/phase and
   resolver propagation, captured HTML and options, all memory/time limits,
-  and native teardown. Static sizes and inert capabilities do not establish
-  actual combined behavior.
+  and native teardown. F15.4 stopped during callback-free preparation
+  when Gson exhausted the approved 512 MiB heap parsing pz2e_npc.json.
+  See the [F15.4 native preflight record](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f154-final-preflight-and-native-memory-boundary).
 
 Pinned native source is MapTool 1.18.9 at
 0016acbddd8958a588caa0c8faaee862420251e9. Registration uses

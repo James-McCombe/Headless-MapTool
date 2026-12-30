@@ -88,6 +88,9 @@ public final class OfflineLinkedResolverProbe {
                 step(LATER, JS_CALL, ENTRY), step(LATER, EVAL, linkedLoad(scenario)),
                 step(LATER, RESOURCE, NS + ":public/init.js"), step(LATER, EVAL, "[r: " + TIMES + "(7)]"),
                 step(LATER, MT_CALL, TIMES)));
+        var repeated = step(FIRST, EVAL, "[r: 6 * 7]");
+        var counts = scenario.startsWith("counted-") ? Map.of(repeated, 2) : Map.<ScopedInitializationScripts.Step, Integer>of();
+        steps.addAll(counts.keySet());
         boolean replace = scenario.equals("replace");
         if (replace) {
             steps.add(step(LATER, CONTEXT, NS));
@@ -99,7 +102,7 @@ public final class OfflineLinkedResolverProbe {
                         LATER, NS, "public/first.js")) : Map.of());
         return new ScopedInitializationScripts.Effects(Set.of(), resources.keySet(), Set.of(NS),
                 Map.of(TIMES, "init@lib:" + NS, POISON, "init@lib:" + NS), Set.of(ENTRY), replacements,
-                new ScopedInitializationScripts.LinkedPlan(steps, resources, scenario.equals("budget") ? 16 : 4096));
+                new ScopedInitializationScripts.LinkedPlan(steps, resources, scenario.equals("budget") ? 16 : 4096, counts));
     }
 
     private static void run(String scenario, Path archive, String sha, String assetKey) throws Exception {
@@ -139,7 +142,7 @@ public final class OfflineLinkedResolverProbe {
             owner.set(activation);
             var unrelated = scenario.equals("wrong-session") ? new OfflineLibraryPreparation(campaign, data) : null;
             boolean preflight = Set.of("wrong-campaign", "wrong-session", "wrong-library", "expired", "missing-envelope").contains(scenario);
-            boolean positive = Set.of("reuse", "replace").contains(scenario);
+            boolean positive = Set.of("reuse", "replace", "counted-eval").contains(scenario);
             boolean automatic = !preflight && !positive && !scenario.equals("missing");
 
             try {
@@ -227,18 +230,23 @@ public final class OfflineLinkedResolverProbe {
             require(IsolatedNetworkGuard.offlineNetworkChecks() == 0 && IsolatedNetworkGuard.offlineProtectedWrites() == 0,
                     "Unexpected guarded I/O");
             if (automatic) {
-                String expected = Set.of("missing-resource", "external", "nested").contains(scenario) ? LATER : FIRST;
-                require(failure.get().equals(expected), "Denial occurred in an unexpected native phase");
-                var last = trace.get().isEmpty() ? null : trace.get().getLast();
-                var expectedLast = switch (scenario) {
-                    case "context" -> null;
-                    case "digest", "registration", "wrong-phase", "budget" -> step(FIRST, RESOURCE, NS + ":public/first.js");
-                    case "replay" -> step(FIRST, MT_CALL, TIMES);
-                    case "external", "missing-resource" -> step(LATER, EVAL, linkedLoad(scenario));
-                    case "nested" -> step(LATER, RESOURCE, NS + ":public/init.js");
-                    default -> throw new IllegalArgumentException(scenario);
-                };
-                require(java.util.Objects.equals(last, expectedLast), "Denial did not stop at the reviewed boundary");
+                if (scenario.equals("counted-incomplete")) {
+                    require(trace.get().contains(step(LATER, MT_CALL, TIMES)), "Native later callback did not finish");
+                } else {
+                    String expected = Set.of("missing-resource", "external", "nested").contains(scenario) ? LATER : FIRST;
+                    require(failure.get().equals(expected), "Denial occurred in an unexpected native phase");
+                    var last = trace.get().isEmpty() ? null : trace.get().getLast();
+                    var expectedLast = switch (scenario) {
+                        case "context" -> null;
+                        case "digest", "registration", "wrong-phase", "budget" -> step(FIRST, RESOURCE, NS + ":public/first.js");
+                        case "replay" -> step(FIRST, MT_CALL, TIMES);
+                        case "counted-overrun" -> step(FIRST, EVAL, "[r: 6 * 7]");
+                        case "external", "missing-resource" -> step(LATER, EVAL, linkedLoad(scenario));
+                        case "nested" -> step(LATER, RESOURCE, NS + ":public/init.js");
+                        default -> throw new IllegalArgumentException(scenario);
+                    };
+                    require(java.util.Objects.equals(last, expectedLast), "Denial did not stop at the reviewed boundary");
+                }
             }
             System.out.println("LINKED " + new Gson().toJson(Map.of("case", scenario, "steps", trace.get(),
                     "resourceIdentities", scripts.linked().resources(), "nativeDisposal", true,
