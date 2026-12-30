@@ -3199,21 +3199,25 @@
    }
 --- a/net/rptools/maptool/client/script/javascript/JSMacro.java
 +++ b/net/rptools/maptool/client/script/javascript/JSMacro.java
-@@ -31,6 +31,13 @@
+@@ -31,6 +31,17 @@
    private static HashMap<String, JSAPIRegisteredMacro> macros = new HashMap<>();
  
    public static void registerMacro(String name, JSAPIRegisteredMacro macro) {
 +    if (net.rptools.maptool.headless.NativeContext.usesOfflineMacroPreferences()) {
-+      net.rptools.maptool.headless.ScopedInitializationScripts.ownJSFunction(
++      if (net.rptools.maptool.headless.ScopedInitializationScripts.ownJSFunction(
 +          name, macro.context, macros.get(name), macro, () -> {
 +            if (!macros.remove(name, macro))
 +              throw new IllegalStateException("Offline JavaScript macro ownership changed");
-+          });
++          })) {
++        macro.callable = ignored -> {
++          throw net.rptools.maptool.headless.ScopedInitializationScripts.registrationOnlyInvocation();
++        };
++      }
 +    }
      macros.put(name, macro);
    }
  
-@@ -54,9 +61,28 @@
+@@ -54,9 +65,28 @@
    public Object childEvaluate(
        Parser parser, VariableResolver resolver, String functionName, List<Object> args)
        throws ParserException {
@@ -3254,3 +3258,16 @@
      MapToolMacroContext context =
          new MapToolMacroContext(
              "<javascript>",
+--- a/net/rptools/maptool/client/functions/RESTfulFunctions.java
++++ b/net/rptools/maptool/client/functions/RESTfulFunctions.java
+@@ -83,6 +83,10 @@
+       Parser parser, VariableResolver resolver, String functionName, List<Object> parameters)
+       throws ParserException {
+ 
++    if (net.rptools.maptool.headless.OfflineLibraryActivation.inCallback()) {
++      throw net.rptools.maptool.headless.ScopedInitializationScripts.denyOfflineRest();
++    }
++
+     if (!MapTool.getParser().isMacroTrusted()) {
+       throw new ParserException(I18N.getText("macro.function.general.noPerm", functionName));
+     }

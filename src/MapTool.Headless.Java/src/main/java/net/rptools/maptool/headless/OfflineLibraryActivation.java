@@ -176,6 +176,8 @@ public final class OfflineLibraryActivation {
         if (!scenario.deferred().isEmpty()) deferred = new OfflineDeferredExecution(this, scenario.deferred(), null);
     }
 
+    OfflineLibraryPreparation.Prepared scenarioTarget() { return scenario == null ? null : scenario.target(); }
+
     OfflineMapReads mapReads() { return mapReads; }
 
     Campaign callbackReadCampaign() {

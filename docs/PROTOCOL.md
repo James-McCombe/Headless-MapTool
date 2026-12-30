@@ -321,6 +321,22 @@ dispose the owned namespace when safe. An uncertain dispatched write
 has no automatic replay or verified rollback. See the
 [guarded lifecycle evidence](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f151-native-json-arrays-and-ordered-datastore-effects).
 
+### Registration-only JavaScript helpers
+
+An internal reviewed scenario can permit a single native JavaScript
+registration and its exact replacement without granting invocation.
+The rule binds the prepared library and native asset identity to the
+reviewed resource digest, named context, native registry key and two
+initialization phases. The registry can report the definition. Native
+parser dispatch and guest access to the reviewed binding reject calls.
+Deferred ownership does not include the registration-only helper.
+The native REST boundary rejects requests in offline initialization
+callbacks. Ordinary connected JavaScript and REST behavior stays on its
+native path.
+
+See the [PF2e initialization effect inventory](PF2E-0.16.1-INITIALIZATION-EFFECTS.md)
+for the exact approved rule and pending combined qualification.
+
 ## Read-only inspection
 
 | Operation | Main input and result |

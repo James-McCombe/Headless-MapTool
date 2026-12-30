@@ -23,10 +23,27 @@ import net.rptools.maptool.model.gamedata.MTScriptDataConversion;
 import net.rptools.maptool.model.gamedata.data.DataValue;
 import net.rptools.parser.ParserException;
 import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyExecutable;
 
 /** Script effects owned by one admitted offline initialization. Native registries hold the actual definitions. */
 public final class ScopedInitializationScripts {
     record JavaScriptReplacement(String phase, String context, String resource) {}
+
+    record RegistrationOnly(OfflineLibraryPreparation.Identity library, String assetKey, String name,
+                            String context, String path, ResourceIdentity resource, String binding) {
+        RegistrationOnly {
+            if (!name.matches("js\\.mt\\.[a-z_]+") || !binding.matches("[a-z_]+")
+                    || !assetKey.matches("[a-f0-9]{32}") || resource.bytes() <= 0
+                    || !resource.sha256().matches("[A-Fa-f0-9]{64}"))
+                throw new IllegalArgumentException("Invalid registration-only script effect");
+        }
+    }
+
+    static final RegistrationOnly PF2E_REST_REGISTRATION = new RegistrationOnly(
+            OfflineLibraryPreparation.REVIEWED_FRAMEWORK, "5df93c52ce671e878631834e08521f2e",
+            "js.mt.rest_call", "ca.pz2e", "public/script/Helper/rest_call.js",
+            new ResourceIdentity(456, "9EFC8798F280BC692922C26F77C6F57E2F562974586F35E2E2BCAE1BA530622B"),
+            "rest_call");
 
     record Replacements(Map<String, String> contexts, Map<String, String> mtFunctions,
                         Map<String, JavaScriptReplacement> jsFunctions) {
@@ -52,7 +69,13 @@ public final class ScopedInitializationScripts {
     }
 
     record Effects(Set<String> staticResources, Set<String> scripts, Set<String> contexts,
-                   Map<String, String> mtFunctions, Set<String> jsFunctions, Replacements replacements, LinkedPlan linked) {
+                   Map<String, String> mtFunctions, Set<String> jsFunctions, Replacements replacements,
+                   LinkedPlan linked, RegistrationOnly registrationOnly) {
+        Effects(Set<String> staticResources, Set<String> scripts, Set<String> contexts,
+                Map<String, String> mtFunctions, Set<String> jsFunctions, Replacements replacements, LinkedPlan linked) {
+            this(staticResources, scripts, contexts, mtFunctions, jsFunctions, replacements, linked, null);
+        }
+
         Effects(Set<String> staticResources, Set<String> scripts, Set<String> contexts,
                 Map<String, String> mtFunctions, Set<String> jsFunctions, Replacements replacements) {
             this(staticResources, scripts, contexts, mtFunctions, jsFunctions, replacements, null);
@@ -71,6 +94,25 @@ public final class ScopedInitializationScripts {
             mtFunctions = Map.copyOf(mtFunctions);
             jsFunctions = Set.copyOf(jsFunctions);
             java.util.Objects.requireNonNull(replacements);
+            if (jsFunctions.contains(PF2E_REST_REGISTRATION.name()))
+                throw new IllegalArgumentException("The reviewed REST helper requires registration-only authority");
+            if (registrationOnly != null) {
+                var rule = registrationOnly;
+                var replacement = replacements.jsFunctions().get(rule.name());
+                if (linked == null || !rule.resource().equals(linked.resources().get(rule.path()))
+                        || !scripts.contains(rule.path()) || !contexts.contains(rule.context())
+                        || jsFunctions.contains(rule.name())
+                        || (rule.name().equals(PF2E_REST_REGISTRATION.name()) && !rule.equals(PF2E_REST_REGISTRATION))
+                        || !"onInit MTScript".equals(replacements.contexts().get(rule.context()))
+                        || !linked.required().contains(new Step("onFirstInit MTScript", StepKind.CONTEXT, rule.context()))
+                        || !linked.required().contains(new Step("onInit MTScript", StepKind.CONTEXT, rule.context()))
+                        || !new JavaScriptReplacement("onInit MTScript", rule.context(), rule.path()).equals(replacement)
+                        || !linked.required().contains(new Step("onFirstInit MTScript", StepKind.JS_REGISTER, rule.name()))
+                        || !linked.required().contains(new Step("onInit MTScript", StepKind.JS_REGISTER, rule.name()))
+                        || linked.required().stream().anyMatch(
+                                step -> step.kind() == StepKind.JS_CALL && step.target().equals(rule.name())))
+                    throw new IllegalArgumentException("Invalid registration-only scenario rules");
+            }
         }
     }
 
@@ -302,11 +344,14 @@ public final class ScopedInitializationScripts {
         scope.mtFunctions.put(name, new Function(candidate, remove));
     }
 
-    public static void ownJSFunction(String name, JSContext context, Object existing,
+    public static boolean ownJSFunction(String name, JSContext context, Object existing,
                                      Object candidate, Runnable remove) {
         var scope = current();
         var owned = scope.jsFunctions.get(name);
-        if (!scope.effects.jsFunctions().contains(name)
+        var rule = scope.effects.registrationOnly();
+        boolean registrationOnly = rule != null && rule.name().equals(name);
+        if (registrationOnly) scope.authorizeRegistrationOnly(rule, context, owned != null);
+        if ((!registrationOnly && !scope.effects.jsFunctions().contains(name))
                 || !(context.context() == scope.owner.ownedScriptContext()
                     || scope.contexts.get(context.name()) == context))
             throw scope.deny("JavaScript registration");
@@ -324,15 +369,50 @@ public final class ScopedInitializationScripts {
                     || !scope.replacedJSFunctions.add(name))
                 throw scope.deny("JavaScript registration replacement");
         }
+        if (registrationOnly) {
+            // The approved exact source defines this global before registering it and keeps no alias.
+            // Replace the guest binding while the source is still executing, before any later script runs.
+            var globals = context.context().getBindings("js");
+            var binding = globals.getMember(rule.binding());
+            if (binding == null || !binding.canExecute()) throw scope.deny("registration-only guest binding");
+            globals.putMember(rule.binding(), (ProxyExecutable) args -> { throw registrationOnlyInvocation(); });
+        }
         scope.jsFunctions.put(name, new Function(candidate, remove));
+        return registrationOnly;
+    }
+
+    private void authorizeRegistrationOnly(RegistrationOnly rule, JSContext context, boolean replacing) {
+        var target = owner.scenarioTarget();
+        var expectedPhase = replacing ? "onInit MTScript" : "onFirstInit MTScript";
+        if (target == null || !target.identity().equals(rule.library()) || !target.nativeAssetKey().equals(rule.assetKey())
+                || !expectedPhase.equals(phase()) || requireContext(rule.context()) != context
+                || evaluation == null || evaluation.context() != context || !evaluation.path().equals(rule.path()))
+            throw deny("registration-only JavaScript effect");
+    }
+
+    public static IllegalStateException registrationOnlyInvocation() {
+        var activation = OfflineLibraryActivation.callbackSession();
+        if (activation == null)
+            return new IllegalStateException("Offline registration-only JavaScript invocation");
+        return current().deny("registration-only JavaScript invocation");
+    }
+
+    public static ParserException denyOfflineRest() {
+        return new ParserException(current().deny("REST during offline initialization"));
+    }
+
+    private boolean isRegistrationOnly(String name) {
+        var rule = effects.registrationOnly();
+        return rule != null && rule.name().equals(name);
     }
 
     boolean ownsFunction(String name) {
-        return mtFunctions.containsKey(name) || jsFunctions.containsKey(name);
+        return !isRegistrationOnly(name) && (mtFunctions.containsKey(name) || jsFunctions.containsKey(name));
     }
 
     public static void checkInvocation(String name, boolean javascript) {
         var scope = current();
+        if (javascript && scope.isRegistrationOnly(name)) throw registrationOnlyInvocation();
         if (!(javascript ? scope.jsFunctions : scope.mtFunctions).containsKey(name))
             throw scope.deny("unowned registered function");
         if (!javascript) scope.step(StepKind.MT_CALL, name);

@@ -1901,3 +1901,97 @@ The isolated PF2e archive profile still permits preparation only.
 The two datastore prerequisites are qualified on inert inputs. The
 combined PF2e scenario still requires a reviewed exact-identity
 activation profile and a complete effect plan before callback dispatch.
+
+
+## Stage 5E.7f.15.2 Actual PF2e initialization preflight
+
+Stage 5E.7f.15.1 was checkpointed at
+`21c66cc1cf5578599e4a73d041aad1e31f4fd4e6`. The archive, source revision,
+native asset identity, campaign properties and supporting historical
+campaign matched the previously reviewed values. All 19 direct-import
+resource digests matched F15. The historical campaign was verified by
+hash only.
+
+The owner approved the PF2e-only datastore bounds of 55 identified static
+reads, 114,334,336 resource bytes, 48 identified property writes and an
+aggregate write-input ceiling of 120,000,000 bytes to be tightened to the
+derived contract. The 19 direct data files alone total 105,576,674 compact
+UTF-8 bytes over both imports when measured with the pinned standalone
+JAR's Gson implementation. The largest individual compact value was
+30,737,982 bytes. These are static input sizes and exclude merged and
+lifecycle values. The existing per-value, heap, working-set, deadline,
+archive and single-attempt limits were preserved.
+
+The archive declares two MTScript event handlers, onFirstInit and onInit.
+Each handler enumerates the bundled JavaScript and loads it through
+js.evalURI. Static inspection found 134 literal JavaScript registration
+names. The single name outside ca.pz2e is mt.rest_call, registered at the
+top level of library/public/script/Helper/rest_call.js. Its exact resource
+SHA-256 is 9EFC8798F280BC692922C26F77C6F57E2F562974586F35E2E2BCAE1BA530622B.
+The controlled overlay checks registration against the approved names
+before insertion into the native JVM-wide JSMacro registry. The helper
+can invoke REST.get if called. No such invocation was observed because
+the callbacks were left undispatched.
+
+The reviewed initialization scope did not include registering and
+replacing this REST-backed name outside the prepared library namespace.
+The additional datastore approval did not add that effect. A scoped
+continuation would require express owner review of this single
+registration and onInit replacement from the exact reviewed resource and
+owned context. The grant would exclude invocation of that name and
+retain the existing network guard. The linked script contract also still
+needs exact bounded counts for repeated evaluations of the same parser
+source in the resource and macro-table loops.
+
+The exact review records are in `artifacts/stage-5e7f15-2`. No native
+campaign or activation JVM was started in this increment. No execution
+grant was issued, consumed or revoked. The single authorized attempt
+remains unused. The callback-free native preparation evidence from F7f.2
+was reused. Combined runtime state, resource conversion, measurements,
+presentation and cleanup remain unverified. Connected qualification
+still depends on successful offline initialization.
+
+
+## Stage 5E.7f.15.3 Registration-only helper and effect inventory
+
+The [PF2e initialization effect inventory](PF2E-0.16.1-INITIALIZATION-EFFECTS.md)
+reconciles both phases with the reviewed scenario, including resource identities,
+datastore, native model, deferred work and external-effect boundaries. Its
+ignored archive index contains per-entry digests and source locations from
+static parsing. No archive JavaScript was evaluated to produce that index.
+
+The exact rest_call.js resource is 456 bytes with SHA-256
+9EFC8798F280BC692922C26F77C6F57E2F562974586F35E2E2BCAE1BA530622B.
+The scenario policy reserves parser key js.mt.rest_call for the reviewed
+archive, native asset key, owned ca.pz2e context and exact resource.
+It allows only initial registration and replacement during the designated
+MTScript phases. The existing native registry retains the name for lookup.
+The registration replaces both the native callable and the reviewed script's
+guest binding with denial handlers. Native parser and deferred ownership
+checks give the helper no execution authority. An independent native REST
+entry fence rejects REST operations within offline initialization callbacks
+before request construction. Guards remain unchanged.
+
+The inert positive fixture SHA-256 is
+655817B79FA7284595F3CB34CEAC916CDDB1F93AB5E0AD0B3A5A2839F2F3AB89
+and its asset key is ea51f77400a5c74184715edba89a081c.
+It used a different registration and guest function in a synthetic namespace.
+Native lookup observed the definition in both phases and cleanup removed the
+owned entry and contexts while preserving an unrelated registry entry.
+Seven denials covered resource digest, foreign identity, unrelated
+registration, parser invocation, nested bridge invocation, guest alias and
+native REST entry. The REST check used a non-address sentinel and stopped
+before executing the native request path. No fixture executed the real
+PF2e helper. All eight JVMs exited and removed their disposable sessions.
+Guard observations were zero network checks and protected writes within
+the measured JVM scope.
+
+The pinned Java 21 production build and four focused regressions passed.
+They cover linked resolver reuse and replacement, and ordered datastore
+completion and partial cleanup. The source closure digest is
+2A6E4C6B895D27B6C1127F13EFFB5FFB97869BFEA05D1BA2CEBA516794E83094
+after adding the pinned native REST source to both overlay build checks.
+Early patch diagnostics are retained under artifacts/stage-5e7f15-3.
+No PF2e campaign was created and the single real initialization attempt
+remains unused. Archive activation, counted repeated linked steps, and
+the composed grant still require the work described in the inventory.
