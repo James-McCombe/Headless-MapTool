@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package net.rptools.maptool.headless;
 
+import com.google.gson.JsonObject;
 import java.awt.EventQueue;
 import java.lang.ref.WeakReference;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
@@ -13,9 +15,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import net.rptools.maptool.client.script.javascript.JSScriptEngine;
 import net.rptools.maptool.model.Campaign;
 import net.rptools.maptool.model.GUID;
+import net.rptools.maptool.model.MacroButtonProperties;
 import net.rptools.maptool.model.Zone;
 import net.rptools.maptool.model.gamedata.DataStore;
 import net.rptools.maptool.model.gamedata.MemoryDataStore;
@@ -65,6 +69,7 @@ public final class OfflineLibraryActivation {
     private ScopedInitializationScripts scopedScripts;
     private OfflineDeferredExecution deferred;
     private MapRename mapRename;
+    private OfflineMacroTables macroTables;
     private boolean renameSpent;
     private final MemoryDataStore store = OfflineMemoryDataStore.create();
     private final CompletableFuture<Result> completion = new CompletableFuture<>();
@@ -118,6 +123,48 @@ public final class OfflineLibraryActivation {
                              ScopedInitializationScripts.Effects effects, Duration budget, MapRename rename) {
         this(campaign, map, preparation, reviewed, effects, budget);
         mapRename = Objects.requireNonNull(rename);
+    }
+
+    OfflineLibraryActivation(Campaign campaign, Zone map, OfflineLibraryPreparation preparation,
+                             OfflineLibraryPreparation.Identity reviewed, ScopedInitializationScripts.Effects effects,
+                             Duration budget, List<OfflineMacroTables.Rule> rules,
+                             Consumer<OfflineMacroTables.Observation> observer) {
+        this(campaign, map, preparation, reviewed, effects, budget);
+        macroTables = new OfflineMacroTables(this, rules, observer);
+    }
+
+    public static Campaign callbackMacroCampaign() {
+        return callbackCampaign();
+    }
+
+    public static Consumer<MacroButtonProperties> authorizeMacroCreate(boolean gm, JsonObject properties)
+            throws ParserException {
+        return requireMacroTables().authorizeCreate(gm, properties);
+    }
+
+    public static Runnable authorizeMacroUpdate(boolean gm, MacroButtonProperties target, JsonObject properties)
+            throws ParserException {
+        return requireMacroTables().authorizeUpdate(gm, target, properties);
+    }
+
+    public static ParserException denyOfflineMacroMutation(String message) {
+        var owner = callback.get();
+        return owner == null ? new ParserException(message) : owner.denyMacroTableEffect(message);
+    }
+
+    ParserException denyMacroTableEffect(String message) {
+        var failure = new IllegalStateException(message);
+        retainScriptDenial(failure);
+        return new ParserException(failure);
+    }
+
+    private static OfflineMacroTables requireMacroTables() throws ParserException {
+        var owner = callback.get();
+        if (owner == null) throw new ParserException("Macro-table writes require an offline initialization callback");
+        owner.callbackLibrary();
+        if (owner.callbackFailure != null) throw new ParserException(owner.callbackFailure);
+        if (owner.macroTables == null) throw owner.denyMacroTableEffect("Offline macro-table grant missing");
+        return owner.macroTables;
     }
 
     static Campaign callbackCampaign() {
@@ -379,6 +426,7 @@ public final class OfflineLibraryActivation {
             scopedScripts = null;
             deferred = null;
             mapRename = null;
+            macroTables = null;
             if (lifecycle.compareAndSet(Lifecycle.DISPOSING, Lifecycle.DISPOSED))
                 disposal.complete(new Disposal(Lifecycle.DISPOSED, ""));
         } catch (RuntimeException | net.rptools.parser.ParserException failure) {

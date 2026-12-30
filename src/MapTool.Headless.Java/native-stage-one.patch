@@ -1324,22 +1324,209 @@
            GUID tid = t.getId();
 --- a/net/rptools/maptool/client/functions/MacroFunctions.java
 +++ b/net/rptools/maptool/client/functions/MacroFunctions.java
-@@ -22,6 +22,7 @@
+@@ -22,6 +22,9 @@
  import javax.swing.*;
  import net.rptools.lib.MD5Key;
  import net.rptools.maptool.client.MapTool;
 +import net.rptools.maptool.headless.NativeContext;
++import net.rptools.maptool.headless.OfflineLibraryActivation;
++import net.rptools.maptool.model.Campaign;
  import net.rptools.maptool.client.MapToolVariableResolver;
  import net.rptools.maptool.client.functions.json.JSONMacroFunctions;
  import net.rptools.maptool.client.ui.macrobuttons.MacroButtonHotKeyManager;
-@@ -941,10 +942,12 @@
-       } else {
-         MapTool.getCampaign().setMacroButtonPropertiesArray(list);
+@@ -103,6 +106,7 @@
+           }
+         }
        }
++      rejectOfflineMacroMutation();
+       return createMacro((MapToolVariableResolver) resolver, parameters);
+ 
+     } else if (functionName.equalsIgnoreCase("hasMacro")) {
+@@ -125,9 +129,9 @@
+       if (parameters.size() > 1) {
+         String id = FunctionUtil.paramAsString(functionName, parameters, 1, true);
+         if (id.equalsIgnoreCase("campaign")) {
+-          return getMacros(delim, MapTool.getCampaign().getMacroButtonPropertiesArray());
++          return getMacros(delim, macroCampaign().getMacroButtonPropertiesArray());
+         } else if (id.equalsIgnoreCase("gm")) {
+-          return getMacros(delim, MapTool.getCampaign().getGmMacroButtonPropertiesArray());
++          return getMacros(delim, macroCampaign().getGmMacroButtonPropertiesArray());
+         }
+       }
+       Token token = FunctionUtil.getTokenFromParam(resolver, functionName, parameters, 1, 2);
+@@ -161,6 +165,7 @@
+           return setMacroProps(value, props, delim, true);
+         }
+       }
++      rejectOfflineMacroMutation();
+       Token token = FunctionUtil.getTokenFromParam(resolver, functionName, parameters, 3, 4);
+       return setMacroProps(value, props, delim, token);
+ 
+@@ -173,10 +178,10 @@
+         String id = FunctionUtil.paramAsString(functionName, parameters, 2, true);
+         if (id.equalsIgnoreCase("campaign")) {
+           return getMacroIndexes(
+-              label, delim, MapTool.getCampaign().getMacroButtonPropertiesArray());
++              label, delim, macroCampaign().getMacroButtonPropertiesArray());
+         } else if (id.equalsIgnoreCase("gm")) {
+           return getMacroIndexes(
+-              label, delim, MapTool.getCampaign().getGmMacroButtonPropertiesArray());
++              label, delim, macroCampaign().getGmMacroButtonPropertiesArray());
+         }
+       }
+       Token token = FunctionUtil.getTokenFromParam(resolver, functionName, parameters, 2, 3);
+@@ -189,6 +194,7 @@
+       var source = MapTool.getParser().getMacroSource();
+       return source.getCallableLocation();
+     } else if (functionName.equalsIgnoreCase("setMacroCommand")) {
++      rejectOfflineMacroMutation();
+       FunctionUtil.checkNumberParam(functionName, parameters, 2, 4);
+       FunctionUtil.blockUntrustedMacro(functionName);
+       int index = FunctionUtil.paramAsInteger(functionName, parameters, 0, false);
+@@ -243,6 +249,7 @@
+       return getMacroGroup(group, delim, token);
+ 
+     } else if (functionName.equalsIgnoreCase("removeMacro")) {
++      rejectOfflineMacroMutation();
+       FunctionUtil.checkNumberParam(functionName, parameters, 1, 3);
+       int index = FunctionUtil.paramAsInteger(functionName, parameters, 0, false);
+       if (parameters.size() > 1) {
+@@ -260,6 +267,18 @@
+     throw new ParserException(I18N.getText(KEY_UNKNOWN_MACRO, functionName));
+   }
+ 
++  private static Campaign macroCampaign() {
++    var offline = OfflineLibraryActivation.callbackMacroCampaign();
++    return offline != null ? offline : MapTool.getCampaign();
++  }
++
++  private static void rejectOfflineMacroMutation() throws ParserException {
++    if (NativeContext.usesOfflineMacroPreferences()) {
++      throw OfflineLibraryActivation.denyOfflineMacroMutation(
++          "Offline initialization permits only reviewed campaign and GM macro-table writes");
++    }
++  }
++
+   private Object getMacroHotkeys(String delim) {
+     Map<KeyStroke, MacroButton> keyStrokeMap = MacroButtonHotKeyManager.getKeyStrokeMap();
+     JsonObject keyMacroObject = new JsonObject();
+@@ -308,8 +327,8 @@
+       throws ParserException {
+     List<MacroButtonProperties> list =
+         gmPanel
+-            ? MapTool.getCampaign().getGmMacroButtonPropertiesArray()
+-            : MapTool.getCampaign().getMacroButtonPropertiesArray();
++            ? macroCampaign().getGmMacroButtonPropertiesArray()
++            : macroCampaign().getMacroButtonPropertiesArray();
+     MacroButtonProperties mbp = null;
+     for (MacroButtonProperties mb : list) {
+       if (mb.getIndex() == index) {
+@@ -616,17 +635,22 @@
+     String prop;
+     String delim;
+ 
++    var campaign = macroCampaign();
++    boolean offline = NativeContext.usesOfflineMacroPreferences();
++    MacroButtonProperties mbp = new MacroButtonProperties(offline ? 0
++        : gmPanel ? campaign.getGmMacroButtonNextIndex() : campaign.getMacroButtonNextIndex());
+     JsonObject jobj;
+-    MacroButtonProperties mbp =
+-        new MacroButtonProperties(
+-            gmPanel
+-                ? MapTool.getCampaign().getGmMacroButtonNextIndex()
+-                : MapTool.getCampaign().getMacroButtonNextIndex());
+     try {
+       jobj =
+           JSONMacroFunctions.getInstance().asJsonElement(param.get(0).toString()).getAsJsonObject();
+     } catch (IllegalStateException e) {
+       jobj = null;
++    }
++    java.util.function.Consumer<MacroButtonProperties> created = null;
++    if (offline) {
++      if (jobj == null || param.size() != 2) throw OfflineLibraryActivation.denyOfflineMacroMutation(
++          "Offline macro creation requires the reviewed JSON form");
++      created = OfflineLibraryActivation.authorizeMacroCreate(gmPanel, jobj);
+     }
+     if (jobj == null) {
+       FunctionUtil.checkNumberParam("createMacro", param, 2, 6);
+@@ -646,7 +670,11 @@
+     mbp.setSaveLocation(gmPanel ? "GmPanel" : "CampaignPanel");
+     List<MacroButtonProperties> list = new ArrayList<>(1);
+     list.add(0, mbp);
+-    MapTool.getCampaign().addMacroButtonPropertiesAtNextIndex(list, gmPanel);
++    if (offline) {
++      mbp.setIndex(gmPanel ? campaign.getGmMacroButtonNextIndex() : campaign.getMacroButtonNextIndex());
++    }
++    campaign.addMacroButtonPropertiesAtNextIndex(list, gmPanel);
++    if (created != null) created.accept(mbp);
+ 
+     return BigDecimal.valueOf(mbp.getIndex());
+   }
+@@ -738,8 +766,26 @@
+               value.toString(),
+               gmPanel ? "gm panel" : "campaign panel"));
+     }
++    List<MacroButtonProperties> list = getCampaignMbpList(gmPanel);
++    if (NativeContext.usesOfflineMacroPreferences()) {
++      if (!"json".equals(delim)) throw OfflineLibraryActivation.denyOfflineMacroMutation(
++          "Offline macro updates require the reviewed JSON form");
++      var target = (value instanceof BigDecimal index
++          ? getCampaignMbpByIndexOrLabel(list, index.intValue(), null)
++          : getCampaignMbpByIndexOrLabel(list, null, value.toString())).getRight();
++      JsonObject changes;
++      try {
++        changes = JSONMacroFunctions.getInstance().asJsonElement(props).getAsJsonObject();
++      } catch (IllegalStateException failure) {
++        throw OfflineLibraryActivation.denyOfflineMacroMutation("Offline macro update requires a JSON object");
++      }
++      Runnable updated = OfflineLibraryActivation.authorizeMacroUpdate(gmPanel, target, changes);
++      var candidate = macroButtonPropertiesFromJSON(new MacroButtonProperties(target), null, changes);
++      macroCampaign().saveMacroButtonProperty(candidate, gmPanel);
++      updated.run();
++      return "";
++    }
+     MacroButtonProperties mbp;
+-    List<MacroButtonProperties> list = getCampaignMbpList(gmPanel);
+     ImmutablePair<Integer, MacroButtonProperties> pair;
+     if ((value instanceof BigDecimal)) {
+       int index = ((BigDecimal) value).intValue();
+@@ -800,7 +846,7 @@
+         mbp = macroButtonPropertiesFromStringProp(mbp, props, delim);
+       }
+     }
+-    MapTool.getCampaign().saveMacroButtonProperty(mbp, gmPanel);
++    macroCampaign().saveMacroButtonProperty(mbp, gmPanel);
+     return "";
+   }
+ 
+@@ -884,9 +930,9 @@
+     mbp.setCommand(command);
+     list.set(pair.left, mbp);
+     if (gmPanel) {
+-      MapTool.getCampaign().setGmMacroButtonPropertiesArray(list);
+-    } else {
+-      MapTool.getCampaign().setMacroButtonPropertiesArray(list);
++      macroCampaign().setGmMacroButtonPropertiesArray(list);
++    } else {
++      macroCampaign().setMacroButtonPropertiesArray(list);
+     }
+     return "";
+   }
+@@ -937,14 +983,16 @@
+       int listIndex = pair.left;
+       list.remove(listIndex);
+       if (gmPanel) {
+-        MapTool.getCampaign().setGmMacroButtonPropertiesArray(list);
++        macroCampaign().setGmMacroButtonPropertiesArray(list);
+       } else {
+-        MapTool.getCampaign().setMacroButtonPropertiesArray(list);
+-      }
 -      AbstractMacroPanel macroPanel =
 -          gmPanel ? MapTool.getFrame().getGmPanel() : MapTool.getFrame().getCampaignPanel();
 -      MapTool.getFrame().updateKeyStrokes(); // ensure hotkeys are updated
 -      macroPanel.reset();
++        macroCampaign().setMacroButtonPropertiesArray(list);
++      }
 +      if (!NativeContext.headless()) {
 +        AbstractMacroPanel macroPanel =
 +            gmPanel ? MapTool.getFrame().getGmPanel() : MapTool.getFrame().getCampaignPanel();
@@ -1349,6 +1536,17 @@
        return "Removed macro button "
            + label
            + "(index = "
+@@ -1049,8 +1097,8 @@
+    */
+   private List<MacroButtonProperties> getCampaignMbpList(boolean gmPanel) {
+     return gmPanel
+-        ? MapTool.getCampaign().getGmMacroButtonPropertiesArray()
+-        : MapTool.getCampaign().getMacroButtonPropertiesArray();
++        ? macroCampaign().getGmMacroButtonPropertiesArray()
++        : macroCampaign().getMacroButtonPropertiesArray();
+   }
+ 
+   /**
 --- a/net/rptools/maptool/client/functions/FindTokenFunctions.java
 +++ b/net/rptools/maptool/client/functions/FindTokenFunctions.java
 @@ -24,6 +24,7 @@

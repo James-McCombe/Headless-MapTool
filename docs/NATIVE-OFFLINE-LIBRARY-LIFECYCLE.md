@@ -835,3 +835,111 @@ artifacts/stage-5e7f6 directory. No campaign files were saved.
 Registration replacement, campaign and GM macro writes, HTML
 presentation capture, native macro-link delivery, local overlay
 handling, and actual PF2e initialization remain open.
+
+
+## Stage 5E.7f.7 Native campaign and GM macro tables
+
+The accepted map-rename checkpoint is
+b95e6b37ff7eec6e9de900e779da12504a3feaf4. Its native duplicate-name
+behavior remains source-only evidence.
+
+### Native installation and storage
+
+The exact reviewed PF2e archive calls js.ca.pz2e.createGMMacros and
+js.ca.pz2e.createCampaignMacros from both MTScript initialization
+callbacks. The JavaScript macro_panels.js helpers select existing
+framework buttons by label and the marker in their tooltip.
+metaMacros.js uses MTScript.evalMacro to call getMacros, getMacroIndexes
+and getMacroProps against the campaign or GM table. It sends JSON
+objects to createMacro for new buttons. For updates it includes the
+existing native index and retains the existing group before calling
+setMacroProps with that index and the JSON payload.
+
+In pinned MapTool 1.18.9 both lists belong to Campaign, each with a
+separate last-index counter. Both are serialized in CampaignDto.
+MacroButtonProperties carries the native UUID. Native panel creation
+allocates a preliminary index and then appends through
+Campaign.addMacroButtonPropertiesAtNextIndex, which assigns the final
+index from the same table. Reusing both steps matters when stating the
+observed index. Native update resolves the existing button by index
+or label, applies the JSON properties, then saves through
+Campaign.saveMacroButtonProperty. That method copies into the live
+button with the matching index. A normal native update leaves its UUID
+intact. Native label enumeration can contain duplicates.
+
+Campaign and GM panel refresh is desktop presentation. Campaign panel
+visibility uses the campaign-macro server policy, and the GM panel
+uses the player role. Desktop editor updates can send distinct
+UpdateCampaignMacrosMsg and UpdateGmMacrosMsg lists through the server
+relay. Those paths are separate from the panel-storage calls exercised
+by the native MTScript functions. The persistent global macro panel uses
+MacroButtonPrefs and is a different store from the campaign GM list.
+The qualified offline calls neither initialize that preference store
+nor save a campaign or a desktop macro file.
+
+### Scoped offline path
+
+The existing activation fence binds the grant to the exact prepared
+library, session, campaign, callback phase and original deadline.
+Each table rule matches an exact reviewed JSON definition for one
+creation and an exact reviewed update for the button created under
+that rule. Campaign and GM selection is checked separately. Update
+uses the native resolved object, with the supplied JSON index checked
+against the object's current index. It cannot reassign an index, edit
+an unrelated object, replay a consumed effect or delete a button.
+
+The native overlay looks up the tables on the owned Campaign. It
+checks creation before advancing the allocator. Updates are authorized
+and parsed on an identity-preserving copy before native save mutates
+the original button. The existing headless Campaign overlay omits
+desktop panel refresh. No new registry, IPC operation, network
+acknowledgment or standalone macro file is involved.
+
+### Guarded qualification
+
+The named-context fixture org.headless.macrotable 1.0.0 has SHA-256
+F56B079054034DD39339EF298476B5E101AA387BD0B4DD39EDB38C71F229EA05
+and native asset key b5d290e651ae5387a175a945ce8a5603. Its native
+registration callbacks reach the MTScript panel operations through
+JSAPIMTScript.evalMacro. The first phase created one reviewed button
+per table, alongside a pre-existing unrelated control in each.
+Campaign index 6 and GM index 9 were preserved in onInit, along with
+UUID, group, label, command and unrelated properties. Native lookup
+resolved the same buttons before and after their reviewed tooltip and
+font-size changes. Each table had exactly two buttons. The in-memory
+campaign snapshots established preservation outside the approved
+macro tables and allocator counters. Library disposal left both
+campaign-owned tables intact while removing owned library and context
+state.
+
+The first inert fixture entered a registered JavaScript macro without
+any native js.* resolver setup and failed in onFirstInit before
+recording a macro effect. Pinned MacroJavaScriptBridge binds the
+resolver at its js.* entry, and the registered JSMacro call does not
+itself install that resolver. The distinct qualifying fixture used
+the already-reviewed js.createNS path before the first installation
+and the read-only js.listNS entry to bind the subsequent callback's
+resolver. It did not replay the failed fixture or implement
+registration replacement. The failed process and native disposal
+record remain under artifacts/stage-5e7f7/positive.
+
+Fifteen negative cases passed in separate guarded JVMs. They covered
+missing grant, wrong campaign, library and session, pre-admission
+expiry, wrong table, global table, altered definition, repeated
+creation, wrong update phase, altered update, unrelated target,
+index reassignment, repeated update, and deletion. The model
+snapshots prove the rejected effects left only the authorized
+operations that had already succeeded. No installed button command
+was executed.
+
+The [guarded supervisor](../src/MapTool.Headless.Java/Test-NativeOfflineMacroTables.py)
+retained fixture and entry identities, native phase traces, snapshots
+and process status under the ignored artifacts/stage-5e7f7 directory.
+The distinct positive and all negative JVMs exited 0, disposed
+natively, and removed their disposable stages. Java guard observations
+were zero network checks and protected writes within its scope.
+The production build compiled against the pinned standalone JAR with
+Java 21. Scoped-resource and map-rename positive regressions passed.
+
+Registration replacement, HTML capture, macro-link delivery, local
+overlay handling and actual PF2e initialization remain pending.
