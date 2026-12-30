@@ -97,7 +97,7 @@ See the proposed [progression](../BACKLOG.md#regression-session-management).
 ### Framework initialization and placement
 
 Bind each reviewed archive and separate campaign property input by digest.
-Initialization needs explicit approval for registration, native model
+The approved scenario enumerates initialization registration, native model
 effects, and deferred work. Record presentation and interactive work
 separately from model completion.
 
@@ -105,20 +105,85 @@ A future deterministic viewport should bind a native map ID and center
 in zone pixels. MapTool's grid conversion supplies cell coordinates
 when the macro requests them. Keep placement, executing token, and
 selection separate. The eventual inventory scenario should capture its
-actual HTML and dispatch only the separately authorized native callback.
-Frameworks retain their rules and assertions. Headless owns runtime
-authority, native state observation and disposal.
+actual HTML and dispatch the native callback within its approved scenario
+scope. Frameworks retain their rules and assertions. Headless owns runtime
+enforcement, native state observation and disposal.
 
-### Scenario authority
+### Scenario-Level Authorization
 
-An offline scenario carries one approval across its reviewed native
-operations. The scenario binds the exact prepared library and target
-zone, permitted resources and effects, expected completion and cleanup
-limits. Existing effect gates stay authoritative at the point where
-each operation is dispatched or mutates state. An operation outside
-scope cannot obtain its own authority or recover authority after a
-failure. Known failure revokes the scenario and starts cleanup.
-An uncertain outcome stays fenced for owned-process disposal.
+**Approve the scenario once. Enforce its boundaries throughout execution.**
+
+Scenario-Level Authorization is the default for bounded Headless test
+scenarios. The owner approves the complete scenario before execution.
+Every native operation, including work scheduled by a macro, is checked
+against the same grant at the point of use. A later operation within
+the grant needs no new owner approval. Any expansion requires owner
+review before the additional work can run.
+
+#### Scenario contract
+
+Choose fields proportionate to the operations and risks. A scenario can
+specify:
+
+- Scenario identity and version, exact Headless session, campaign and
+  targets, and framework library identity and version.
+- Exact reviewed archive and resource identities, permitted operation
+  categories, authorized resources, and permitted state changes.
+- Before-and-after state assertions and required effects.
+- Execution duration, memory and other resource limits, input sizes,
+  and maximum write counts.
+- Deferred execution, presentation and interaction permissions.
+- Failure handling, cancellation, diagnostics, and cleanup limits and
+  requirements.
+
+Expected effects are validation criteria. The permitted operations and
+state changes define the grant. Approving a macro or discovering a link
+does not confer authority over the work it can request. Approval alone
+provides no evidence of successful execution.
+
+#### Enforcement and lifecycle
+
+Headless verifies the session, campaign, library and target identity,
+rejects out-of-scope requests and unauthorized replay, and preserves
+native MapTool behavior. Deferred work inherits the original scope and
+deadline. Success requires observable completion of every required
+operation. Report **successful**, **failed**, **cancelled** or **uncertain**
+outcomes according to the observed evidence.
+
+On failure or uncertainty, fence unstarted work and revoke remaining
+authority. Drain or terminate owned execution within bounded limits.
+Dispose of owned native resources when safe and report which effects
+completed, which remain uncertain, and which cleanup steps were verified.
+Preserve diagnostics for owner review. Claim rollback only when native
+behavior establishes it. Never automatically replay an uncertain mutation.
+
+#### Execution environments and progression
+
+- **Offline disposable sessions.** Headless owns the native campaign
+  model and enforces the approved scenario against that model.
+- **Connected sessions.** The MapTool server remains authoritative.
+  The scenario remains subject to separately authorized connected and
+  live-game limits. Headless preserves server permissions and relies on
+  actual server acknowledgements and authoritative reconciliation.
+- **Future AI exploration.** Broader bounded authority depends on
+  independently verified isolation in a disposable environment. Current
+  Java guard observations establish only their measured scope.
+
+The project starts with narrow scenario grants, then advances to the first
+complete PF2e workflow under one bounded scenario. Reusable disposable test
+sessions can later support session-level authority and controlled reset.
+Broader AI experimentation remains future work. Headless owns native
+enforcement and execution. MCP is a future orchestration consumer and is
+optional for the current runtime.
+
+The Stage 5E.7f.12 synthetic two-phase bulk fixture applies this policy.
+Its combined case uses one grant for reviewed work across both phases.
+The partial-failure case has a distinct expected outcome and cleanup
+contract. Linked JavaScript resolver and blank-map read qualification
+come next, followed by combined PF2e initialization, connected library
+synchronization and initialization qualification, and creature and
+inventory acceptance. Connected and offline compatibility remain separate
+validation targets. See the [qualification record](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f12-bulk-native-datastore-initialization).
 
 ### Bounded initialization data
 
@@ -148,8 +213,8 @@ native frame metadata, execution context and HTML to the owning session.
 
 A framework test, developer tool or future AI consumer can receive that
 content, parse displayed values and controls, and select a subsequent
-interaction. When a separately authorized native callback path is available,
-the consumer can dispatch that callback and inspect refreshed presentation
+interaction. When an available native callback is within the approved
+scenario, the consumer can dispatch it and inspect refreshed presentation
 and native state. Framework projects own interpretation and assertions.
 Headless owns native execution, authority and session disposal. Finding an
 action in HTML confers no execution authority.

@@ -2,6 +2,14 @@
 
 The owner assigns one bounded increment to a primary agent and accepts or redirects the result. Check the working tree, relevant backlog item and affected boundaries first. Separate investigation from implementation when the cause is uncertain. Continue routine decisions within approved scope and raise material changes for review.
 
+## Scenario review
+
+Obtain owner approval for the complete bounded test scenario before running it.
+Record its scope, expected effects, limits and cleanup under
+[Scenario-Level Authorization](ARCHITECTURE.md#scenario-level-authorization).
+Apply operation-level checks throughout execution. Return to the owner
+for a scope change or milestone acceptance.
+
 ## Reuse and selective context
 
 Start with the [reuse assessment](REUSE-ASSESSMENT.md), pinned upstream source and relevant implementation. Compare an existing native capability, adaptation, narrow backport, upgrade and independent implementation where applicable. Consider licensing, compatibility, effort, future maintenance and validation. Record the evidence that decides the approach. Further substantial native or overlay development requires the isolated upstream compatibility assessment specified in [governance](../AGENTS.md). Research grants no upgrade authority.

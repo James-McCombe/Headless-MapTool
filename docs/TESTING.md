@@ -4,6 +4,15 @@ Choose tests based on the changed behavior, evidence gap and risk. For documenta
 
 Reuse accepted evidence if source, dependencies, test input, environment and relevant configuration are equivalent. Record the identity, scope and whether evidence was reused. For a failure, retain the command or scope, exit status, relevant environment and diagnostics without secrets. Classify the failure when evidence permits. Investigate before retrying and stop on authorization or outcome uncertainty. Never automatically replay an uncertain write.
 
+## Scenario qualification
+
+Use the approved [Scenario-Level Authorization contract](ARCHITECTURE.md#scenario-level-authorization)
+for bounded tests. Record permitted effects and separately define how to
+verify completion. Give a deliberate partial-failure scenario its own
+expected failure, partial-state and cleanup assertions. Report native
+outcomes and verified cleanup separately, and retain the evidence when
+either is uncertain.
+
 ## Confidence and owner UAT
 
 Automated tests establish the assertions they exercise. Owner UAT checks real application behavior and helps verify that automated tests measure the intended behavior. Use targeted UAT for materially affected or uncertain native behavior. Investigate differences between automated and manual results and turn confirmed defects into faithful regression tests. Feature readiness needs proportionate final regression and representative UAT, with separate approval for actions beyond the current scope.

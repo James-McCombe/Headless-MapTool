@@ -287,22 +287,13 @@ Some observer results use explicit JSON nulls where other serializers omit null 
 
 ### Reviewed offline scenario authorization
 
-An approved offline scenario binds the exact prepared archive, owned
-campaign and zone, scoped resources, operation rules, required effects,
-execution deadline and cleanup limit in one internal activation contract.
-Each native operation is checked against its approved effect rules.
-Scenario execution uses one grant, with no additional approval prompts
-during the run. Existing deferred, map, macro-table, presentation and
-datastore gates enforce their own addresses, arguments and effects.
-Required operations must finish before the scenario reports success.
-
-A known failure fences remaining operations, revokes the grant and
-initiates native disposal. A bounded trusted harness can observe partial
-state after revocation and before disposal. This state is diagnostic
-evidence. Disposal does not imply rollback. If completion or cleanup
-becomes uncertain, do not replay the scenario or claim verified native
-disposal. The owned-process supervisor applies its termination and
-cleanup policy. The current scenario entry point is package-internal.
+The offline scenario entry point is package-internal. Its native
+deferred, map, macro-table, presentation and datastore gates enforce
+their own addresses, arguments and effects under the approved contract.
+A bounded trusted harness can observe partial state after revocation and
+before disposal. See [Scenario-Level Authorization](ARCHITECTURE.md#scenario-level-authorization)
+for the project-wide approval and lifecycle policy. The existing connected
+mutation controls remain as documented below.
 
 ### Guarded bulk initialization
 
