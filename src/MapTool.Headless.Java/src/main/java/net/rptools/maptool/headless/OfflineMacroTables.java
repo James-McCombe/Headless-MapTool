@@ -75,6 +75,10 @@ final class OfflineMacroTables {
         return () -> publish(phase, gm, true, target);
     }
 
+    boolean allRequiredApplied() {
+        return created.size() == rules.size() && !created.containsValue(null) && updated.size() == rules.size();
+    }
+
     private static boolean exact(JsonObject expected, JsonObject actual) {
         return expected.keySet().equals(actual.keySet()) && expected.entrySet().stream()
                 .allMatch(entry -> entry.getValue().toString().equals(actual.get(entry.getKey()).toString()));

@@ -75,6 +75,9 @@ public final class OfflineLibraryActivation {
     private OfflineDeferredExecution deferred;
     private MapRename mapRename;
     private OfflineMacroTables macroTables;
+    private OfflineBulkInitialization bulk;
+    private Scenario scenario;
+    private Consumer<Result> beforeFailureCleanup;
     private boolean renameSpent;
     private NativePresentation.Capture presentation;
     private final MemoryDataStore store = OfflineMemoryDataStore.create();
@@ -115,6 +118,49 @@ public final class OfflineLibraryActivation {
                              java.util.function.Consumer<OfflineDeferredExecution.Event> observer) {
         this(campaign, map, preparation, reviewed, effects, budget);
         deferred = new OfflineDeferredExecution(this, required, observer);
+    }
+
+    OfflineLibraryActivation(Campaign campaign, Zone map, OfflineLibraryPreparation preparation,
+                             OfflineLibraryPreparation.Identity reviewed, ScopedInitializationScripts.Effects effects,
+                             Duration budget, OfflineBulkInitialization.Plan plan) {
+        this(campaign, map, preparation, reviewed, effects, budget);
+        bulk = new OfflineBulkInitialization(this, Objects.requireNonNull(plan));
+    }
+
+    OfflineBulkInitialization bulk() { return bulk; }
+
+    void requireNoCallbackFailure() throws ParserException {
+        if (callbackFailure != null) throw new ParserException(callbackFailure);
+    }
+
+    record Scenario(OfflineLibraryPreparation.Prepared target, GUID zoneId, Duration executionLimit,
+                    Duration cleanupLimit, ScopedInitializationScripts.Effects scripts,
+                    OfflineBulkInitialization.Plan datastore, MapRename rename,
+                    List<OfflineMacroTables.Rule> macros, Set<NativePresentation.Rule> presentations,
+                    Set<? extends OfflineDeferredExecution.Request> deferred) {
+        Scenario {
+            Objects.requireNonNull(target);
+            Objects.requireNonNull(zoneId);
+            Objects.requireNonNull(scripts);
+            if (executionLimit.isNegative() || executionLimit.isZero()
+                    || cleanupLimit.isNegative() || cleanupLimit.isZero())
+                throw new IllegalArgumentException("Scenario limits must be positive");
+            macros = List.copyOf(macros);
+            presentations = Set.copyOf(presentations);
+            deferred = Set.copyOf(deferred);
+        }
+    }
+
+    OfflineLibraryActivation(Campaign campaign, Zone map, OfflineLibraryPreparation preparation,
+                             Scenario scenario, Consumer<Result> beforeFailureCleanup) {
+        this(campaign, map, preparation, scenario.target().identity(), scenario.scripts(), scenario.executionLimit());
+        this.scenario = scenario;
+        this.beforeFailureCleanup = beforeFailureCleanup;
+        if (scenario.datastore() != null) bulk = new OfflineBulkInitialization(this, scenario.datastore());
+        mapRename = scenario.rename();
+        if (!scenario.macros().isEmpty()) macroTables = new OfflineMacroTables(this, scenario.macros(), null);
+        if (!scenario.presentations().isEmpty()) presentation = new NativePresentation.Capture(scenario.presentations());
+        if (!scenario.deferred().isEmpty()) deferred = new OfflineDeferredExecution(this, scenario.deferred(), null);
     }
 
     record MapRename(GUID zoneId, String destination) {
@@ -306,6 +352,7 @@ public final class OfflineLibraryActivation {
             throw new IllegalStateException("Offline activation already attempted or closed");
         var candidate = preparation.current();
         if (!Boolean.getBoolean("maptool.stageOne") || candidate == null || !preparation.isActivationFixture(candidate)
+                || (scenario != null && (scenario.target() != candidate || !scenario.zoneId().equals(map.getId())))
                 || !reviewed.equals(identity) || !reviewed.equals(candidate.identity())
                 || !campaign.getId().toString().equals(campaignId) || !candidate.campaignId().equals(campaignId)
                 || campaign.getZone(map.getId()) != map) {
@@ -358,6 +405,7 @@ public final class OfflineLibraryActivation {
                 || !prepared.campaignId().equals(campaign.getId().toString()))
             throw new IllegalStateException("Offline activation authority expired");
         if (scopedScripts != null) scopedScripts.checkDeadline();
+        if (scenario != null && callbackFailure != null) throw callbackFailure;
     }
 
     private void finishNative(Throwable failure) {
@@ -374,6 +422,19 @@ public final class OfflineLibraryActivation {
                 failure = expired;
             }
         }
+        if (failure == null && bulk != null) {
+            try {
+                bulk.requireComplete();
+            } catch (ParserException incomplete) {
+                failure = incomplete;
+            }
+        }
+        if (failure == null && scenario != null
+                && ((presentation != null && !presentation.allRequiredShown())
+                    || (mapRename != null && !renameSpent)
+                    || (macroTables != null && !macroTables.allRequiredApplied()))) {
+            failure = new IllegalStateException("Required scenario effects are incomplete");
+        }
         if (failure == null && registered) {
             if (lifecycle.compareAndSet(Lifecycle.ACTIVATING, Lifecycle.INITIALIZED)) {
                 completion.complete(new Result(true, true, true, Outcome.INITIALIZED, "complete", ""));
@@ -386,7 +447,7 @@ public final class OfflineLibraryActivation {
             failure = failure.getCause();
         }
         if (failure instanceof CancellationException && lifecycle.get() != Lifecycle.ACTIVATING) {
-            completion.complete(new Result(true, registered, false, Outcome.CANCELLED, phase, ""));
+            finishFailedScenario(new Result(true, registered, false, Outcome.CANCELLED, phase, ""));
             return;
         }
         System.err.printf("Offline activation failure phase=%s%n", phase);
@@ -401,14 +462,36 @@ public final class OfflineLibraryActivation {
             if (cause instanceof TimeoutException || cause instanceof InterruptedException
                     || cause instanceof OfflineDeferredExecution.Uncertain) {
                 lifecycle.set(Lifecycle.UNCERTAIN);
+                if (scenario != null) {
+                    preparation.revoke();
+                    scheduleDisposal();
+                }
                 completion.complete(new Result(true, registered, false, Outcome.UNCERTAIN, phase,
                         cause.getClass().getSimpleName()));
                 return;
             }
         }
         lifecycle.compareAndSet(Lifecycle.ACTIVATING, Lifecycle.FAILED);
-        completion.complete(new Result(true, registered, false, Outcome.FAILED, phase,
+        finishFailedScenario(new Result(true, registered, false, Outcome.FAILED, phase,
                 failure.getClass().getSimpleName()));
+    }
+
+    private void finishFailedScenario(Result result) {
+        if (scenario == null) {
+            completion.complete(result);
+            return;
+        }
+        // Revoke before collecting host-side evidence. Script authority cannot be reissued.
+        requestShutdown();
+        startScenarioCleanupLimit(scenario.cleanupLimit());
+        var observer = beforeFailureCleanup;
+        beforeFailureCleanup = null;
+        try {
+            if (observer != null) observer.accept(result);
+        } finally {
+            scheduleDisposal();
+            completion.complete(result);
+        }
     }
 
     Result await(Duration timeout) throws InterruptedException, ExecutionException {
@@ -435,9 +518,16 @@ public final class OfflineLibraryActivation {
         }
     }
 
-    Disposal dispose(Duration timeout) throws InterruptedException, ExecutionException {
-        if (EventQueue.isDispatchThread()) throw new IllegalStateException("Cannot drain offline work on the EDT");
-        requestShutdown();
+    private void startScenarioCleanupLimit(Duration limit) {
+        CompletableFuture.delayedExecutor(limit.toNanos(), TimeUnit.NANOSECONDS).execute(() -> {
+            if (disposal.isDone()) return;
+            lifecycle.getAndUpdate(state -> state == Lifecycle.DISPOSED ? state : Lifecycle.UNCERTAIN);
+            if (lifecycle.get() == Lifecycle.UNCERTAIN)
+                disposal.complete(new Disposal(Lifecycle.UNCERTAIN, "ScenarioCleanupTimeout"));
+        });
+    }
+
+    private void scheduleDisposal() {
         if (disposalScheduled.compareAndSet(false, true)) {
             completion.thenAccept(result -> {
                 if (result.outcome() == Outcome.UNCERTAIN || lifecycle.get() == Lifecycle.UNCERTAIN) {
@@ -447,8 +537,22 @@ public final class OfflineLibraryActivation {
                 }
             });
         }
+    }
+
+    Disposal awaitScenarioCleanup(Duration timeout) throws InterruptedException, ExecutionException, TimeoutException {
+        if (EventQueue.isDispatchThread()) throw new IllegalStateException("Cannot drain offline work on the EDT");
+        return disposal.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
+    }
+
+    Disposal dispose(Duration timeout) throws InterruptedException, ExecutionException {
+        if (EventQueue.isDispatchThread()) throw new IllegalStateException("Cannot drain offline work on the EDT");
+        requestShutdown();
+        scheduleDisposal();
+        var contract = scenario;
+        long deadline = contract == null ? timeout.toNanos()
+                : Math.min(timeout.toNanos(), contract.cleanupLimit().toNanos());
         try {
-            return disposal.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
+            return disposal.get(deadline, TimeUnit.NANOSECONDS);
         } catch (TimeoutException failure) {
             lifecycle.getAndUpdate(state -> state == Lifecycle.DISPOSED ? state : Lifecycle.UNCERTAIN);
             disposal.complete(new Disposal(Lifecycle.UNCERTAIN, "TimeoutException"));
@@ -495,6 +599,8 @@ public final class OfflineLibraryActivation {
             deferred = null;
             mapRename = null;
             macroTables = null;
+            scenario = null;
+            beforeFailureCleanup = null;
             if (lifecycle.compareAndSet(Lifecycle.DISPOSING, Lifecycle.DISPOSED))
                 disposal.complete(new Disposal(Lifecycle.DISPOSED, ""));
         } catch (RuntimeException | net.rptools.parser.ParserException failure) {

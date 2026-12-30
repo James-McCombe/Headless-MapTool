@@ -60,7 +60,7 @@ def write_json(path, result):
     path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 
-def validate_case(case, body, java, classpath, evidence, probe, namespace):
+def validate_case(case, body, java, classpath, evidence, probe, namespace, jvm_options, monitor):
     run = evidence / case
     run.mkdir()
     archive = run / "reviewed.mtlib"
@@ -79,7 +79,7 @@ def validate_case(case, body, java, classpath, evidence, probe, namespace):
             (stage / name).mkdir()
         command = SUPPORT["guarded_command"](stage, java, classpath, probe,
                                               case, str(archive), sha, key)
-        command[1:1] = ["--add-opens=java.base/java.util=ALL-UNNAMED",
+        command[1:1] = [*jvm_options, "--add-opens=java.base/java.util=ALL-UNNAMED",
                         "--add-opens=java.desktop/java.awt=ALL-UNNAMED"]
         command[command.index("-Xlog:class+init=info:file=class-init.log")] = \
             "-Xlog:class+init=info:file=../class-init.log"
@@ -91,6 +91,7 @@ def validate_case(case, body, java, classpath, evidence, probe, namespace):
             process = subprocess.Popen(command, cwd=stage, env=environment, stdin=subprocess.DEVNULL,
                                        stdout=out, stderr=err)
             status["ownedPid"] = process.pid
+            collect = monitor(process) if monitor else None
             try:
                 process.wait(timeout=35)
             except subprocess.TimeoutExpired:
@@ -110,6 +111,8 @@ def validate_case(case, body, java, classpath, evidence, probe, namespace):
                     status["forcedTermination"] = True
                     process.wait(timeout=5)
                 status.update(exitCode=process.returncode, elapsedSeconds=round(time.monotonic() - start, 2))
+                if collect:
+                    status.update(collect())
     finally:
         if process is None or process.poll() is not None:
             shutil.rmtree(stage)
@@ -142,7 +145,7 @@ def validate_case(case, body, java, classpath, evidence, probe, namespace):
 
 
 def main(cases=CASES, build_fixture=fixture, probe="OfflineInitializationScriptsProbe", description=__doc__,
-         *, namespace=NS, inspect=None):
+         *, namespace=NS, inspect=None, jvm_options=(), monitor=None):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("classes", type=Path)
     parser.add_argument("standalone", type=Path)
@@ -175,7 +178,7 @@ def main(cases=CASES, build_fixture=fixture, probe="OfflineInitializationScripts
             assert support_classes.isdisjoint(upstream.namelist())
         cp = base_cp + os.pathsep + str(output)
         for case in args.case:
-            validate_case(case, build_fixture(case), java, cp, evidence, probe, namespace)
+            validate_case(case, build_fixture(case), java, cp, evidence, probe, namespace, jvm_options, monitor)
             if inspect is not None:
                 inspect(case, evidence / case)
 

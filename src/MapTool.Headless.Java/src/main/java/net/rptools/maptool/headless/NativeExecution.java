@@ -344,6 +344,11 @@ public final class NativeExecution {
         completeScriptDataWrite(type, namespace, property, null, null, start);
     }
 
+    public static void authorizeScriptDataRead(Library library, String property) throws ParserException {
+        var offline = OfflineLibraryActivation.callbackSession();
+        if (offline != null && offline.bulk() != null) offline.bulk().authorizeRead(library, property);
+    }
+
     /** A library-property write uses the resolved native library object, including legacy token libraries. */
     public static void completeScriptDataWrite(Library library, String property, Object value,
                                                Supplier<CompletableFuture<?>> start) throws ParserException {
@@ -356,6 +361,10 @@ public final class NativeExecution {
         var offline = OfflineLibraryActivation.callbackSession();
         if (offline != null) {
             try {
+                if (offline.bulk() != null) {
+                    offline.bulk().write(library, property, value);
+                    return;
+                }
                 offline.requireMarkerAccess(library instanceof AddOnLibrary addOn ? addOn : null, property);
                 start.get().get(5, TimeUnit.SECONDS);
             } catch (InterruptedException error) {

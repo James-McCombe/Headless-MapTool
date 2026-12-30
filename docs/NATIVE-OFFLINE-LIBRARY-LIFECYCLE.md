@@ -1386,3 +1386,156 @@ was cleared at disposal. Guard counters reported zero observed
 network checks and protected writes. Class initialization and window
 observations cover the guarded JVM, with no comprehensive OS network
 containment claim.
+
+## Stage 5E.7f.12 Bulk native datastore initialization
+
+### Native reuse and authority
+
+DataFunctions routes data.getStaticData through the existing scoped
+resource reader. It uses AddOnLibraryData.getStaticData and the bundled
+asset, then MTScriptDataConversion.convertToMTScriptDereferenceType.
+Native MTScript json.get and json.merge parse the bundled text and merge
+the glossary and theme objects. Native JavaScript calls would enter the
+same conversion via MacroJavaScriptBridge.JavaScriptToMTScriptType and
+MTScript.evalMacro. The bulk fixture executes the MTScript conversion
+path. Linked JavaScript resolver behavior remains a separate qualification.
+
+The pinned TokenPropertyFunctions resolves getLibProperty and
+setLibProperty through LibraryManager. The scoped bulk path checks the
+exact owned AddOnLibrary, phase and read or write contract before
+touching the owned native MemoryDataStore. It uses
+MTScriptDataConversion.parseMTScriptString and the resolved library's
+LibraryData.setData, which delegates to MemoryDataStore.setProperty.
+Explicit per-property futures preserve native update behavior and reflect
+the sequential setLibProperty calls made by framework initialization.
+Namespace creation and the internal first-init flag remain owned by the
+native lifecycle. The grant admits no direct global writes. No external
+source was incorporated.
+
+The plan specifies each required resource by phase, path, exact size
+and SHA-256, and each required write by phase, property, create or update
+category, and native type. Byte and count limits apply before native
+conversion or dispatch. The owning callback already binds the prepared
+identity, campaign, zone, and original deadline. Reading a property is
+limited to the approved phase and address. The lifecycle checks all
+required resources and completed writes before reporting success.
+Partial writes are observable before disposal. Disposal removes the
+owned namespace and prepared assets, while an uncertain operation
+continues to require fencing and the existing owned-JVM cleanup policy.
+These are sequential writes with no transactional rollback.
+
+### Workload and bounds
+
+The activation archive allowlist and size ceilings remain unchanged.
+The synthetic archive uses the existing two allowed bundled script
+entries to carry valid JSON array text. Native static resource loading
+reads 207 bytes across those entries. The native MTScript fixture then
+materializes approximately 55.7 MB of JSON input across three synthetic
+properties using deterministic strings. That matches the reviewed PF2e
+import's byte scale, with a simpler shape and smaller object graph.
+Archive admission of a 55.7 MB uncompressed activation fixture and
+the real PF2e allocation profile remain unqualified.
+
+The positive plan was set before execution to 11 writes, 207 resource
+bytes, 34,000,000 bytes per property input and 57,000,000 total property
+input bytes. The activation deadline was 23 seconds and the existing
+guard supervisor used a 35-second process deadline. The probe used a
+fixed 512 MiB JVM heap cap and a 1 GiB process working-set acceptance
+limit. Windows peak working-set samples include native memory and JVM
+overhead. Retained size measures UTF-8 serialized user properties,
+excluding native object overhead and lifecycle bookkeeping. The
+process deadline also bounds synchronous interpretation and conversion
+that cannot be preempted by the per-effect deadline.
+
+Native string input containing an object becomes JSON_OBJECT, with
+nested arrays, strings, numerics, booleans, null and Unicode preserved.
+The pinned converter handles a top-level array string differently.
+Its string branch calls getAsJsonObject before testing for an array
+and falls back to STRING for a top-level array. The policy rejects a
+conversion result that fails the reviewed native type. The nested
+array assertions qualify the object path, and arbitrary top-level
+array conversion remains outside this increment.
+
+### Guarded results
+
+The project-owned fixture namespace is org.headless.bulk, version 1.0.0.
+
+| Scenario | Archive SHA-256 | Native asset key |
+| --- | --- | --- |
+| Positive | 26F719078D6933A274F4B3B4A8F3F624A72F1474BE440C1947751871713023C5 | c37edde3a50b31500f2932afe11ca4b3 |
+| Partial failure | D295523179C7924AFB3DD6BAA978E999852B7F82BD862356DAF36E8AE2AC18AA | ae5d490210c592d0c06f5addbd1a790e |
+
+Both phases in the positive case completed. Direct datastore readback
+verified the merged glossary and themes, original starter/homebrew
+selection, native long and double values, all three exact synthetic
+payloads and the completion marker. The first-init flag was false.
+The unrelated namespace and native campaign DTO were preserved.
+
+| Measurement | Positive | Partial failure |
+| --- | ---: | ---: |
+| Archive uncompressed bytes | 1,913 | 1,943 |
+| Bundled resources read | 2 | 2 |
+| Bundled resource bytes verified | 207 | 207 |
+| Completed property writes | 11 | 7 |
+| UTF-8 property input bytes | 55,660,291 | 329 |
+| Retained serialized user bytes | 55,660,213 | 276 |
+| Activation and completion observation | 1.733 s | 1.334 s |
+| Peak process working set | 438,943,744 bytes | 257,216,512 bytes |
+
+The partial case failed deliberately in onInit MTScript after updating
+the glossary. Native readback showed the updated glossary, first-phase
+themes and original selected sources. The completion marker was absent.
+No automatic replay occurred. Safe disposal cleared the namespace and
+asset scope while preserving unrelated state.
+
+Sixteen focused negative cases covered missing authority, foreign
+campaign, session and library identity, wrong resource or digest,
+resource and input byte limits, unapproved property, write count,
+expiry, replay, unrelated mutation, missing required work and the native
+top-level array conversion mismatch. The bulk JVMs also verified
+rejection after disposal. All 18 qualifying runs completed owned
+cleanup. Class traces and guard counters observed no client or renderer
+initialization, network checks or protected writes within the guarded
+scope. This evidence does not establish OS-wide containment.
+
+Evidence is under artifacts/stage-5e7f12/bulk-qualified. The initial
+support compile error and first-run disposal assertion are retained in
+the sibling evidence directories. The first positive activation and
+native readback succeeded, and the probe's asset accessor assertion was
+corrected to recognize the existing disposal exception. The partial
+case ran once.
+
+The next increment can qualify the native linked JavaScript resolver
+and blank-map read. The bulk evidence is synthetic and phase-scoped.
+PF2e initialization still requires a composed reviewed grant, actual
+resource workload qualification and owner authorization.
+
+### Shared scenario contract
+
+The same OfflineLibraryActivation can now hold a single Scenario for
+the exact prepared archive and owned zone. The internal contract
+combines scoped script permissions with reviewed bulk datastore, map
+rename, macro-table, presentation and deferred rules. Effect gates
+remain in their native paths. All declared datastore, rename,
+macro-table, presentation and deferred effects must complete. Scripts
+do not receive or expand the scenario grant.
+
+After a known failure the scenario moves to cancelling and revokes
+further effects before a trusted harness can read partial state.
+The existing native disposal path is scheduled automatically and
+bounded by the approved cleanup limit. Timeout or uncertain work
+preserves the fencing policy and leaves owned-process termination to
+the supervisor. Native disposal removes the owned datastore scope.
+It does not reverse a model mutation or verify rollback.
+
+Five guarded cases composed the bulk effects with a frame5 rule. They
+qualified both families under one grant, automatic cleanup after a
+deliberate partial failure, rejection of an out-of-scope frame,
+rejection of missing required presentation before completion and
+rejection of an incorrect target zone before activation. The combined
+positive fixture SHA-256 was
+4A366F83FA5EAEC95A7372FDE18D384E2E743C3836C7BF596654CD168A37B1CA,
+with native asset key 62079c30278fe64b490aaefebf39691d. Evidence is under
+artifacts/stage-5e7f12/scenario-qualification. This does not qualify
+every effect family executing together or expose a public scenario
+submission operation.

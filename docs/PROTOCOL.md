@@ -285,6 +285,45 @@ A successful response has `id`, `success: true` and operation-specific `result`.
 
 Some observer results use explicit JSON nulls where other serializers omit null fields. Treat omitted and null fields according to the relevant operation. A missing value is not evidence of a token's classification. The current [actual IPC evidence](PRODUCTION-VALIDATION.md) confirms NPC behavior and leaves PC, explicit-null and malformed stored classification cases open.
 
+### Reviewed offline scenario authorization
+
+An approved offline scenario binds the exact prepared archive, owned
+campaign and zone, scoped resources, operation rules, required effects,
+execution deadline and cleanup limit in one internal activation contract.
+Each native operation is checked against its approved effect rules.
+Scenario execution uses one grant, with no additional approval prompts
+during the run. Existing deferred, map, macro-table, presentation and
+datastore gates enforce their own addresses, arguments and effects.
+Required operations must finish before the scenario reports success.
+
+A known failure fences remaining operations, revokes the grant and
+initiates native disposal. A bounded trusted harness can observe partial
+state after revocation and before disposal. This state is diagnostic
+evidence. Disposal does not imply rollback. If completion or cleanup
+becomes uncertain, do not replay the scenario or claim verified native
+disposal. The owned-process supervisor applies its termination and
+cleanup policy. The current scenario entry point is package-internal.
+
+### Guarded bulk initialization
+
+Bulk initialization is an internal capability for a reviewed offline
+activation. The existing JSON-lines activation path does not admit bulk
+plans. A one-use plan binds the prepared library and its owned session,
+campaign and addon datastore namespace. It identifies each phase's
+required bundled resources by path, byte count and SHA-256. It also
+lists permitted property reads and required create or update effects
+with their native data types.
+
+The runtime checks input byte limits and write count before the native
+write. It uses MapTool's existing MTScript and JSON conversion and
+awaits the owned LibraryData write futures within the original activation
+deadline. Initialization succeeds only after native lifecycle completion
+and every required effect. Properties can be present after a failed
+callback. Report that state as partial, fence further effects, and
+dispose the owned namespace when safe. An uncertain dispatched write
+has no automatic replay or verified rollback. See the
+[guarded lifecycle evidence](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f12-bulk-native-datastore-initialization).
+
 ## Read-only inspection
 
 | Operation | Main input and result |

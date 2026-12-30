@@ -74,6 +74,8 @@ public final class NativePresentation {
                     phase, name, options, html));
         }
 
+        synchronized boolean allRequiredShown() { return remaining.isEmpty(); }
+
         synchronized List<Captured> snapshot() { return List.copyOf(records); }
 
         synchronized void clear() {

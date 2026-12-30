@@ -109,6 +109,36 @@ actual HTML and dispatch only the separately authorized native callback.
 Frameworks retain their rules and assertions. Headless owns runtime
 authority, native state observation and disposal.
 
+### Scenario authority
+
+An offline scenario carries one approval across its reviewed native
+operations. The scenario binds the exact prepared library and target
+zone, permitted resources and effects, expected completion and cleanup
+limits. Existing effect gates stay authoritative at the point where
+each operation is dispatched or mutates state. An operation outside
+scope cannot obtain its own authority or recover authority after a
+failure. Known failure revokes the scenario and starts cleanup.
+An uncertain outcome stays fenced for owned-process disposal.
+
+### Bounded initialization data
+
+A reviewed offline initialization can populate its session-owned add-on
+datastore through native MapTool operations. The plan binds required
+phase-specific resource identities, property reads, create and update
+effects, data types, byte limits, write count, and the existing activation
+deadline. Native conversion and merge functions preserve MapTool's
+behavior and the fixture verifies the resulting native values directly.
+An enabled-source selection can be seeded once and read during later
+imports without granting another write to it.
+
+Completion covers required effects and native callback success. Partial
+writes stay observable in the owned session until safe disposal.
+Consumers must distinguish disposal from rollback and ambiguous completion
+from a verified failure. The guarded harness measures write input, retained
+serialized data, elapsed time and process working set. The runtime does
+not expose the qualification plan as a public IPC operation.
+See [bulk qualification](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f12-bulk-native-datastore-initialization).
+
 ### Presentation output and consumer interactions
 
 An authorized native macro can produce prepared presentation content as an

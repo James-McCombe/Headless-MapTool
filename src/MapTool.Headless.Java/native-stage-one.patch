@@ -2292,8 +2292,7 @@
          case "data.listdata" -> {
 --- a/net/rptools/maptool/client/functions/TokenPropertyFunctions.java
 +++ b/net/rptools/maptool/client/functions/TokenPropertyFunctions.java
-@@ -32,8 +32,9 @@
- import java.util.stream.Collectors;
+@@ -33,6 +33,7 @@
  import net.rptools.maptool.client.MapTool;
  import net.rptools.maptool.client.functions.json.JSONMacroFunctions;
  import net.rptools.maptool.client.ui.zone.renderer.ZoneRenderer;
@@ -2301,8 +2300,7 @@
  import net.rptools.maptool.language.I18N;
  import net.rptools.maptool.model.Grid;
  import net.rptools.maptool.model.Token;
- import net.rptools.maptool.model.TokenFootprint;
-@@ -335,7 +336,10 @@
+@@ -335,6 +336,9 @@
        String value = parameters.get(1).toString();
  
        Token token = FunctionUtil.getTokenFromParam(resolver, functionName, parameters, 2, 3);
@@ -2312,9 +2310,15 @@
        MapTool.serverCommand().updateTokenProperty(token, Token.Update.setProperty, property, value);
        return "";
      }
- 
-@@ -550,14 +554,16 @@
-                           I18N.getText(
+@@ -522,6 +526,7 @@
+                                 "macro.function.tokenProperty.unknownLibToken",
+                                 functionName,
+                                 libName)));
++        NativeExecution.authorizeScriptDataRead(library, propertyName);
+         return library
+             .getLibraryData()
+             .thenCompose(libData -> libData.getValue(propertyName))
+@@ -551,12 +556,14 @@
                                "macro.function.tokenProperty.unknownLibToken",
                                functionName,
                                libName)));
@@ -2335,7 +2339,6 @@
        return "";
      }
  
-     /*
 --- a/net/rptools/maptool/client/functions/ExecFunction.java
 +++ b/net/rptools/maptool/client/functions/ExecFunction.java
 @@ -17,3 +17,2 @@

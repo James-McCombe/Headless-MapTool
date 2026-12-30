@@ -79,6 +79,8 @@ public final class ScopedInitializationScripts {
         return deadline - System.nanoTime() <= 0;
     }
 
+    long remainingNanos() { return Math.max(0, deadline - System.nanoTime()); }
+
     void checkDeadline() {
         if (expired())
             throw new CompletionException(new TimeoutException("Offline script initialization deadline exceeded"));
@@ -107,7 +109,12 @@ public final class ScopedInitializationScripts {
         var library = scope.owner.callbackLibrary();
         if (!namespace.equals(library.getNamespace().join()) || !scope.effects.staticResources().contains(path))
             throw scope.deny("static resource");
-        return new MTScriptDataConversion().convertToMTScriptDereferenceType(scope.read(path));
+        var bulk = scope.owner.bulk();
+        if (bulk != null) scope.owner.requireNoCallbackFailure();
+        var resource = bulk == null ? null : bulk.authorizeResource(path);
+        var value = scope.read(path);
+        if (bulk != null) bulk.acceptResource(resource, value);
+        return new MTScriptDataConversion().convertToMTScriptDereferenceType(value);
     }
 
     public static Value evalNamedScript(String name, String uri, boolean trusted)
