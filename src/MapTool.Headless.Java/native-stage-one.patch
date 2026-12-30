@@ -1039,7 +1039,17 @@
                            .resolveToken(
                                option.getParsedParam(0, resolver, tokenInContext, this).toString());
                    if (newToken != null) {
-@@ -999,7 +1000,8 @@
+@@ -988,7 +989,8 @@
+                 throw new ParserException(I18N.getText("msg.error.frame.reservedName", frameName));
+               }
+               var htmlContent = HTMLContent.htmlFromString(expressionBuilder.toString());
+-              HTMLFrameFactory.show(frameName, FrameType.OVERLAY, true, frameOpts, htmlContent);
++              HTMLFrameFactory.show(frameName, FrameType.OVERLAY, true, frameOpts, htmlContent,
++                  getContext(), resolver.getTokenInContext());
+             }
+             case CHAT -> {
+               builder.append(expressionBuilder);
+@@ -999,7 +1001,8 @@
                  throw new ParserException(I18N.getText("msg.error.frame.reservedName", frameName));
                }
                var htmlContent = HTMLContent.htmlFromString(expressionBuilder.toString());
@@ -1049,7 +1059,7 @@
              }
              case DIALOG5 -> {
                // Macros can not interact with internal frames/dialogs/overlays
-@@ -1480,10 +1482,9 @@
+@@ -1480,10 +1483,9 @@
      final String libTokenName = location;
      Token libToken = null;
      if (libTokenName.length() > 0) {
@@ -1062,7 +1072,7 @@
  
          for (Token token : tokenList) {
            // If we are not the GM and the token is not visible to players then we don't
-@@ -1521,10 +1522,9 @@
+@@ -1521,10 +1523,9 @@
      final String libTokenName = location;
      Zone libTokenZone = null;
      if (libTokenName.length() > 0) {
@@ -1075,7 +1085,7 @@
  
          for (Token token : tokenList) {
            // If we are not the GM and the token is not visible to players then we don't
-@@ -1537,7 +1537,7 @@
+@@ -1537,7 +1538,7 @@
              throw new ParserException(I18N.getText("lineParser.duplicateLibTokens", libTokenName));
            }
  
@@ -2196,13 +2206,24 @@
        listener = new HTMLFrameFactory.Listener();
      }
      boolean input = false;
-@@ -157,6 +165,13 @@
+@@ -62,7 +70,7 @@
+     boolean locked = false;
+     String title = name;
+     String tabTitle = null;
+-    Object frameValue = null;
++    String frameValue = null;
+     boolean hasFrame = true;
+     boolean closeButton = true;
+     boolean scrollReset = false;
+@@ -157,6 +165,15 @@
        }
      }
      if (tabTitle == null) tabTitle = title; // if tabTitle not set, make it same as title
 +    if (Boolean.getBoolean("maptool.stageOne")) {
-+      var options = new NativePresentation.FrameOptions(
-+          title, tabTitle, width, height, temporary, scrollReset, frameValue);
++      NativePresentation.Options options = frameType == FrameType.OVERLAY
++          ? new NativePresentation.OverlayOptions(zOrder, locked, frameValue)
++          : new NativePresentation.FrameOptions(
++              title, tabTitle, width, height, temporary, scrollReset, frameValue);
 +      NativePresentation.html(
 +          name, frameType.name(), isHTML5, properties, title, input, htmlContent, options, macro, token);
 +      return;

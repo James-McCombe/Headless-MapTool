@@ -16,15 +16,23 @@ public final class NativePresentation {
 
     record Observation(String kind, Map<String, Object> details, boolean blocksReadiness) {}
 
-    public record FrameOptions(String title, String tabTitle, int width, int height,
-                               boolean temporary, boolean scrollReset, Object value) {}
+    public sealed interface Options permits FrameOptions, OverlayOptions {
+        Object value();
+    }
 
-    record Rule(String phase, String macro, String name) {}
+    public record FrameOptions(String title, String tabTitle, int width, int height,
+                               boolean temporary, boolean scrollReset, Object value) implements Options {}
+
+    public record OverlayOptions(int zOrder, boolean locked, String value) implements Options {}
+
+    record Rule(String phase, String macro, String name, OverlayOptions overlay) {
+        Rule(String phase, String macro, String name) { this(phase, macro, name, null); }
+    }
 
     record Captured(String operation, String type, boolean html5, int sequence, UUID sessionId,
-                    String campaignId, String library, String libraryVersion, String macro,
+                    String campaignId, String zoneId, String library, String libraryVersion, String macro,
                     String macroLocation, String tokenId, String phase, String name,
-                    FrameOptions options, String html) {}
+                    Options options, String html) {}
 
     /** Belongs to one activation; consumers receive immutable snapshots. */
     static final class Capture {
@@ -43,10 +51,11 @@ public final class NativePresentation {
             remaining = new HashSet<>(rules);
         }
 
-        synchronized void show(String campaignId, OfflineLibraryPreparation.Identity library,
-                               String phase, String name, FrameOptions options, HTMLContent content,
+        synchronized void show(String campaignId, String zoneId, OfflineLibraryPreparation.Identity library,
+                               String phase, String name, Options options, HTMLContent content,
                                MapToolMacroContext macro, Token token) throws ParserException {
-            var rule = new Rule(phase, macro.getName(), name);
+            var overlay = options instanceof OverlayOptions value ? value : null;
+            var rule = new Rule(phase, macro.getName(), name, overlay);
             var source = macro.getSource();
             if (source.getSource() != MacroLocation.MacroSource.library
                     || !library.namespace().equalsIgnoreCase(source.getLocation())
@@ -54,13 +63,13 @@ public final class NativePresentation {
                 throw new ParserException("Unapproved or repeated offline presentation");
             String html = content.getHtmlString();
             if (html == null || html.length() > MAX_HTML_CHARS
-                    || options.title().length() > MAX_OPTION_CHARS
-                    || options.tabTitle().length() > MAX_OPTION_CHARS
-                    || Objects.toString(options.value(), "").length() > MAX_OPTION_CHARS)
+                    || Objects.toString(options.value(), "").length() > MAX_OPTION_CHARS
+                    || (options instanceof FrameOptions frame
+                        && (frame.title().length() > MAX_OPTION_CHARS || frame.tabTitle().length() > MAX_OPTION_CHARS)))
                 throw new ParserException("Offline presentation exceeds capture bounds");
             remaining.remove(rule);
-            records.add(new Captured("show", "frame", true, records.size() + 1, sessionId,
-                    campaignId, library.namespace(), library.version(), macro.getName(),
+            records.add(new Captured("show", overlay == null ? "frame" : "overlay", true,
+                    records.size() + 1, sessionId, campaignId, zoneId, library.namespace(), library.version(), macro.getName(),
                     source.getCallableLocation(), token == null ? null : token.getId().toString(),
                     phase, name, options, html));
         }
@@ -121,11 +130,11 @@ public final class NativePresentation {
     }
 
     public static void html(String name, String kind, boolean html5, String properties,
-                            String title, boolean input, HTMLContent content, FrameOptions frame,
+                            String title, boolean input, HTMLContent content, Options options,
                             MapToolMacroContext macro, Token token) throws ParserException {
         var activation = OfflineLibraryActivation.callbackSession();
         if (activation != null) {
-            activation.capturePresentation(name, kind, html5, input, content, frame, macro, token);
+            activation.capturePresentation(name, kind, html5, input, content, options, macro, token);
             return;
         }
         var scope = active.get();

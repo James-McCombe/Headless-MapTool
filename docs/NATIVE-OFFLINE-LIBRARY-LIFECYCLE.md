@@ -1272,3 +1272,117 @@ retained malformed-link trace first lacked the rejection origin, so the
 gate now preserves it as a checked native parser error. The native
 callback-failure assertion was verified against retained evidence for
 the actual evaluation exception without replaying the target.
+
+## Stage 5E.7f.11 Native local overlay capture
+
+### Native boundary and reuse
+
+The reviewed PF2e 0.16.1 archive SHA-256 is
+F6D391CADA8DF0EAC9FD99DA907C8902089F5E60E958614DB0FE2AFC3C65BE86.
+Its deferred updateUI function uses execLink to deliver loadOverlays locally
+before the connected broadcast leg. loadOverlays calls the registered
+JavaScript party_overlay function, which reads party tokens, writes an HTML
+string to the MTScript resolver, and calls MTScript.evalMacro with an inline
+overlay block named Party Characters and no explicit native options.
+
+JSAPIMTScript.evalMacro passes the bridge's resolver and executing token
+to MapToolLineParser. The parser evaluates the overlay body, checks the
+reserved-name prefix, and calls HTMLContent.htmlFromString and
+HTMLFrameFactory.show. The factory parses native z-order, locked state
+and value before it hands off to the desktop HTMLOverlayPanel. The
+panel maintains named managers, creates or updates WebViews on JavaFX,
+sorts them by z-order and manages visibility, lock state and removal.
+HTMLOverlayManager and HTMLWebViewManager handle HTML content, the browser
+bridge and desktop input behavior. The pinned panel has an empty-content
+removal branch that compares a String to an HTMLContent object. Capture
+does not assign removal semantics to an empty prepared request.
+Native closeOverlay and visibility commands operate on that registry.
+The show request has no native map-coordinate positioning or confirmed
+view visibility. CSS positioning in the prepared HTML is preserved as
+content. The panel is a desktop presentation object, and the reviewed
+empty-map overlay needs a model read without a campaign write.
+
+The existing Headless stage-one observation path already sees native HTML
+at the same factory boundary. The offline activation journal now also
+accepts the reviewed inline overlay shape there, using the existing phase
+and library checks, size and record limits, and disposal. A rule binds the
+overlay name and exact effective z-order, locked state and optional
+value, as well as the callback phase and native parser context. Matching
+rules are spent once. URL, input and other unsupported paths remain
+outside the journal. Each immutable show record carries the activation's
+owned zone ID alongside its existing session, campaign, library and
+macro context. The zone is execution context, not graphical placement.
+The existing frame5 record retains its own typed options.
+
+The offline test reuses the same native macro-link evaluator, native
+deferred queue and capture boundary already qualified for frame5. The
+desktop delivery branch and connected authority are unchanged. A future
+controlled connected capture can share the normalized overlay metadata
+after resolving an authorized execution zone and qualifying connected
+delivery and library synchronization. The earlier upstream, dedicated
+server and MCP comparisons remain applicable. No external source was
+incorporated. See [pinned HTMLFrameFactory](https://github.com/RPTools/maptool/blob/0016acbddd8958a588caa0c8faaee862420251e9/src/main/java/net/rptools/maptool/client/ui/htmlframe/HTMLFrameFactory.java),
+[pinned HTMLOverlayPanel](https://github.com/RPTools/maptool/blob/0016acbddd8958a588caa0c8faaee862420251e9/src/main/java/net/rptools/maptool/client/ui/htmlframe/HTMLOverlayPanel.java),
+[overlay provenance](../third_party/maptool/1.18.9/provenance.md) and
+[reuse assessment](REUSE-ASSESSMENT.md).
+
+### PF2e initialization readiness
+
+| Reviewed requirement | Existing evidence and remaining qualification |
+| --- | --- |
+| Campaign and archive preparation | The exact blank-campaign property set and archive have preparation evidence. The actual archive remains preparation-only. OfflineLibraryPreparation rejects activation, and the existing launch approval admits the marker and reviewed inert fixtures. |
+| Bundled resources and script registration | Scoped bundled reads, JavaScript contexts, MTScript and JavaScript registration and replacement have inert evidence. The full archive's exact read and registration inventories, both phases and combined grant are still unqualified. |
+| Scoped datastore population | NativeExecution.completeScriptDataWrite routes offline callback writes to requireMarkerAccess. That gate allows only the owning library's order marker in marker mode and denies all writes with scoped scripts. The independent single-value datastore fixture authorizes a separate reviewed macro operation and confers no initialization authority. PF2e uses setLibProperty directly and through the JS write_data helper. Its 19 data JSON files total 55,660,059 uncompressed bytes per import, with pz2e_npc.json alone at 32,526,057 bytes. Initialization also writes gameSystem, image_dict, selectedTheme, customContent, a merged glossary and themes, and restores the enabled-source configuration in onInit. A separate increment must review exact keys, value conversion and size limits, phased writes and readback, deadlines, partial failure and disposal. |
+| Map and macro tables | Exact native rename and campaign/GM creation and updates have inert evidence. Current fixture entry points install separate rules. A composed, bounded grant for the real reviewed map, macro tables and other effects remains pending. |
+| Deferred execution, frame and local overlay | The native deferred queue, frame5 capture and no-token/no-chat macro-link path have inert evidence. Both PF2e initialization phases schedule work. Qualification still needs a composed contract with both required local recipients and the reviewed Welcome and Party Characters records. The remote leg is unavailable offline. |
+| Local overlay prerequisites | The native JavaScript bridge needs the linked callback's resolver. Its registered JSMacro entry does not bind that resolver, and PF2e loadOverlays directly invokes party_overlay. Also, find_pc_libs calls MapTool.tokens.getMapTokens for Player Characters. The headless patch resolves the native Zone, but JSAPITokens still unconditionally dereferences MapTool.getPlayer().getName(), which requires a client even for an empty zone. Both prerequisites need a reviewed offline path. |
+
+The next bounded qualification should address bulk initialization datastore
+authority and native conversion with synthetic inputs, then cover owned
+blank-map token inspection and resolver binding for linked JS callbacks.
+Actual PF2e initialization remains pending. Connected library
+synchronization and initialization qualification follow offline
+initialization. MCP migration, form submission, deterministic input and
+graphical overlay lifecycle remain separate.
+
+### Guarded overlay evidence
+
+The project-owned org.headless.overlay 1.0.0 fixture used native
+js.listNS inside the linked macro to bind its resolver before invoking
+the registered JS macro. The first fixture had omitted that operation.
+It reached local dispatch but threw before HTML preparation, consistent
+with the retained undefined-variable path and the known native bridge
+behavior. Its evidence remains in artifacts/stage-5e7f11/overlay.
+The qualifying fixture is distinct and its evidence is under
+artifacts/stage-5e7f11/overlay-bound-resolver.
+
+| Qualified fixture | SHA-256 | Native asset key |
+| --- | --- | --- |
+| Explicit options | B3929536F18334EF2748B88C3BBD96B22A2480E407511A824B0982D33A226F91 | 3e8e3cc22ff72b83f8980897ceaf67ef |
+| Omitted options | E36236F8FD72A09D9EEF696D8110FC0B7245F679DF6426CB9251AE656237C3A7 | aae392fe14a8948b2274e905fd6cf8ee |
+
+Both variants queued the native self-targeted function, returned from
+the parent, then used native execLink to deliver the linked macro once.
+The decoded argument was overlay probe. Its registered JS macro used
+MTScript.evalMacro to emit Inert Party, with heading Inert party,
+deterministic value 42 and the original CSS placement declaration.
+The explicit options were z-order 7, locked true and value reviewed.
+Native defaults were z-order 0, locked false and no value. The capture
+identified the owned Grasslands zone and the native JavaScript parser
+context. The overlay was captured before the all-recipient link's
+unavailable remote disposition, and initialization completed after
+both owned operations. The native campaign DTO and zero-token baseline
+were preserved. Each positive case exported exact overlay.html and
+structured overlay.json from the programmatic capture.
+
+Nine guarded negatives covered missing authority, mismatched name,
+z-order, lock, value and macro, unsupported URL content, replay and
+oversize. Replay retained the first authorized show and rejected the
+second. Four focused regressions covered inline frame capture and
+name rejection, and local-first link delivery and queued shutdown.
+All 15 qualification and regression JVMs exited normally, disposed
+native state and removed their disposable stages. The capture journal
+was cleared at disposal. Guard counters reported zero observed
+network checks and protected writes. Class initialization and window
+observations cover the guarded JVM, with no comprehensive OS network
+containment claim.

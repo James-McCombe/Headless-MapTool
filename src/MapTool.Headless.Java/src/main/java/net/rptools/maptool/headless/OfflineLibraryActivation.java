@@ -160,16 +160,19 @@ public final class OfflineLibraryActivation {
     }
 
     void capturePresentation(String name, String kind, boolean html5, boolean input, HTMLContent content,
-                             NativePresentation.FrameOptions options, MapToolMacroContext macro, Token token)
+                             NativePresentation.Options options, MapToolMacroContext macro, Token token)
             throws ParserException {
         try {
             callbackLibrary();
             if (callbackFailure != null) throw new ParserException(callbackFailure);
             if (presentation == null)
                 throw new ParserException("Offline presentation requires reviewed authority");
-            if (!"FRAME".equals(kind) || !html5 || input || content.isUrl() || macro == null)
-                throw new ParserException("Only inline, non-input frame5 presentation is authorized");
-            presentation.show(prepared.campaignId(), reviewed, phase, name, options, content, macro, token);
+            boolean frame = "FRAME".equals(kind) && options instanceof NativePresentation.FrameOptions;
+            boolean overlay = "OVERLAY".equals(kind) && options instanceof NativePresentation.OverlayOptions;
+            if (!(frame || overlay) || !html5 || input || content.isUrl() || macro == null)
+                throw new ParserException("Only inline, non-input frame5 or overlay presentation is authorized");
+            presentation.show(prepared.campaignId(), map.getId().toString(), reviewed,
+                    phase, name, options, content, macro, token);
         } catch (ParserException | RuntimeException failure) {
             recordCallbackFailure(failure);
             throw failure;
