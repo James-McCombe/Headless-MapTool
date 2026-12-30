@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package net.rptools.maptool.headless;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,8 +37,27 @@ public final class ScopedInitializationScripts {
         }
     }
 
+    enum StepKind { CONTEXT, LIST, RESOURCE, MT_REGISTER, JS_REGISTER, MT_CALL, JS_CALL, EVAL }
+    record Step(String phase, StepKind kind, String target) {}
+    record ResourceIdentity(int bytes, String sha256) {}
+    record LinkedPlan(Set<Step> required, Map<String, ResourceIdentity> resources, long maxResourceBytes) {
+        LinkedPlan {
+            required = Set.copyOf(required);
+            resources = Map.copyOf(resources);
+            if (required.isEmpty() || resources.isEmpty() || maxResourceBytes <= 0
+                    || resources.values().stream().anyMatch(r -> r.bytes() <= 0
+                            || !r.sha256().matches("[A-Fa-f0-9]{64}")))
+                throw new IllegalArgumentException("Invalid linked script scenario plan");
+        }
+    }
+
     record Effects(Set<String> staticResources, Set<String> scripts, Set<String> contexts,
-                   Map<String, String> mtFunctions, Set<String> jsFunctions, Replacements replacements) {
+                   Map<String, String> mtFunctions, Set<String> jsFunctions, Replacements replacements, LinkedPlan linked) {
+        Effects(Set<String> staticResources, Set<String> scripts, Set<String> contexts,
+                Map<String, String> mtFunctions, Set<String> jsFunctions, Replacements replacements) {
+            this(staticResources, scripts, contexts, mtFunctions, jsFunctions, replacements, null);
+        }
+
         Effects(Set<String> staticResources, Set<String> scripts, Set<String> contexts,
                 Map<String, String> mtFunctions, Set<String> jsFunctions) {
             this(staticResources, scripts, contexts, mtFunctions, jsFunctions,
@@ -66,6 +88,10 @@ public final class ScopedInitializationScripts {
     private final Set<String> repeatedMTFunctions = new HashSet<>();
     private final Set<String> replacedJSFunctions = new HashSet<>();
     private Evaluation evaluation;
+    private final List<Step> linkedTrace = new ArrayList<>();
+    private final Set<Step> linkedSpent = new HashSet<>();
+    private long linkedBytes;
+    private IllegalStateException linkedDenial;
 
     ScopedInitializationScripts(OfflineLibraryActivation owner, Effects effects, Duration duration) {
         if (duration.isZero() || duration.isNegative())
@@ -100,8 +126,70 @@ public final class ScopedInitializationScripts {
 
     private IllegalStateException deny(String effect) {
         var failure = new IllegalStateException("Unapproved offline initialization effect: " + effect);
+        if (linked() && linkedDenial == null) linkedDenial = failure;
         owner.retainScriptDenial(failure);
         return failure;
+    }
+
+    boolean linked() { return effects.linked() != null; }
+
+    IllegalStateException linkedDenial() { return linkedDenial; }
+
+    List<Step> linkedTrace() { return List.copyOf(linkedTrace); }
+
+    void requireLinkedCompletion() {
+        if (linked() && linkedSpent.size() != effects.linked().required().size())
+            throw deny("required linked script steps incomplete");
+    }
+
+    private void step(StepKind kind, String target) {
+        if (!linked()) return;
+        var step = new Step(phase(), kind, target);
+        if (!effects.linked().required().contains(step) || !linkedSpent.add(step))
+            throw deny("linked " + kind + " step");
+        linkedTrace.add(step);
+    }
+
+    public static void checkLinkedList() {
+        var activation = OfflineLibraryActivation.callbackSession();
+        if (activation != null && activation.scopedScripts() != null && activation.scopedScripts().linked())
+            current().step(StepKind.LIST, "");
+    }
+
+    public static void checkLinkedEvaluation(String source) {
+        var activation = OfflineLibraryActivation.callbackSession();
+        if (activation != null && activation.scopedScripts() != null && activation.scopedScripts().linked())
+            current().step(StepKind.EVAL, source);
+    }
+
+    public static boolean checkLinkedInvocation(String name, JSContext context) {
+        var scope = current();
+        if (!scope.linked()) return false;
+        if (context == null || scope.requireContext(context.name()) != context)
+            throw scope.deny("linked JavaScript context ownership");
+        scope.step(StepKind.JS_CALL, name);
+        return true;
+    }
+
+    private String linkedSource(String context, String path) throws ParserException {
+        step(StepKind.RESOURCE, context + ":" + path);
+        var identity = effects.linked().resources().get(path);
+        if (identity == null || identity.bytes() > effects.linked().maxResourceBytes() - linkedBytes)
+            throw deny("linked resource byte budget");
+        var value = read(path);
+        if (value.getDataType() != net.rptools.maptool.model.gamedata.data.DataType.ASSET)
+            throw deny("linked resource asset type");
+        var asset = value.asAsset();
+        var bytes = asset.getData();
+        try {
+            if (bytes.length != identity.bytes() || !HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(bytes)).equalsIgnoreCase(identity.sha256()))
+                throw deny("linked resource identity");
+        } catch (NoSuchAlgorithmException error) {
+            throw new IllegalStateException(error);
+        }
+        linkedBytes += bytes.length;
+        return asset.getDataAsString();
     }
 
     public static Object readStatic(String namespace, String path) throws ParserException {
@@ -125,7 +213,7 @@ public final class ScopedInitializationScripts {
         if (!uri.startsWith(prefix)) throw scope.deny("script URI");
         var path = "public/" + uri.substring(prefix.length());
         if (!scope.effects.scripts().contains(path)) throw scope.deny("script resource");
-        var source = scope.read(path).asAsset().getDataAsString();
+        var source = scope.linked() ? scope.linkedSource(name, path) : scope.read(path).asAsset().getDataAsString();
         var prior = scope.evaluation;
         scope.evaluation = new Evaluation(context, path);
         try {
@@ -172,6 +260,7 @@ public final class ScopedInitializationScripts {
         } else if (JSScriptEngine.hasContext(name)) {
             throw scope.deny("unowned named context");
         }
+        scope.step(StepKind.CONTEXT, name);
         scope.contexts.put(name, JSScriptEngine.registerContext(name, trusted, makeTrusted));
         if (existing != null) scope.retiredContexts.add(existing);
     }
@@ -201,6 +290,7 @@ public final class ScopedInitializationScripts {
         var owned = scope.mtFunctions.get(name);
         if (!target.equals(scope.effects.mtFunctions().get(name)))
             throw scope.deny("MTScript registration target");
+        scope.step(StepKind.MT_REGISTER, name);
         if (occupied || owned != null) {
             if (owned == null || owned.nativeDefinition() != existing || !identical
                     || !scope.phase().equals(scope.effects.replacements().mtFunctions().get(name))
@@ -220,6 +310,11 @@ public final class ScopedInitializationScripts {
                 || !(context.context() == scope.owner.ownedScriptContext()
                     || scope.contexts.get(context.name()) == context))
             throw scope.deny("JavaScript registration");
+        if (scope.linked()) {
+            if (scope.evaluation == null || scope.evaluation.context() != context)
+                throw scope.deny("linked JavaScript registration source");
+            scope.step(StepKind.JS_REGISTER, name);
+        }
         if (existing != null || owned != null) {
             var approved = scope.effects.replacements().jsFunctions().get(name);
             var source = scope.evaluation;
@@ -240,6 +335,7 @@ public final class ScopedInitializationScripts {
         var scope = current();
         if (!(javascript ? scope.jsFunctions : scope.mtFunctions).containsKey(name))
             throw scope.deny("unowned registered function");
+        if (!javascript) scope.step(StepKind.MT_CALL, name);
     }
 
     void dispose() throws ParserException {

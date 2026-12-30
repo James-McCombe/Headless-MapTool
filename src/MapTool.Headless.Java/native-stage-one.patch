@@ -2699,15 +2699,61 @@
    }
 --- a/net/rptools/maptool/client/functions/MacroJavaScriptBridge.java
 +++ b/net/rptools/maptool/client/functions/MacroJavaScriptBridge.java
-@@ -73,6 +73,7 @@
+@@ -67,14 +67,52 @@
+     return instance;
+   }
+ 
++  private int linkedResolverDepth;
++
++  public Runnable isolateLinkedCallback() {
++    var previous = variableResolver;
++    variableResolver = null;
++    return () -> variableResolver = previous;
++  }
++
++  public ResolverBinding bindLinkedResolver(MapToolVariableResolver resolver) {
++    return new ResolverBinding(resolver);
++  }
++
++  public final class ResolverBinding implements AutoCloseable {
++    private final MapToolVariableResolver previous = variableResolver;
++
++    private ResolverBinding(MapToolVariableResolver resolver) {
++      linkedResolverDepth++;
++      variableResolver = resolver;
++    }
++
++    @Override
++    public void close() {
++      variableResolver = previous;
++      linkedResolverDepth--;
++    }
++  }
++
+   @Override
+   public Object childEvaluate(
+       Parser parser, VariableResolver resolver, String functionName, List<Object> args)
        throws ParserException {
-     variableResolver = (MapToolVariableResolver) resolver;
+-    variableResolver = (MapToolVariableResolver) resolver;
++    var nativeResolver = (MapToolVariableResolver) resolver;
++    if (linkedResolverDepth == 0) return evaluateWithResolver(nativeResolver, functionName, args);
++    try (var binding = bindLinkedResolver(nativeResolver)) {
++      return evaluateWithResolver(nativeResolver, functionName, args);
++    }
++  }
++
++  private Object evaluateWithResolver(MapToolVariableResolver resolver, String functionName,
++                                      List<Object> args) throws ParserException {
++    variableResolver = resolver;
      String contextName = null;
 +    boolean scoped = net.rptools.maptool.headless.NativeContext.usesOfflineMacroPreferences();
  
      if ("js.listNS".equalsIgnoreCase(functionName)) {
++      if (scoped) net.rptools.maptool.headless.ScopedInitializationScripts.checkLinkedList();
        JsonArray array = new JsonArray();
-@@ -100,6 +101,7 @@
+       JSScriptEngine.getContexts().stream()
+           .sorted(Comparator.comparing(JSContext::name))
+@@ -100,6 +138,7 @@
          throw new ParameterException(String.format(NOT_ENOUGH_PARAM, functionName, 2, args.size()));
        }
        contextName = (String) args.remove(0);
@@ -2715,7 +2761,7 @@
        JSScriptEngine.removeContext(contextName, MapTool.getParser().isMacroTrusted());
        return "removed";
      }
-@@ -112,13 +114,23 @@
+@@ -112,13 +151,23 @@
        if (args.size() > 0) {
          makeTrusted = !BigDecimal.ZERO.equals(args.remove(0));
        }
@@ -2743,7 +2789,7 @@
        if (args.size() < 1) {
          throw new ParameterException(String.format(NOT_ENOUGH_PARAM, functionName, 2, args.size()));
        }
-@@ -158,8 +170,11 @@
+@@ -158,8 +207,11 @@
  
      callingArgsStack.push(scriptArgs);
      try {
@@ -2813,12 +2859,44 @@
      macros.put(name, macro);
    }
  
-@@ -54,6 +61,8 @@
+@@ -54,9 +61,28 @@
    public Object childEvaluate(
        Parser parser, VariableResolver resolver, String functionName, List<Object> args)
        throws ParserException {
-+    if (net.rptools.maptool.headless.OfflineLibraryActivation.inCallback())
+-    MapToolVariableResolver variableResolver = (MapToolVariableResolver) resolver;
++    JSAPIRegisteredMacro macro = macros.get(functionName);
++    boolean linked = false;
++    if (net.rptools.maptool.headless.OfflineLibraryActivation.inCallback()) {
 +      net.rptools.maptool.headless.ScopedInitializationScripts.checkInvocation(functionName, true);
-     MapToolVariableResolver variableResolver = (MapToolVariableResolver) resolver;
++      linked = net.rptools.maptool.headless.ScopedInitializationScripts.checkLinkedInvocation(
++          functionName, macro == null ? null : macro.context);
++    }
      Object[] aargs = args.toArray(new Object[0]);
-     JSAPIRegisteredMacro macro = macros.get(functionName);
+-    JSAPIRegisteredMacro macro = macros.get(functionName);
++    if (linked) {
++      try (var binding = MacroJavaScriptBridge.getInstance()
++          .bindLinkedResolver((MapToolVariableResolver) resolver)) {
++        return evaluateNative(macro, aargs);
++      } catch (PolyglotException failure) {
++        Throwable cause = failure.isHostException() ? failure.asHostException() : failure;
++        if (cause instanceof ParserException parserFailure) throw parserFailure;
++        throw new ParserException(cause);
++      }
++    }
++    return evaluateNative(macro, aargs);
++  }
++
++  private Object evaluateNative(JSAPIRegisteredMacro macro, Object[] aargs) {
+     Object ret = JSScriptEngine.getJSScriptEngine().applyFunction(macro, aargs);
+     if (ret != null) {
+       if (ret instanceof Value val) {
+--- a/net/rptools/maptool/client/script/javascript/api/JSAPIMTScript.java
++++ b/net/rptools/maptool/client/script/javascript/api/JSAPIMTScript.java
+@@ -105,6 +105,7 @@
+ 
+   private Object _evalMacro(MapToolVariableResolver res, Token tokenInContext, String line)
+       throws ParserException {
++    net.rptools.maptool.headless.ScopedInitializationScripts.checkLinkedEvaluation(line);
+     MapToolMacroContext context =
+         new MapToolMacroContext(
+             "<javascript>",

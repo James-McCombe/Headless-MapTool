@@ -1539,3 +1539,124 @@ with native asset key 62079c30278fe64b490aaefebf39691d. Evidence is under
 artifacts/stage-5e7f12/scenario-qualification. This does not qualify
 every effect family executing together or expose a public scenario
 submission operation.
+
+## Stage 5E.7f.13 Native linked JavaScript resolver
+
+### Pinned reuse and resolver ownership
+
+The pinned MacroJavaScriptBridge enters with the current
+MapToolVariableResolver and sets a JVM-global field. js.createNS
+registers a named native context, js.listNS enumerates native contexts,
+and both use that same bridge entry. js.evalURI normally resolves the
+URL through LibraryManager and reads it before the native Graal engine
+evaluates it. The existing scoped offline path instead resolves only
+the approved lib:// namespace through the prepared native AddOnLibrary
+and LibraryData.getStaticData. It runs the returned asset in the
+owned native context. The linked qualification adds per-phase identity
+checks at that existing boundary and introduces no new loader.
+
+MTScript.registerMacro creates a native JSAPIRegisteredMacro in the
+current JSScriptEngine context and stores it in JSMacro. Pinned
+JSMacro.childEvaluate receives the invocation's native resolver but
+calls JSScriptEngine.applyFunction without binding that resolver.
+The engine establishes the JavaScript context and preserves native
+argument/result conversion, while JSAPIMTScript.getVariable and
+evalMacro use the bridge resolver. A prior js.listNS inside a
+different native MTScript resolver can therefore leave the wrong
+binding for a direct registered invocation.
+
+The scoped direct invocation now binds the native caller's resolver
+around the unchanged native evaluator and restores the prior binding
+in all exit paths. A nested bridge evaluation also restores its caller.
+Authorized linked callback entry and exit fence the singleton binding
+so it does not survive in the owned offline execution. This remains
+an EDT, one-JVM-per-session result. It establishes no multithreaded
+resolver behavior, desktop change or connected authorization. The
+native context registry and prior replacement/disposal mechanisms
+remain authoritative. See [the pinned bridge](https://github.com/RPTools/maptool/blob/0016acbddd8958a588caa0c8faaee862420251e9/src/main/java/net/rptools/maptool/client/functions/MacroJavaScriptBridge.java),
+[registered evaluator](https://github.com/RPTools/maptool/blob/0016acbddd8958a588caa0c8faaee862420251e9/src/main/java/net/rptools/maptool/client/script/javascript/JSMacro.java)
+and [MTScript API](https://github.com/RPTools/maptool/blob/0016acbddd8958a588caa0c8faaee862420251e9/src/main/java/net/rptools/maptool/client/script/javascript/api/JSAPIMTScript.java).
+
+The upstream spot check covered the merged JavaScript context-map
+concurrency and error reporting changes, plus the browser bridge
+discussion. These address different boundaries. The prior dedicated
+server and MCP alternative assessments did not identify an equivalent
+offline linked resolver. The change reuses pinned AGPL MapTool
+mechanisms and includes no external source or new dependency. See
+[context registry PR #6354](https://github.com/RPTools/maptool/pull/6354),
+[error reporting PR #6088](https://github.com/RPTools/maptool/pull/6088),
+[browser bridge issue #1734](https://github.com/RPTools/maptool/issues/1734),
+[reuse assessment](REUSE-ASSESSMENT.md) and
+[overlay provenance](../third_party/maptool/1.18.9/provenance.md).
+
+### Scenario enforcement and guarded trace
+
+One reviewed scenario binds the exact prepared archive, offline
+session, campaign and zone. Its linked plan specifies named contexts,
+phase-specific resource loads, SHA-256 and byte count for each
+resource, a cumulative resource-byte limit, and one use per required
+context, registration, direct invocation, listing or nested bridge
+action. An approved nested evalMacro source stays subject to existing
+effect gates. Completion requires every expected linked step. A
+failed policy check retains the original denial separately from the
+native parser result, fences subsequent work and initiates safe
+scenario cleanup. The existing timeout and uncertain-outcome rules
+apply. No public JavaScript execution entry point was added.
+
+The fixture's first phase produced 37 through a native registered
+macro and native MTScript UDF. The second phase first ran native
+js.listNS in a different resolver, then called the registered macro
+directly with no additional bridge call in its caller. That invocation
+observed the correct resolver, loaded the second bundled JS resource
+through nested native evalMacro and js.evalURI, and called the native
+MTScript UDF again. Direct Graal binding readback proved the second
+result, 77, and the helper-resource marker. Both retaining and
+replacing the named context passed. Native disposal removed owned
+registrations, closed current and retired Graal contexts, and preserved
+the unrelated context and its callable result of 99. No campaign
+change occurred.
+
+The inert org.headless.linked 1.0.0 archive identities are:
+
+| Variant | SHA-256 | Native asset key |
+| --- | --- | --- |
+| Retained named context | 8D50983F9AA926015EE5B61631B5C254A304C1BB5563FA9B871E6DA5D8BCBAD0 | a4b8c31b0dc72fac529c314965c7a1c0 |
+| Replaced named context | EC6A165E54469D0CCC2F7E374607091533AD62F9FFAA5D9D4E2A3468E84A7C10 | 2bb6b9d92d9e1b39e9ce9b609aa322a4 |
+
+The approved first.js is 724 bytes with SHA-256
+09BAF790CCBCD80B161BD2700BB6341AB05F1875CC3D3E7A31D635CE309B42AA.
+The approved init.js is 260 bytes with SHA-256
+E89DD4B7D6C02C4DB8E44AD1A31707E6A422E3BF70F275CC34471063ED96F731.
+The positive plan used a 4 KiB cumulative linked-byte limit, 20-second
+activation and five-second native cleanup, with the existing 35-second
+guard supervisor. The guard observations cover the disposable JVM scope
+and do not establish OS-wide containment or a hostile-script sandbox.
+Fifteen negative cases covered missing authority and missing scenario
+envelope, campaign/session/library identity, resource digest and byte
+budget, unapproved and external resources, context and registration,
+phase, expiry, replay and nested evaluation. Post-disposal invocation
+was rejected and the unrelated callable remained usable. The resource
+budget case retained the original policy exception, linked-source and
+native bridge stack frames alongside the parser failure. All 18
+qualification JVMs, including the final-build positive check, completed
+native disposal and session cleanup. Six focused regressions passed
+across scoped resources, registration replacement, scenario failure
+cleanup, deferred execution, local macro-link and frame5 capture.
+
+Native diagnostics and step traces are under artifacts/stage-5e7f13.
+Adding JSAPIMTScript to the checked overlay changed the pinned source
+closure digest to E57EB78C8486A6F9EB28F509049AB70AE2DE9E9CB9CF9C3119608A82E6BD2357.
+The production and isolated-host build checks pin the same closure.
+Upstream source and the official MapTool 1.18.9 JAR remain unchanged.
+
+### Remaining PF2e dependency
+
+Static comparison of the reviewed archive confirms both initialization
+callbacks create a named namespace and load lib:// JavaScript.
+loadOverlays calls its registered party_overlay macro directly.
+The qualified resolver boundary addresses that calling structure.
+The real blank-map dependency remains: find_pc_libs calls
+MapTool.tokens.getMapTokens for Player Characters, and the pinned path
+still calls MapTool.getPlayer() even when the zone has no tokens.
+Qualify that read without a client in the next increment. No PF2e
+callback, rendering, blank-map read or gameplay operation ran here.

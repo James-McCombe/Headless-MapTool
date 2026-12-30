@@ -352,6 +352,7 @@ public final class OfflineLibraryActivation {
             throw new IllegalStateException("Offline activation already attempted or closed");
         var candidate = preparation.current();
         if (!Boolean.getBoolean("maptool.stageOne") || candidate == null || !preparation.isActivationFixture(candidate)
+                || (scopedScripts != null && scopedScripts.linked() && scenario == null)
                 || (scenario != null && (scenario.target() != candidate || !scenario.zoneId().equals(map.getId())))
                 || !reviewed.equals(identity) || !reviewed.equals(candidate.identity())
                 || !campaign.getId().toString().equals(campaignId) || !candidate.campaignId().equals(campaignId)
@@ -422,6 +423,13 @@ public final class OfflineLibraryActivation {
                 failure = expired;
             }
         }
+        if (failure == null && scopedScripts != null) {
+            try {
+                scopedScripts.requireLinkedCompletion();
+            } catch (IllegalStateException incomplete) {
+                failure = incomplete;
+            }
+        }
         if (failure == null && bulk != null) {
             try {
                 bulk.requireComplete();
@@ -451,6 +459,13 @@ public final class OfflineLibraryActivation {
             return;
         }
         System.err.printf("Offline activation failure phase=%s%n", phase);
+        var linkedDenial = scopedScripts == null ? null : scopedScripts.linkedDenial();
+        if (linkedDenial != null) {
+            System.err.println(linkedDenial);
+            var origin = linkedDenial.getStackTrace();
+            for (int index = 0; index < Math.min(6, origin.length); index++)
+                System.err.println("  at " + origin[index]);
+        }
         var causeToReport = failure;
         for (int depth = 0; causeToReport != null && depth < 4; depth++, causeToReport = causeToReport.getCause()) {
             System.err.println(causeToReport.getClass().getName());
@@ -633,9 +648,13 @@ public final class OfflineLibraryActivation {
         session.checkSession();
         if (session.library != library || !session.registered || callback.get() != null)
             throw new IllegalStateException("Offline callback is not authorized");
+        Runnable restore = session.scopedScripts != null && session.scopedScripts.linked()
+                ? net.rptools.maptool.client.functions.MacroJavaScriptBridge.getInstance().isolateLinkedCallback()
+                : () -> {};
         callback.set(session);
         String phase = session.phase;
         return () -> {
+            restore.run();
             callback.remove();
             if (session.deferred != null) session.deferred.parentReturned(phase);
         };
