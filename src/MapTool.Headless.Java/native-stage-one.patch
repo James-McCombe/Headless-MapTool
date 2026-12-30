@@ -1690,15 +1690,16 @@
          }
 --- a/net/rptools/maptool/client/functions/MapFunctions.java
 +++ b/net/rptools/maptool/client/functions/MapFunctions.java
-@@ -22,6 +22,7 @@
+@@ -22,6 +22,8 @@
  import java.util.function.Consumer;
  import net.rptools.maptool.client.AppPreferences;
  import net.rptools.maptool.client.MapTool;
 +import net.rptools.maptool.headless.NativeContext;
++import net.rptools.maptool.headless.OfflineLibraryActivation;
  import net.rptools.maptool.client.MapToolUtil;
  import net.rptools.maptool.client.ui.zone.renderer.ZoneRenderer;
  import net.rptools.maptool.language.I18N;
-@@ -78,11 +79,11 @@
+@@ -78,11 +80,11 @@
        throws ParserException {
      if (functionName.equalsIgnoreCase("getCurrentMapID")) {
        FunctionUtil.checkNumberParam(functionName, parameters, 0, 0);
@@ -1712,7 +1713,17 @@
      } else if (functionName.equalsIgnoreCase("getMapIDs")) {
        FunctionUtil.checkNumberParam(functionName, parameters, 1, 2);
        final var mapName = parameters.get(0).toString();
-@@ -96,30 +97,27 @@
+@@ -89,6 +91,8 @@
+       final var delim = parameters.size() < 2 ? "," : parameters.get(1).toString();
+       final var zoneIds =
+-          MapTool.getCampaign().getZones().stream()
++          (OfflineLibraryActivation.inCallback()
++              ? NativeContext.zones()
++              : MapTool.getCampaign().getZones()).stream()
+               .filter(zone -> mapName.equals(zone.getName()))
+               .map(Zone::getId)
+               .map(GUID::toString)
+@@ -96,30 +100,27 @@
        return FunctionUtil.delimitedResult(delim, zoneIds);
      } else if (functionName.equalsIgnoreCase("getCurrentMapName")) {
        FunctionUtil.checkNumberParam(functionName, parameters, 0, 0);
@@ -1748,7 +1759,19 @@
  
      } else if ("setMapVisible".equalsIgnoreCase(functionName)) {
        FunctionUtil.blockUntrustedMacro(functionName);
-@@ -308,9 +306,9 @@
+@@ -139,7 +140,11 @@
+       FunctionUtil.checkNumberParam(functionName, parameters, 2, 2);
+       String mapNameOrId = parameters.get(0).toString();
+       String newMapName = parameters.get(1).toString();
++      if (NativeContext.usesOfflineMacroPreferences()) {
++        return OfflineLibraryActivation.renameScopedMap(
++            FunctionUtil.getZoneFromParam(functionName, parameters, 0), newMapName);
++      }
+       Zone zone = FunctionUtil.getZoneRenderer(functionName, mapNameOrId).getZone();
+       zone.setName(newMapName);
+       MapTool.serverCommand().renameZone(zone.getId(), newMapName);
+       if (zone == MapTool.getFrame().getCurrentZoneRenderer().getZone()) {
+@@ -308,9 +313,9 @@
        }
  
        List<String> mapIds = new LinkedList<>();
@@ -1761,7 +1784,7 @@
          }
        }
  
-@@ -325,9 +323,9 @@
+@@ -325,9 +330,9 @@
        }
  
        List<String> mapNames = new LinkedList<>();
@@ -1774,7 +1797,7 @@
          }
        }
  
-@@ -344,9 +342,9 @@
+@@ -344,9 +349,9 @@
        }
  
        List<String> mapNames = new LinkedList<>();
@@ -1787,7 +1810,7 @@
          }
        }
  
-@@ -360,10 +358,10 @@
+@@ -360,10 +365,10 @@
        final var map = parameters.get(0).toString();
  
        // First try treat it as a map ID.
@@ -1800,7 +1823,7 @@
          } catch (InvalidGUIDException ignored) {
            // Wasn't a GUID after all.
          }
-@@ -371,15 +369,15 @@
+@@ -371,15 +376,15 @@
  
        if (match == null) {
          // Fall back to look up by display name.
@@ -1819,7 +1842,7 @@
        }
  
        throw new ParserException(I18N.getText("macro.function.map.notFound", functionName));
-@@ -388,6 +386,7 @@
+@@ -388,6 +393,7 @@
        // this is kind of a map function? :)
        FunctionUtil.blockUntrustedMacro(functionName);
        FunctionUtil.checkNumberParam(functionName, parameters, 1, 1);

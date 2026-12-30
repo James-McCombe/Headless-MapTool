@@ -754,3 +754,84 @@ Registration replacement, native map rename, campaign and GM macro
 writes, HTML presentation and local overlay delivery, and real PF2e
 initialization remain pending. The deferred grant is internal to the
 guarded qualification path and adds no IPC operation.
+
+
+## Stage 5E.7f.6 Native offline map rename
+
+The accepted deferred-execution checkpoint is
+856ae2aed6443d66c3cf9a53952a31ae1d176d48.
+
+### Native call chain and authority
+
+In pinned MapTool 1.18.9, MapFunctions checks macro trust and two
+arguments, converts both to strings, and resolves the target through
+FunctionUtil.getZoneRenderer. Resolution tries a GUID before exact,
+case-sensitive name matching. A missing map reports the native
+unknown-map parser error. The stock mutation calls Zone.setName,
+sends RenameZoneMsg through ServerCommandClientImpl, and refreshes
+the renderer when renaming the active zone. Server and peer handlers
+resolve the zone by GUID and apply the same setter on the EDT.
+The peer handler also refreshes the title. The macro returns the
+resulting native name.
+
+Zone.setName assigns the field without validation, normalization,
+collision detection, or a model notification. The campaign stores
+zones by GUID and enumerates current names. The stock renderer lookup
+returns the first exact-name match. Desktop active-renderer refresh
+has separate loading, activation and deactivation events, asset and
+renderer cache work, and UI updates. These events belong to renderer
+selection and refresh.
+
+The MapFunctions overlay retains the native trust and argument checks.
+An offline initialization resolves the zone via the existing Headless
+GUID/name resolver against the callback's owned campaign. The same
+campaign backs the existing map enumeration and GUID lookups and the
+offline getMapIDs branch. A grant permits one setMapName call for the
+activation's exact zone object and GUID and an exact destination.
+The existing callback fence supplies the session, campaign, prepared
+library identity and original deadline checks. The code calls the
+native Zone setter on the EDT and returns its name. It neither changes
+renderer selection nor emits renderer events or a server command.
+The connected and desktop branches retain their existing call chain.
+
+### Guarded qualification
+
+The project-owned library org.headless.maprename 1.0.0 uses the native
+MTScript call in its inert initialization callback. The primary
+fixture SHA-256 is
+06CFC4AEEAD0019EC359BD31EF4609DA9A50C1D07A9E8B4DD8BB70D1C07713B5
+and its native asset key is c131e8a7d5a7c05f6beb1bc8e0464d49.
+In the name-based run, campaign 52F616C82C60493FB0CFA030F690D601
+retained zone 97FA3500490E416995C8C723C841E16B when Grasslands became
+Headless Rename Fixture. The callback asserted the native return
+value, new-name resolution to the original GUID, old-name lookup
+returning an empty result, and GUID lookup returning the new name.
+The in-memory native campaign snapshot differed only in the zone name.
+Grid, background and initiative object references were also preserved.
+
+Three positive cases qualified name and GUID lookup and an explicitly
+approved empty name. The latter preserves the setter's native
+behavior. Duplicate-destination behavior was traced in source. The
+fixture has one zone and did not exercise a duplicate-name collision.
+Seven negative cases covered missing rename grant, wrong campaign,
+wrong zone, unapproved destination, unknown case-sensitive target,
+expired activation before admission, and rename replay. Replay
+retained the first authorized change and rejected the second call.
+The other rejected cases left the full campaign snapshot equal.
+Replay after disposal was also rejected.
+
+Java 21 compiled against the pinned standalone JAR. All ten guarded
+qualification JVMs exited 0, completed native disposal, and removed
+their disposable stages. Java guard observations were zero network
+checks and zero protected writes. The class trace checks excluded
+renderer, desktop frame, connected client, server, server command
+and connected datastore proxy initialization. The existing deferred
+and scoped-resource positives passed on the same build. The
+[qualification supervisor](../src/MapTool.Headless.Java/Test-NativeOfflineMapRename.py)
+retained fixture identities, in-memory snapshot text, native traces,
+and process and cleanup evidence under the ignored
+artifacts/stage-5e7f6 directory. No campaign files were saved.
+
+Registration replacement, campaign and GM macro writes, HTML
+presentation capture, native macro-link delivery, local overlay
+handling, and actual PF2e initialization remain open.

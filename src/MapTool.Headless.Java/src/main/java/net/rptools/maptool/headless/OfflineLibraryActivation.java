@@ -15,12 +15,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import net.rptools.maptool.client.script.javascript.JSScriptEngine;
 import net.rptools.maptool.model.Campaign;
+import net.rptools.maptool.model.GUID;
 import net.rptools.maptool.model.Zone;
 import net.rptools.maptool.model.gamedata.DataStore;
 import net.rptools.maptool.model.gamedata.MemoryDataStore;
 import net.rptools.maptool.model.gamedata.OfflineMemoryDataStore;
 import net.rptools.maptool.model.library.LibraryManager;
 import net.rptools.maptool.model.library.addon.AddOnLibrary;
+import net.rptools.parser.ParserException;
 import org.graalvm.polyglot.Context;
 
 /** Native activation and disposal authority for a single, disposable offline JVM. */
@@ -62,6 +64,8 @@ public final class OfflineLibraryActivation {
     private Object scriptMarkers;
     private ScopedInitializationScripts scopedScripts;
     private OfflineDeferredExecution deferred;
+    private MapRename mapRename;
+    private boolean renameSpent;
     private final MemoryDataStore store = OfflineMemoryDataStore.create();
     private final CompletableFuture<Result> completion = new CompletableFuture<>();
     private final AtomicReference<Lifecycle> lifecycle = new AtomicReference<>(Lifecycle.PREPARED);
@@ -100,6 +104,44 @@ public final class OfflineLibraryActivation {
                              java.util.function.Consumer<OfflineDeferredExecution.Event> observer) {
         this(campaign, map, preparation, reviewed, effects, budget);
         deferred = new OfflineDeferredExecution(this, required, observer);
+    }
+
+    record MapRename(GUID zoneId, String destination) {
+        MapRename {
+            Objects.requireNonNull(zoneId);
+            Objects.requireNonNull(destination);
+        }
+    }
+
+    OfflineLibraryActivation(Campaign campaign, Zone map, OfflineLibraryPreparation preparation,
+                             OfflineLibraryPreparation.Identity reviewed,
+                             ScopedInitializationScripts.Effects effects, Duration budget, MapRename rename) {
+        this(campaign, map, preparation, reviewed, effects, budget);
+        mapRename = Objects.requireNonNull(rename);
+    }
+
+    static Campaign callbackCampaign() {
+        var session = callback.get();
+        if (session == null) return null;
+        session.callbackLibrary();
+        return session.campaign;
+    }
+
+    public static String renameScopedMap(Zone zone, String destination) throws ParserException {
+        var owner = callback.get();
+        if (owner == null) throw new ParserException("Offline map rename requires an initialization callback");
+        owner.callbackLibrary();
+        if (owner.callbackFailure != null) throw new ParserException(owner.callbackFailure);
+        var permission = owner.mapRename;
+        if (permission == null || owner.renameSpent || zone != owner.map
+                || !permission.zoneId().equals(zone.getId()) || !permission.destination().equals(destination)) {
+            var failure = new IllegalStateException("Offline map rename is outside the reviewed effect or already used");
+            owner.retainScriptDenial(failure);
+            throw new ParserException(failure);
+        }
+        owner.renameSpent = true;
+        zone.setName(destination);
+        return zone.getName();
     }
 
     void deferFunction(String name, java.util.List<Object> arguments, boolean defer,
@@ -336,6 +378,7 @@ public final class OfflineLibraryActivation {
             scriptMarkers = null;
             scopedScripts = null;
             deferred = null;
+            mapRename = null;
             if (lifecycle.compareAndSet(Lifecycle.DISPOSING, Lifecycle.DISPOSED))
                 disposal.complete(new Disposal(Lifecycle.DISPOSED, ""));
         } catch (RuntimeException | net.rptools.parser.ParserException failure) {

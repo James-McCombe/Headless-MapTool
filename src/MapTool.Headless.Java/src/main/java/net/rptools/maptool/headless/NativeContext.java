@@ -30,6 +30,8 @@ public final class NativeContext {
     }
 
     public static List<Zone> zones() {
+        var campaign = OfflineLibraryActivation.callbackCampaign();
+        if (campaign != null) return campaign.getZones();
         if (headless()) return MapTool.getCampaign().getZones();
         return MapTool.getFrame().getZoneRenderers().stream().map(ZoneRenderer::getZone).toList();
     }
@@ -41,6 +43,8 @@ public final class NativeContext {
     }
 
     public static Zone zoneById(GUID id) {
+        var campaign = OfflineLibraryActivation.callbackCampaign();
+        if (campaign != null) return campaign.getZone(id);
         if (headless()) return MapTool.getCampaign().getZone(id);
         var renderer = MapTool.getFrame().getZoneRenderer(id);
         return renderer == null ? null : renderer.getZone();
