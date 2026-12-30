@@ -92,6 +92,9 @@ public final class IsolatedHost {
     private static volatile int armedOperation, verifiedOperations;
     private static volatile String sessionName = WRITER;
     private static boolean productionLifecycle;
+    private static Path transferCampaign;
+    private static ReviewedLibraryTransfer transfer;
+    private static final AtomicInteger assetRequests = new AtomicInteger();
     private static CampaignDto lifecycleCampaign;
     private static volatile Connection connection;
     private static volatile String stage = "startup";
@@ -117,11 +120,17 @@ public final class IsolatedHost {
 
     public static void main(String[] args) {
         try {
-            if (args.length != 1 && !(args.length == 2
+            boolean reviewedTransfer = args.length == 3 && "pf2e-library-transfer".equals(args[1]);
+            if (!reviewedTransfer && args.length != 1 && !(args.length == 2
                     && List.of("encounter", "chase", "gameplay", "datastore", "ordinary", "framework", "combined", "linked", "restricted", "production-lifecycle").contains(args[1]))) {
                 throw new IllegalArgumentException("Invalid host arguments");
             }
-            productionLifecycle = args.length == 2 && "production-lifecycle".equals(args[1]);
+            productionLifecycle = reviewedTransfer || args.length == 2 && "production-lifecycle".equals(args[1]);
+            if (reviewedTransfer) {
+                transferCampaign = Path.of(args[2]).toRealPath();
+                if (!transferCampaign.startsWith(Path.of(System.getProperty("isolated.root"))))
+                    throw new IllegalArgumentException("Transfer requires an owned campaign copy");
+            }
             if (productionLifecycle) sessionName = "production-smoke-gm";
             encounter = args.length == 2 && "encounter".equals(args[1]);
             restricted = args.length == 2 && "restricted".equals(args[1]);
@@ -171,15 +180,27 @@ public final class IsolatedHost {
     private static void startSynthetic() {
         try {
             stage = "synthetic-source-baseline";
+            if (transferCampaign != null) {
+                write(event("packedReadStarted"));
+                transfer = ReviewedLibraryTransfer.read(transferCampaign);
+                write(event("packedReadComplete"));
+            }
             var source = edt(() -> {
-                VanillaFixture.installImage();
-                var campaign = restricted ? RestrictedFixture.createCampaign()
+                if (transfer == null) VanillaFixture.installImage();
+                else {
+                    stage = "transfer-install-saved-baseline";
+                    write(event("baselineInstallStarted"));
+                    transfer.installBaseline();
+                    write(event("baselineInstallComplete"));
+                }
+                var campaign = transfer != null ? transfer.campaign() :
+                        restricted ? RestrictedFixture.createCampaign()
                         : linked ? LinkedFixture.createCampaign() : chase ? ChaseFixture.createCampaign()
                         : encounter ? EncounterFixture.createCampaign() : VanillaFixture.createCampaign();
                 var expected = campaign.toDto();
                 if (restricted) RestrictedFixture.assertBaseline(expected);
                 else if (linked) LinkedFixture.assertBaseline(expected);
-                else assertBaseline(VanillaFixture.zone(campaign));
+                else if (transfer == null) assertBaseline(VanillaFixture.zone(campaign));
                 stage = "synthetic-start-server";
                 MapTool.disconnect();
                 MapTool.stopServer();
@@ -195,18 +216,21 @@ public final class IsolatedHost {
                 }
                 if (restricted) RestrictedFog.configurePolicy(policy);
                 // Null announcement ID, ephemeral loopback socket, no registration, WebRTC or UPnP.
+                if (transfer != null) write(event("nativeStartRequested"));
                 MapTool.startServer(null, config, false, policy, campaign, database, player);
+                if (transfer != null) write(event("nativeStartReturned"));
                 return expected;
             });
             stage = "synthetic-server-baseline";
             var authoritative = edt(() -> MapTool.getServer().getCampaign().toDto());
-            require(authoritative.getZonesCount() == (linked ? 3 : 1), "Unexpected server zone count");
+            require(authoritative.getZonesCount() == (transfer != null ? source.getZonesCount() : linked ? 3 : 1),
+                    "Unexpected server zone count");
             originalZone = linked ? LinkedFixture.zone(authoritative, VanillaFixture.MAP_ID) : authoritative.getZones(0);
             // Stock Campaign copies generate new token exposed-area IDs. Validate the
             // resulting complete zone against the independent synthetic fixture here.
             if (restricted) RestrictedFixture.assertBaseline(authoritative);
             else if (linked) LinkedFixture.assertBaseline(authoritative);
-            else assertBaseline(originalZone);
+            else if (transfer == null) assertBaseline(originalZone);
             stage = "synthetic-expected-frames";
             RestrictedFixture.Timeline restrictedTimeline = null;
             if (productionLifecycle) {
@@ -303,7 +327,7 @@ public final class IsolatedHost {
             stage = "synthetic-policy-baseline";
             policyBaseline = edt(() -> MapTool.getServer().getPolicy().toDto());
             stage = "synthetic-settle";
-            var settled = settle(originalZone, false, 0);
+            var settled = transfer == null ? settle(originalZone, false, 0) : originalZone;
             stage = "synthetic-server-ready";
             int port = edt(() -> {
                 var server = MapTool.getServer();
@@ -317,6 +341,15 @@ public final class IsolatedHost {
             event.addProperty("address", "127.0.0.1");
             event.addProperty("port", port);
             event.addProperty("hostName", HOST);
+            if (transfer != null) {
+                try (var output = Files.newOutputStream(report.resolveSibling("campaign.pb"), StandardOpenOption.CREATE_NEW)) {
+                    lifecycleCampaign.writeTo(output);
+                }
+                try (var output = Files.newOutputStream(report.resolveSibling("datastore.pb"), StandardOpenOption.CREATE_NEW)) {
+                    dataBaseline.writeTo(output);
+                }
+                transfer.record(event, lifecycleCampaign, dataBaseline, assetRequests.get());
+            }
             if (restricted) event.add("gameplaySchedule", restrictedEvidence.schedule());
             if (gameplay || datastore || chase) writeCounts(event);
             write(event);
@@ -363,7 +396,8 @@ public final class IsolatedHost {
 
     public static AddOnLibraryListDto fixtureAdvertisement(AddOnLibraryListDto original) {
         require(original.getLibrariesCount() == 0, "Unexpected native add-on advertisement");
-        return restricted ? RestrictedFixture.advertisement()
+        return transfer != null ? transfer.advertisement()
+                : restricted ? RestrictedFixture.advertisement()
                 : linked ? LinkedFixture.advertisement() : combined ? CombinedFixture.advertisement()
                 : ordinary ? OrdinaryFixture.advertisement() : original;
     }
@@ -398,6 +432,8 @@ public final class IsolatedHost {
             if (linked) {
                 LinkedFixture.assertCampaign(linkedExpectedCampaigns.get(sessionNumber == 0 ? 0 : operationCount()), dto);
                 linkedAdmissionCampaign = dto;
+            } else if (transfer != null) {
+                require(lifecycleCampaign.equals(dto), "Transfer campaign wire snapshot differs");
             } else assertCampaign(dto, sessionNumber == 0 ? originalZone : finalZone);
         } catch (Throwable error) {
             abort("remote campaign evidence rejected", error);
@@ -456,6 +492,8 @@ public final class IsolatedHost {
     public static void requireObserverMessage(String id, byte[] bytes, Message message) {
         if (!matchesConnection(id) || !admitted || departed || stopping) abort("unexpected remote protocol message");
         if (productionLifecycle) {
+            if (transfer != null && ReviewedLibraryTransfer.isExactAssetRequest(bytes, message)
+                    && assetRequests.compareAndSet(0, 1)) return;
             if (!lifecycleFrameAllowed(authenticated, sessionName, bytes, message)) abort("unexpected lifecycle frame");
             return;
         }
@@ -558,14 +596,23 @@ public final class IsolatedHost {
     private static void lifecycleControl(BufferedReader input) throws Exception {
         require("ADMIT".equals(input.readLine()) && ready && !armed, "Unexpected lifecycle admission request");
         arm(originalZone);
-        require("stop".equals(input.readLine()), "Unexpected lifecycle shutdown request");
-        require(lifecycleSessionComplete(armed && authenticated && admitted && departed
-                        && connection != null && !connection.isAlive(), handshakeFrames.get(), rosterJoins.get(),
-                rosterLeaves.get(), admissions.get(), departures.get(),
-                lifecycleCountersClean(reads.get(), acceptedWrites.get(), importedWrites.get(), verifiedOperations)),
-                "Incomplete lifecycle session");
+        var command = input.readLine();
+        boolean failedTransfer = transfer != null && "abort".equals(command);
+        require("stop".equals(command) || failedTransfer, "Unexpected lifecycle shutdown request");
+        if (failedTransfer) {
+            require((connection == null || !connection.isAlive())
+                    && lifecycleCountersClean(reads.get(), acceptedWrites.get(), importedWrites.get(), verifiedOperations),
+                    "Failed transfer did not leave an idle server");
+        } else {
+            require(lifecycleSessionComplete(armed && authenticated && admitted && departed
+                            && connection != null && !connection.isAlive(), handshakeFrames.get(), rosterJoins.get(),
+                    rosterLeaves.get(), admissions.get(), departures.get(),
+                    lifecycleCountersClean(reads.get(), acceptedWrites.get(), importedWrites.get(), verifiedOperations)),
+                    "Incomplete lifecycle session");
+        }
         stage = "final-lifecycle-baseline";
-        var settled = settle(originalZone, false, 0);
+        var settled = transfer == null ? settle(originalZone, false, 0) : originalZone;
+        if (transfer != null && !failedTransfer) require(assetRequests.get() == 1, "Expected exactly one reviewed asset request");
         require(lifecycleCampaign.equals(edt(() -> MapTool.getServer().getCampaign().toDto())),
                 "Lifecycle campaign changed");
         require(dataBaseline.equals(new DataStoreManager().toDto().get(5, TimeUnit.SECONDS)),
@@ -577,14 +624,15 @@ public final class IsolatedHost {
             MapTool.stopServer();
             return null;
         });
-        var event = evidence("shutdown", settled);
+        var event = evidence(failedTransfer ? "abortedTransfer" : "shutdown", settled);
         event.addProperty("admissionCount", admissions.get());
         event.addProperty("departureCount", departures.get());
         event.addProperty("campaignUnchanged", true);
         event.addProperty("datastoreUnchanged", true);
         event.addProperty("remoteReads", reads.get());
         event.addProperty("acceptedWrites", acceptedWrites.get());
-        event.addProperty("wirePolicy", "heartbeat-only");
+        event.addProperty("wirePolicy", transfer == null ? "heartbeat-only" : "heartbeat-and-one-reviewed-asset");
+        if (transfer != null) transfer.record(event, lifecycleCampaign, dataBaseline, assetRequests.get());
         write(event);
         System.exit(0);
     }
@@ -649,7 +697,7 @@ public final class IsolatedHost {
 
     private static void arm(ZoneDto expected) throws Exception {
         stage = "admission-" + sessionName;
-        settle(expected, false, verifiedOperations);
+        if (transfer == null) settle(expected, false, verifiedOperations);
         armed = true;
         var record = named("admissionArmed");
         if (linked) {
@@ -1089,14 +1137,14 @@ public final class IsolatedHost {
         try {
             Files.writeString(report, event + "\n", StandardCharsets.UTF_8, StandardOpenOption.APPEND);
         } catch (Exception error) {
-            System.err.println("Isolated mutation host could not record evidence");
+            System.err.println("Isolated mutation host could not record evidence: " + error.getClass().getName());
             Runtime.getRuntime().halt(1);
         }
     }
 
     public static void abort(String reason) { abort(reason, null); }
 
-    public static void abort(String reason, Throwable error) {
+    public static synchronized void abort(String reason, Throwable error) {
         if (failed.compareAndSet(false, true)) {
             var event = event("failure");
             event.addProperty("stage", stage);
@@ -1148,6 +1196,15 @@ public final class IsolatedHost {
         public static void main(String[] args) throws Exception {
             IsolatedNetworkGuard.requireMode("offline");
             require(args.length == 0, "Unexpected policy test arguments");
+            var approved = Message.newBuilder().setGetAssetMsg(
+                    GetAssetMsg.newBuilder().setAssetId(ReviewedLibraryTransfer.ASSET)).build();
+            var wrong = Message.newBuilder().setGetAssetMsg(
+                    GetAssetMsg.newBuilder().setAssetId("0".repeat(32))).build();
+            require(ReviewedLibraryTransfer.isExactAssetRequest(approved.toByteArray(), approved),
+                    "Exact reviewed transfer request rejected");
+            require(!ReviewedLibraryTransfer.isExactAssetRequest(wrong.toByteArray(), wrong)
+                    && !ReviewedLibraryTransfer.isExactAssetRequest(wrong.toByteArray(), approved),
+                    "Unreviewed transfer request accepted");
             var shortGm = "fixture-gm";
             var longGm = "g".repeat(24);
             var player = "p".repeat(24);

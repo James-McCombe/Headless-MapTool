@@ -2292,3 +2292,151 @@ are distinct baselines. The connected increment needs an owned server
 and a reviewed production-client scenario for exact library asset
 transfer, registration, callback authority, remote delivery and cleanup.
 No connection was made in this increment.
+
+## Stage F15.5 Connected library synchronization preflight
+
+The accepted offline PF2e work was checkpointed as
+5675a8abc3b9ca189444e0bebea010bc7b8c2143. The production classes from
+F15.4d and official MapTool 1.18.9 JAR passed digest verification.
+The original C# host remains separate and owns credentials and the
+Java child. Its existing JSON-lines bridge already exposes add-on
+advertisement, archive retrieval and script inspection. The Java
+NativeAdapter, MapToolClient and ClientHandshake own native TCP and
+authentication. NativeEvents installs SetCampaignMsg through
+Campaign.fromDto and NativeGameData imports ConnectionSuccessfulMsg
+game data through the remote-update datastore. NativeAddOns keeps the
+server-advertised namespace, version and asset key. NativeLibraryAssets
+requests that key, verifies assembled bytes and prepares a library
+with the native importer before any registration. These are separate
+readiness conditions.
+
+Stage 5D.2b.4 remains the real TCP baseline for pinned-JAR native GM
+admission, campaign synchronization, heartbeat-only passive operation,
+graceful disconnect, authoritative snapshot preservation and independent
+TCP and process cleanup. The host's production-lifecycle mode forbids
+asset requests. The historical passive PF2e harness permits its exact
+0.16.0 archive transfer through IsolatedPf2eClient, which has a different
+launch contract from the production adapter. The ordinary rehearsal
+includes an initialization capability; its authority does not apply here.
+The original C# protocol's 64 MiB compressed and 128 MiB decompressed
+limits govern that separate transport. The Java adapter consumes native
+MapTool frames and imports the handshake payload itself. No approximately
+55.5 MB production game-data handshake was measured in this increment.
+
+Guarded socket-free checks passed for asynchronous native handshake,
+incorrect password, player-role rejection, handshake interruption,
+duplicate add-on advertisement, wrong asset key and datastore drift.
+The generic connected archive parser accepted the exact reviewed
+PF2e 0.16.1 file and rejected a mismatched version. This was local file
+admission, with the resource fingerprints derived from the reviewed
+archive, so asset transfer and connected resource readback remain open.
+An earlier 25-second static preflight timed out during archive checking.
+The completed static preflight used a 65-second bound. Initial transport
+preflight exposed the JDK ZipFS writability check against a guarded
+external JAR and then the guard's exact working-directory requirement.
+The final tests used hash-verified disposable JAR copies inside their
+guard roots. All diagnostic stages were removed and evidence is under
+`artifacts/stage-f15.5`.
+
+The qualification stopped at connected execution authority. Production
+IPC can inspect and prepare an add-on; the available connected execution
+grant is fixture-only and enters registration and initialization. Using
+the stock LibraryManager reregistration path would also invoke callbacks.
+Neither route qualifies a callback-free read-only macro. NativePresentation
+is already at the native HTML delivery boundary, but the accepted bounded
+captures are offline. Its connected controlled-callback observations do
+not establish programmatic capture for this read-only scenario. No native
+server was started and no read-only framework macro or HTML capture ran.
+
+The next bounded connection should reuse the native protocol and C#
+supervisor with a separate callback-free loopback fixture profile. Bind
+the exact disposable endpoint, campaign identity, expected game-data and
+campaign digests, one PF2e namespace/version/asset key and archive SHA-256,
+one bounded transfer, permitted inspection operations and forced cleanup
+deadline. Require native GM readiness, full campaign and datastore
+installation, exact server-side snapshots, representative native resource
+readback, plus missing-asset and stale-advertisement rejection before
+introducing execution. A subsequent one-use read-only execution profile
+needs a reviewed native way to bind the prepared library and its local
+resolver without callbacks or server writes. Guard native effects before
+execution, allow only the reviewed macro and resources, and attach bounded
+local HTML capture to that scope. Connected initialization then needs
+separate authority for callback ownership, shared datastore and campaign
+effects, native link broadcast, recipient verification and disposal.
+
+## Stage F15.5.1 Connected PF2e transfer and authoritative snapshot
+
+The exact reviewed disposable campaign copy was hosted by the existing
+isolated native MapTool 1.18.9 server on IPv4 loopback. The separate
+transfer profile loads the packed campaign and saved datastore without
+the desktop campaign loader or add-on registration. It binds the
+deserialized initiative lists to their owning zones before the server
+copies the campaign. The profile admits one named GM peer and permits
+heartbeat frames and one canonical request for the reviewed add-on
+asset. It retains distinct disposable GM and player credentials in the
+C# supervisor and passes them through the owned server stdin and Java
+child environment. The supervisor uses the original MCP
+NativeAdapterProcess for JSON-lines IPC and runs the production
+NativeAdapter main with the existing native loopback guard and
+non-overriding verification support.
+
+The production client's native challenge-response handshake and GM
+admission completed. It installed the actual SetCampaignMsg with
+campaign ID 334CA76EFFC4438180C4CD63A08E3DBA and returned four maps.
+The authoritative wire campaign had 1,185,149 protobuf bytes, and the
+received datastore matched the live server's 55,547,966-byte native
+datastore, one namespace and 26 values. The verification compared zone
+identities, initiative and all 116 tokens' identities, names, positions,
+layers and properties. Campaign properties matched except for the raw
+stat-sheet map distinction described below. The previous connected
+baseline provides separate heartbeat evidence. The F15.5.1 report
+does not retain an independent heartbeat frame count.
+
+The raw campaign DTO hashes differ. The pinned native reconstruction
+reproduced optional empty token note, GM note and GM name fields,
+exposed-area metadata and path segment representations, and the dropped
+stat-sheet map entries. A separate socket-free round-trip reproduced
+those field paths and preserved zone IDs and initiative. Three raw
+stat-sheet mappings referred to unconfigured token types and were
+omitted by CampaignProperties.fromDto. Configured stat-sheet mappings
+matched. The client matched the full campaign reconstructed from the
+server DTO with the pinned converter. The archive request was withheld
+until both that check and the authoritative datastore and inspection
+checks passed. The captured raw difference report remains separate
+from the reconstruction comparison.
+
+One actual native GetAsset request transferred all 13,860,270 bytes.
+The client verified ca.pz2e version 0.16.1, native key
+5df93c52ce671e878631834e08521f2e and SHA-256
+F6D391CADA8DF0EAC9FD99DA907C8902089F5E60E958614DB0FE2AFC3C65BE86.
+The prepared native library returned matching bytes for all 19 direct
+JSON imports, the Party Characters stylesheet and the stored
+loadOverlays macro source. The macro was inspected without dispatch.
+The library remained unregistered on both server and client.
+The live session rejected a wrong asset key before transmission, and
+the C# host blocked mutation submission. Native host policy tests
+passed for the exact transfer identity and preserved existing policy
+assertions. The explicit standalone-only resolver and the original
+297-companion resolver both passed, and the default resolver still
+rejects the standalone artifact without opt-in. The accepted wrong
+version and transport negative evidence from F15.5 was reused. A
+separate missing or incomplete asset transfer was not induced.
+
+The C# supervisor acknowledged native shutdown, observed disconnect
+with transportAlive false, verified server observer release, and
+independently observed the TCP pair close while the listener was still
+available. Server shutdown then closed the listener. Both owned Java
+processes exited with code 0. The C# host completed, disposable
+stages were removed, and the authoritative campaign and datastore
+matched their pre-admission baselines with zero accepted writes.
+The original campaign, framework archive and standalone JAR hashes
+were reverified. Earlier diagnostics for initiative binding, report
+sharing and the raw snapshot comparison remain under
+`artifacts/stage-f15.5.1`. Positive evidence is under
+`artifacts/stage-f15.5.1/native-projection-verified`.
+
+This establishes a callback-free connected transfer and native
+readback baseline. A separate reviewed one-use scope is still needed
+to invoke a selected read-only macro from the prepared library,
+bind its resolver and capture any local presentation without
+initialization or server-authoritative effects.

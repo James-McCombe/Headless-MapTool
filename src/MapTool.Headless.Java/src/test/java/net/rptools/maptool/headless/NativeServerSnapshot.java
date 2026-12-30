@@ -102,6 +102,79 @@ final class NativeServerSnapshot {
         require(fingerprint().equals(fingerprint), "Native campaign or datastore fingerprint mismatch");
     }
 
+    NativeServerSnapshot nativeReconstruction() throws Exception {
+        return fromDtos(net.rptools.maptool.model.Campaign.fromDto(campaign).toDto(), data);
+    }
+
+    void requireTransferState(NativeServerSnapshot expected) {
+        require(datastoreMatches(expected), "Native handshake datastore differs");
+        var beforeProps = expected.campaign.getProperties();
+        var afterProps = campaign.getProperties();
+        require(beforeProps.toBuilder().clearTokenTypeStatSheet().build()
+                        .equals(afterProps.toBuilder().clearTokenTypeStatSheet().build()),
+                "Native campaign properties differ");
+        for (var type : beforeProps.getTokenTypesMap().keySet()) {
+            require(java.util.Objects.equals(beforeProps.getTokenTypeStatSheetMap().get(type),
+                    afterProps.getTokenTypeStatSheetMap().get(type)), "Configured stat sheet differs");
+        }
+        require(campaign.getZonesCount() == expected.campaign.getZonesCount(), "Native zone inventory differs");
+        for (int zoneIndex = 0; zoneIndex < campaign.getZonesCount(); zoneIndex++) {
+            var before = expected.campaign.getZones(zoneIndex);
+            var after = campaign.getZones(zoneIndex);
+            require(before.getId().equals(after.getId()) && before.getName().equals(after.getName())
+                    && before.getInitiative().equals(after.getInitiative())
+                    && before.getTokensCount() == after.getTokensCount(), "Native zone or initiative differs");
+            for (int tokenIndex = 0; tokenIndex < before.getTokensCount(); tokenIndex++) {
+                var first = before.getTokens(tokenIndex);
+                var second = after.getTokens(tokenIndex);
+                require(equalTokenInspection(first, second), "Native token identity, position, layer or properties differ");
+            }
+        }
+    }
+
+    private static boolean equalTokenInspection(TokenDto first, TokenDto second) {
+        // These inspection fields are authoritative independently of optional text normalization.
+        return first.getId().equals(second.getId()) && first.getName().equals(second.getName())
+                && first.getLayer().equals(second.getLayer()) && first.getX() == second.getX() && first.getY() == second.getY()
+                && first.getPropertyType().equals(second.getPropertyType())
+                && first.getPropertiesMap().equals(second.getPropertiesMap());
+    }
+
+    boolean datastoreMatches(NativeServerSnapshot expected) {
+        return data.equals(expected.data);
+    }
+
+    java.util.List<String> differingFields(NativeServerSnapshot expected) {
+        var differences = new java.util.ArrayList<String>();
+        compareFields(expected.campaign, campaign, "campaign", differences);
+        compareFields(expected.data, data, "datastore", differences);
+        return java.util.List.copyOf(differences);
+    }
+
+    private static void compareFields(com.google.protobuf.Message expected, com.google.protobuf.Message actual,
+                                      String path, java.util.List<String> differences) {
+        for (var field : expected.getDescriptorForType().getFields()) {
+            if (differences.size() >= 24) return;
+            var before = expected.getField(field);
+            var after = actual.getField(field);
+            if (before.equals(after) && expected.getAllFields().containsKey(field) == actual.getAllFields().containsKey(field))
+                continue;
+            var fieldPath = path + "." + field.getName();
+            if (before instanceof com.google.protobuf.Message left && after instanceof com.google.protobuf.Message right
+                    && expected.hasField(field) && actual.hasField(field)) {
+                compareFields(left, right, fieldPath, differences);
+            } else if (!field.isMapField() && before instanceof java.util.List<?> left
+                    && after instanceof java.util.List<?> right && left.size() == right.size()
+                    && field.getJavaType() == com.google.protobuf.Descriptors.FieldDescriptor.JavaType.MESSAGE) {
+                for (int index = 0; index < left.size() && differences.size() < 24; index++)
+                    compareFields((com.google.protobuf.Message) left.get(index), (com.google.protobuf.Message) right.get(index),
+                            fieldPath + "[" + index + "]", differences);
+            } else {
+                differences.add(fieldPath);
+            }
+        }
+    }
+
     void requireOrdinaryData() {
         var value = data.getDataList().stream()
                 .filter(namespace -> namespace.getType().equals(TYPE) && namespace.getNamespace().equals(NAMESPACE))

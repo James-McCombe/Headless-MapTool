@@ -175,8 +175,13 @@ function New-IsolatedJavaLaunch($Build, $Stage, [string] $Mode, [string] $MainCl
             $Arguments[0] -ceq $Stage.Copy -and $Arguments[1] -ceq (Join-Path $Stage.Root 'rehearsal.json') -and
             (($Arguments[2] -ceq 'reviewed-pf2e-0.16.1-oninit' -and !$Stage.ReviewedUseAction) -or
              ($Arguments[2] -ceq 'reviewed-pf2e-0.16.1-use-action' -and $Stage.ReviewedUseAction -eq $true))
-        if (!$preflight -and !$qualification) {
-            throw 'Reviewed fixture profile authorizes offline archive preflight only unless separately selected for initialization qualification'
+        $transfer = $Stage.PSObject.Properties['ReviewedTransfer'] -and $Stage.ReviewedTransfer -eq $true -and
+            $Stage.ReviewedProfile -ceq 'pf2e-custom-v0-16-1' -and $Mode -ceq 'client' -and
+            $MainClass -ceq 'net.rptools.maptool.headless.ConnectedLibraryTransferProbe' -and
+            $Arguments.Count -eq 2 -and $Arguments[0] -ceq $Stage.TransferHostRoot -and
+            $Arguments[1] -ceq $Stage.TransferResourceManifest
+        if (!$preflight -and !$qualification -and !$transfer) {
+            throw 'Reviewed fixture profile requires an explicitly scoped preflight, initialization or transfer launch'
         }
     }
     $processRoot = Join-Path $Stage.Root $Mode

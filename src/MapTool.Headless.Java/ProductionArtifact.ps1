@@ -19,7 +19,7 @@ function Get-ProductionTreeHash([string] $Classes) {
     Get-ProductionFileSetHash $Classes $files
 }
 
-function Resolve-ProductionArtifact([string] $Artifact, [string] $MapToolJar, [string] $MapToolApp) {
+function Resolve-ProductionArtifact([string] $Artifact, [string] $MapToolJar, [string] $MapToolApp, [switch] $StandaloneOnly) {
     if ([string]::IsNullOrWhiteSpace($Artifact) -or !(Test-Path -LiteralPath $Artifact -PathType Container)) {
         throw 'Select a production artifact directory with -ProductionArtifact.'
     }
@@ -30,9 +30,14 @@ function Resolve-ProductionArtifact([string] $Artifact, [string] $MapToolJar, [s
     }
     $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
     $pinnedJar = '23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9'
+    $validDependencies = if ($StandaloneOnly) {
+        $null -ne $manifest.companions -and $manifest.companions.Count -eq 0
+    } else {
+        $manifest.companions.Count -gt 0
+    }
     if ($manifest.schema -ne 1 -or $manifest.artifact -cne (Split-Path -Leaf $root) -or
             $manifest.classes -cne 'classes' -or $manifest.mapToolVersion -cne '1.18.9' -or
-            $manifest.mapToolJarSha256 -cne $pinnedJar -or !$manifest.companions.Count) {
+            $manifest.mapToolJarSha256 -cne $pinnedJar -or !$validDependencies) {
         throw 'The selected production manifest has an invalid identity.'
     }
     $classes = Join-Path $root 'classes'
@@ -43,6 +48,10 @@ function Resolve-ProductionArtifact([string] $Artifact, [string] $MapToolJar, [s
     $jar = (Resolve-Path -LiteralPath $MapToolJar).Path
     if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -cne $pinnedJar) {
         throw 'The standalone MapTool JAR does not match the production manifest.'
+    }
+    if ($StandaloneOnly) {
+        if (@($classes, $jar) -match ';') { throw 'Runtime classpath entries cannot contain semicolons.' }
+        return [pscustomobject]@{ Root = $root; Manifest = $manifest; ClassPath = "$classes;$jar" }
     }
     $available = @{}
     Get-ChildItem -LiteralPath $MapToolApp -File -Filter '*.jar' | Where-Object Name -ne 'MapTool.jar' |
