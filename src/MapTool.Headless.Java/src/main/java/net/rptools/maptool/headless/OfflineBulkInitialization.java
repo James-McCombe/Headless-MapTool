@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package net.rptools.maptool.headless;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -15,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import net.rptools.maptool.model.gamedata.data.DataType;
 import net.rptools.maptool.model.gamedata.data.DataValue;
+import net.rptools.maptool.model.gamedata.data.DataValueFactory;
 import net.rptools.maptool.model.library.Library;
 import net.rptools.parser.ParserException;
 
@@ -24,19 +27,43 @@ final class OfflineBulkInitialization {
     record Resource(String phase, String path, int bytes, String sha256) {}
     record Read(String phase, String property) {}
     record Write(String phase, String property, Category category, DataType type) {}
-    record Plan(Set<Resource> resources, Set<Read> reads, Set<Write> writes,
+    record OrderedWrite(Write effect, String inputSha256) {
+        OrderedWrite {
+            if (!inputSha256.matches("[a-fA-F0-9]{64}"))
+                throw new IllegalArgumentException("Expected an exact ordered write input digest");
+        }
+    }
+
+    record Plan(Set<Resource> resources, Set<Read> reads, Set<Write> writes, List<OrderedWrite> orderedWrites,
                 long maxResourceBytes, long maxWriteBytes, int maxValueBytes, int maxWrites) {
+        Plan(Set<Resource> resources, Set<Read> reads, Set<Write> writes,
+             long maxResourceBytes, long maxWriteBytes, int maxValueBytes, int maxWrites) {
+            this(resources, reads, writes, List.of(), maxResourceBytes, maxWriteBytes, maxValueBytes, maxWrites);
+        }
+
+        Plan(Set<Resource> resources, Set<Read> reads, List<OrderedWrite> orderedWrites,
+             long maxResourceBytes, long maxWriteBytes, int maxValueBytes, int maxWrites) {
+            this(resources, reads, Set.of(), orderedWrites, maxResourceBytes, maxWriteBytes, maxValueBytes, maxWrites);
+        }
+
         Plan {
             resources = Set.copyOf(resources);
             reads = Set.copyOf(reads);
             writes = Set.copyOf(writes);
-            if (resources.isEmpty() || writes.isEmpty() || maxResourceBytes <= 0 || maxWriteBytes <= 0
+            orderedWrites = List.copyOf(orderedWrites);
+            if (resources.isEmpty() || writes.isEmpty() == orderedWrites.isEmpty()
+                    || maxResourceBytes <= 0 || maxWriteBytes <= 0
                     || maxValueBytes <= 0 || maxWrites <= 0
                     || resources.stream().map(r -> new Read(r.phase(), r.path())).distinct().count() != resources.size()
                     || writes.stream().map(w -> new Read(w.phase(), w.property())).distinct().count() != writes.size()
-                    || writes.stream().anyMatch(w -> w.property().isBlank() || w.property().startsWith("internal:")
-                            || w.type() == DataType.ASSET || w.type() == DataType.UNDEFINED))
+                    || writes.stream().anyMatch(Plan::invalidEffect)
+                    || orderedWrites.stream().map(OrderedWrite::effect).anyMatch(Plan::invalidEffect))
                 throw new IllegalArgumentException("Invalid offline bulk initialization plan");
+        }
+
+        private static boolean invalidEffect(Write effect) {
+            return effect.phase().isBlank() || effect.property().isBlank() || effect.property().startsWith("internal:")
+                    || effect.type() == DataType.ASSET || effect.type() == DataType.UNDEFINED;
         }
     }
 
@@ -45,6 +72,8 @@ final class OfflineBulkInitialization {
     private final Plan plan;
     private final Set<Resource> read = new HashSet<>();
     private final Set<Write> written = new HashSet<>();
+    private ParserException denial;
+    private int orderedIndex;
     private long resourceBytes;
     private long writeBytes;
 
@@ -80,22 +109,24 @@ final class OfflineBulkInitialization {
 
     void write(Library library, String property, Object value) throws ParserException {
         requireOwner(library);
-        var rule = plan.writes().stream()
-                .filter(w -> w.phase().equals(owner.snapshot().phase()) && w.property().equals(property))
-                .findFirst().orElseThrow(() -> deny("unapproved property write"));
-        if (written.contains(rule)) throw deny("repeated property write");
-        if (written.size() >= plan.maxWrites()) throw deny("write count exceeded");
-        if (!(value instanceof String || value instanceof Number || value instanceof Boolean || value instanceof JsonObject))
+        var ordered = nextOrderedWrite(property);
+        var rule = ordered == null ? unorderedWrite(property) : ordered.effect();
+        if (writeCount() >= plan.maxWrites()) throw deny("write count exceeded");
+        if (!(value instanceof String || value instanceof Number || value instanceof Boolean
+                || value instanceof JsonObject || value instanceof JsonArray))
             throw deny("unsupported property input");
         String text = value.toString();
         if (text.length() > plan.maxValueBytes() || text.length() > plan.maxWriteBytes() - writeBytes)
             throw deny("property input byte budget exceeded");
-        int bytes = text.getBytes(StandardCharsets.UTF_8).length;
-        if (bytes > plan.maxValueBytes() || bytes > plan.maxWriteBytes() - writeBytes)
+        byte[] input = text.getBytes(StandardCharsets.UTF_8);
+        if (input.length > plan.maxValueBytes() || input.length > plan.maxWriteBytes() - writeBytes)
             throw deny("property input byte budget exceeded");
 
-        var nativeValue = NativeExecution.parseScriptDataValue(property, value);
+        var nativeValue = value instanceof JsonArray array ? DataValueFactory.fromJsonArray(property, array)
+                : NativeExecution.parseScriptDataValue(property, value);
         if (nativeValue.getDataType() != rule.type()) throw deny("unexpected converted property type");
+        if (ordered != null && !digest(input).equalsIgnoreCase(ordered.inputSha256()))
+            throw deny("ordered property input mismatch");
         String namespace = owner.callbackLibrary().getNamespace().join().toLowerCase(Locale.ROOT);
         var previous = await(owner.datastore().getProperty("addon:", namespace, property));
         if (previous.isUndefined() != (rule.category() == Category.CREATE))
@@ -103,16 +134,38 @@ final class OfflineBulkInitialization {
         var data = await(library.getLibraryData());
         owner.callbackLibrary();
         await(data.setData(nativeValue));
-        written.add(rule);
-        writeBytes += bytes;
+        if (ordered == null) written.add(rule);
+        else orderedIndex++;
+        writeBytes += input.length;
     }
 
+    private OrderedWrite nextOrderedWrite(String property) throws ParserException {
+        if (plan.orderedWrites().isEmpty()) return null;
+        if (orderedIndex == plan.orderedWrites().size()) throw deny("ordered property writes already complete");
+        var next = plan.orderedWrites().get(orderedIndex);
+        if (!next.effect().phase().equals(owner.snapshot().phase()) || !next.effect().property().equals(property))
+            throw deny("unexpected ordered property or phase");
+        return next;
+    }
+
+    private Write unorderedWrite(String property) throws ParserException {
+        var rule = plan.writes().stream()
+                .filter(w -> w.phase().equals(owner.snapshot().phase()) && w.property().equals(property))
+                .findFirst().orElseThrow(() -> deny("unapproved property write"));
+        if (written.contains(rule)) throw deny("repeated property write");
+        return rule;
+    }
+
+    private int writeCount() { return written.size() + orderedIndex; }
+
+    ParserException denial() { return denial; }
+
     void requireComplete() throws ParserException {
-        if (read.size() != plan.resources().size() || written.size() != plan.writes().size())
+        if (read.size() != plan.resources().size() || writeCount() != plan.writes().size() + plan.orderedWrites().size())
             throw deny("required initialization effects are incomplete");
     }
 
-    Progress progress() { return new Progress(read.size(), resourceBytes, written.size(), writeBytes); }
+    Progress progress() { return new Progress(read.size(), resourceBytes, writeCount(), writeBytes); }
 
     private void requireOwner(Library library) throws ParserException {
         if (owner.callbackLibrary() != library) throw deny("foreign datastore");
@@ -134,6 +187,7 @@ final class OfflineBulkInitialization {
 
     private ParserException deny(String effect) {
         var failure = new ParserException("Offline bulk initialization: " + effect);
+        if (denial == null) denial = failure;
         owner.recordCallbackFailure(failure);
         return failure;
     }

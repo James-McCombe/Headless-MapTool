@@ -303,17 +303,23 @@ plans. A one-use plan binds the prepared library and its owned session,
 campaign and addon datastore namespace. It identifies each phase's
 required bundled resources by path, byte count and SHA-256. It also
 lists permitted property reads and required create or update effects
-with their native data types.
+with their native data types. A reviewed scenario can supply an ordered
+write list with exact input digests. Headless accepts only the next phase,
+property, operation, type and input in that list. The same property may
+appear at more than one position, and the position advances only after
+the owned native write completes.
 
 The runtime checks input byte limits and write count before the native
-write. It uses MapTool's existing MTScript and JSON conversion and
-awaits the owned LibraryData write futures within the original activation
-deadline. Initialization succeeds only after native lifecycle completion
+write. For a typed Gson JsonArray, it uses MapTool's native
+DataValueFactory to create JSON_ARRAY in the owned LibraryData. Other
+inputs follow the existing MTScript conversion. JSON array text keeps the
+pinned converter's existing behavior. The write future must settle
+within the original activation deadline. Initialization succeeds only after native lifecycle completion
 and every required effect. Properties can be present after a failed
 callback. Report that state as partial, fence further effects, and
 dispose the owned namespace when safe. An uncertain dispatched write
 has no automatic replay or verified rollback. See the
-[guarded lifecycle evidence](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f12-bulk-native-datastore-initialization).
+[guarded lifecycle evidence](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f151-native-json-arrays-and-ordered-datastore-effects).
 
 ## Read-only inspection
 

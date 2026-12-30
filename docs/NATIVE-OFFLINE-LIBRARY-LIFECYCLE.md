@@ -1757,3 +1757,147 @@ scenario binding the exact PF2e archive and campaign, both initialization
 phases, scoped datastore and registration effects, model changes, presentation,
 deferred work and cleanup. Actual PF2e initialization and connected
 synchronization remain pending. Viewport and `getViewCenter()` are separate.
+
+
+## Stage 5E.7f.15 PF2e combined initialization preflight
+
+The accepted linked resolver and map-read changes were checkpointed as
+`2316095480544e6b23ed0ed0356162fcedd656ad` and
+`e11604e61fdd0e70db2ceb5aca01360bebfd8344`, respectively. The map-read
+checkpoint includes the native fixture construction helper.
+
+The input audit verified PF2e namespace `ca.pz2e`, version `0.16.1`, and
+source revision `bb2cb62037d6d06507343e50d1787f8d744f0192` on
+`development/test-infrastructure`. The exact archive SHA-256, native
+asset key, campaign-properties SHA-256 and historical campaign SHA-256
+matched the reviewed identities. The historical campaign was verified
+by hash only. Static resource identities and shapes are recorded in
+`artifacts/stage-5e7f15/static-preflight.json`.
+
+The archive's `Load_Addon_JSON.mts` reads every matching data JSON with
+`data.getStaticData` and passes its result directly to `setLibProperty`.
+Both callbacks call this loader. The 19 direct-import resources total
+55,660,059 bytes per phase before conversion or glossary and theme
+merging. Seventeen have object roots. `pz2e_enabledSources.json` and
+`pz2e_publications.json` have array roots.
+
+The scoped static read uses native `MTScriptDataConversion` to dereference
+JSON assets. That path can yield a Gson JsonArray. The current
+`OfflineBulkInitialization.write` admits String, Number, Boolean and
+JsonObject inputs and would reject a Gson JsonArray before calling the
+converter. The pinned converter has no effective JsonArray object branch,
+and the previously qualified array-string rejection shows that coercion
+to text does not establish native JSON_ARRAY storage. The array properties
+are required inputs to the reviewed initialization, so the combined run
+stopped before dispatch.
+
+There is a second definite policy dependency. During onInit, PF2e reads
+and saves the current `pz2e_enabledSources`, imports the archive default
+through the loader, then restores the saved value. The current bulk plan
+allows one write per phase and property and rejects a second use of the
+same rule. The scenario needs an ordered, bounded pair of updates with
+readback of the restored value. The archive profile also still admits
+the exact reviewed PF2e identity for preparation only. Any future
+activation must require a complete reviewed scenario for that identity.
+
+The next qualification should exercise native array conversion and
+the ordered restore with an inert library before finishing the exact
+PF2e effect plan. Retain resource hashes, the existing operation limits,
+and strict target, phase and deadline checks. The targeted upstream
+review did not establish a compatible correction to adopt.
+See the [MapTool release notes](https://github.com/RPTools/maptool/releases)
+and [native library function documentation](https://docs.rptools.info/docs/add-ons/mtscript-lib-functions/).
+
+No scenario grant was issued, no JVM started, and the single real PF2e
+initialization attempt remains unused. Native blank-campaign preparation
+evidence is reused from Stage 5E.7f.2. Live callback, memory, guard,
+presentation and cleanup results remain pending for the combined run.
+Connected library synchronization qualification still follows successful
+offline initialization.
+
+
+## Stage 5E.7f.15.1 Native JSON arrays and ordered datastore effects
+
+The pinned static asset dereference path can produce a Gson JsonArray
+for JSON assets. The scoped writer now sends typed arrays to
+DataValueFactory.fromJsonArray. MapTool deep-copies the input into
+JsonArrayDataValue, writes it via the owned LibraryData and MemoryDataStore,
+and returns JSON_ARRAY on direct native readback. The pinned MemoryDataStore
+serialization also distinguishes undefined arrays and serializes defined
+arrays as JSON. This increment observed in-memory readback. The existing
+string conversion, archive admission and connected paths were preserved.
+
+The inert fixture uses the two already admitted bundled resource paths.
+The real static-resource function reads their JSON text and native MTScript
+json.get extracts typed arrays. Those values retain their native type from
+the write boundary through native readback. The test covers a string array,
+an ordered object array, nested and empty arrays, numbers, numeric-looking
+strings, booleans, null, and Unicode. Direct loading of the real PF2e .json
+entries remains part of combined qualification.
+
+A scenario can supply an immutable ordered write list instead of the
+existing unordered single-write rules. Each position identifies the exact
+phase, property, create or update category, native type and SHA-256 of
+the reviewed input representation. The byte count and optional digest
+check use the UTF-8 form of the input. Native array storage uses the
+typed object. The cursor advances only after the native write settles.
+An out-of-order, mismatched or extra operation fails the scenario.
+Completion still requires every resource and write plus native lifecycle
+completion. A failed script revokes authority before bounded host-side
+readback and owned namespace disposal.
+
+The positive synthetic org.headless.ordered 1.0.0 fixture has SHA-256
+0C89B518E24D88E6DA6075357BA634A46C1A62E9291AA499410A72E326563E78
+and native asset key ea80993bc015ff0302896745157a9b0f.
+The distinct partial-failure fixture has SHA-256
+A7CD1BDDD413D5A41C206384D51204D1662B7F3E39CE290A54D6964A409B3520
+and native asset key 167ffcbbcec919d45f7b37237bb664e7.
+
+The first phase seeded the typed arrays, the initial selection, glossary
+and themes. The second phase wrote the default and restored the original
+selection, merged glossary and themes, and wrote the completion marker.
+The separate partial-failure fixture stopped at a deliberate native
+assertion after the default write. Direct readback after revocation found
+the default still present, the restore and merges absent, and no completion
+marker. Automatic disposal removed the owned library, namespace and assets.
+The unrelated namespace and campaign snapshot were preserved in both cases.
+
+| Measurement | Positive | Partial failure |
+| --- | ---: | ---: |
+| Bundled resource bytes | 228 | 228 |
+| Native write input bytes | 301 | 185 |
+| Completed native writes | 11 | 7 |
+| Retained serialized user property bytes before disposal | 209 | 162 |
+| Owned namespace bytes after disposal | 0 | 0 |
+| Activation time | 1,272 ms | 1,288 ms |
+| Peak process working set | 247,226,368 bytes | 248,836,096 bytes |
+
+The focused original workload rerun wrote 55,660,291 bytes and retained
+55,660,213 serialized bytes. It used 444,121,088 bytes peak working set
+and 1,845 ms activation time. The synthetic scenarios kept the 23-second
+execution, five-second cleanup, 35-second process, 512 MiB heap and
+1 GiB sampled working-set bounds.
+
+All 18 qualification JVMs passed and cleaned up, including 16 negative
+cases for missing authority, incorrect identity, phase, resource, type,
+default and restore input, ordering, extra writes, completion, expiry and
+replay. The probe also rejected access after completion and disposal.
+Guards recorded zero network checks and protected writes in the
+disposable JVM observation scope. Evidence, including the earlier
+synthetic fixture admission diagnostic, is in artifacts/stage-5e7f15-1.
+The initial fixture was rejected before callback dispatch because its
+event inventory omitted the existing required JavaScript phases. The
+qualifying fixture restored those event entries within the existing
+archive guard.
+
+Focused regressions passed for the original bulk workload, array-text
+rejection, scenario partial cleanup, scoped resources and out-of-scope
+resource rejection, deferred execution, and the legacy native activation
+marker. The reviewed single-property IPC fixture also passed its write,
+parser failure, cancellation and real expiry cases, along with its
+offline startup and shutdown controls.
+
+The isolated PF2e archive profile still permits preparation only.
+The two datastore prerequisites are qualified on inert inputs. The
+combined PF2e scenario still requires a reviewed exact-identity
+activation profile and a complete effect plan before callback dispatch.

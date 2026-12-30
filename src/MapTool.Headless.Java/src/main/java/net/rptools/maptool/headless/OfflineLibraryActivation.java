@@ -125,7 +125,9 @@ public final class OfflineLibraryActivation {
                              OfflineLibraryPreparation.Identity reviewed, ScopedInitializationScripts.Effects effects,
                              Duration budget, OfflineBulkInitialization.Plan plan) {
         this(campaign, map, preparation, reviewed, effects, budget);
-        bulk = new OfflineBulkInitialization(this, Objects.requireNonNull(plan));
+        if (!plan.orderedWrites().isEmpty())
+            throw new IllegalArgumentException("Ordered datastore effects require a reviewed scenario");
+        bulk = new OfflineBulkInitialization(this, plan);
     }
 
     OfflineBulkInitialization bulk() { return bulk; }
@@ -483,11 +485,12 @@ public final class OfflineLibraryActivation {
             return;
         }
         System.err.printf("Offline activation failure phase=%s%n", phase);
-        var linkedDenial = scopedScripts == null ? null : scopedScripts.linkedDenial();
-        if (linkedDenial == null && mapReads != null) linkedDenial = mapReads.denial();
-        if (linkedDenial != null) {
-            System.err.println(linkedDenial);
-            var origin = linkedDenial.getStackTrace();
+        Throwable policyDenial = scopedScripts == null ? null : scopedScripts.linkedDenial();
+        if (policyDenial == null && mapReads != null) policyDenial = mapReads.denial();
+        if (policyDenial == null && bulk != null) policyDenial = bulk.denial();
+        if (policyDenial != null) {
+            System.err.println(policyDenial);
+            var origin = policyDenial.getStackTrace();
             for (int index = 0; index < Math.min(6, origin.length); index++)
                 System.err.println("  at " + origin[index]);
         }

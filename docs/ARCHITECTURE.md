@@ -191,18 +191,28 @@ A reviewed offline initialization can populate its session-owned add-on
 datastore through native MapTool operations. The plan binds required
 phase-specific resource identities, property reads, create and update
 effects, data types, byte limits, write count, and the existing activation
-deadline. Native conversion and merge functions preserve MapTool's
-behavior and the fixture verifies the resulting native values directly.
-An enabled-source selection can be seeded once and read during later
-imports without granting another write to it.
+deadline. It can use a list of ordered write effects inside the same
+scenario. Each position authorizes an exact input digest, phase, property,
+create or update category and native type. A repeated property has a
+separate position for each reviewed write, such as loading a default and
+then restoring an earlier selection. The list is consumed only after each
+native write settles. A skipped, additional or mismatched write fails
+the scenario.
 
-Completion covers required effects and native callback success. Partial
-writes stay observable in the owned session until safe disposal.
+Typed Gson JsonArray inputs go through MapTool's native array factory.
+The store retains JSON_ARRAY with element order, nested JSON values and
+empty arrays. The qualification uses native readback and preserves the
+existing conversion path for the other native input types.
+
+Completion covers required effects and native callback success. A failed
+scenario revokes authority before bounded host-side partial-state readback.
+Completed writes can stay observable until the owned namespace is disposed.
 Consumers must distinguish disposal from rollback and ambiguous completion
 from a verified failure. The guarded harness measures write input, retained
 serialized data, elapsed time and process working set. The runtime does
 not expose the qualification plan as a public IPC operation.
-See [bulk qualification](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f12-bulk-native-datastore-initialization).
+See the [bulk workload](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f12-bulk-native-datastore-initialization)
+and [ordered-write qualification](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-5e7f151-native-json-arrays-and-ordered-datastore-effects).
 
 ### Presentation output and consumer interactions
 
