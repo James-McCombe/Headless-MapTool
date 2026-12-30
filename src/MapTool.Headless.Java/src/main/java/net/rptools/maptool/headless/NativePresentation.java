@@ -154,6 +154,12 @@ public final class NativePresentation {
         details.put("properties", properties == null ? "" : properties);
         details.put("title", title);
         details.put("input", input);
+        if (options != null) details.put("options", options);
+        if (macro != null) {
+            details.put("macro", macro.getName());
+            details.put("macroLocation", macro.getSource().getCallableLocation());
+        }
+        if (token != null) details.put("tokenId", token.getId().toString());
         String html = content.getHtmlString();
         if (content.isUrl()) {
             var url = content.getUrl();

@@ -110,12 +110,15 @@ def run(args):
                     "OfflinePf2eInitializationProbe", *(
                         ["--snapshot-preflight"] if args.snapshot_preflight else
                         [str(props), str(archive), str(reviewed), str(memory_ceiling)]))
+        if args.credits:
+            command.append("--credits")
         command[1:1] = ["--add-opens=java.base/java.util=ALL-UNNAMED",
                         "--add-opens=java.desktop/java.awt=ALL-UNNAMED", f"-Xmx{args.memory_gib}g"]
         command = [v.replace("file=class-init.log", "file=../class-init.log") for v in command]
         MEMORY["write_json"](evidence/"invocation.json", {"command":command, "compileCommand":compile_command,
             "maximumHeapBytes":memory_ceiling, "maximumWorkingSetBytes":memory_ceiling,
             "preparationDeadlineSeconds":65,"executionDeadlineSeconds":23,"cleanupDeadlineSeconds":5,
+            "postInitializationAllowanceSeconds":10 if args.credits else 0,
             "archiveSha256":MEMORY["ARCHIVE_SHA"],"nativeAssetKey":MEMORY["ASSET_KEY"],
             "campaignPropertiesSha256":MEMORY["PROPERTIES_SHA"],"sourceRevision":MEMORY["REVISION"],
             "productionClassTree":manifest["classesSha256"]})
@@ -144,7 +147,7 @@ def run(args):
                         reason = "preparation-deadline"
                         MEMORY["capture_timeout"](child, java, stage, env, evidence)
                         break
-                    if dispatched_ns is not None and now - dispatched_ns >= 28:
+                    if dispatched_ns is not None and now - dispatched_ns >= (38 if args.credits else 28):
                         reason = "activation-and-cleanup-deadline"
                         break
                     time.sleep(0.025)
@@ -166,6 +169,19 @@ def run(args):
     except (OSError, ValueError, KeyError) as failure:
         (evidence / "export-error.txt").write_text(str(failure) + "\n", encoding="utf-8")
         raise
+    if args.credits and not status["exitCode"] and not reason:
+        assert status["sessionRemoved"] and status["ownedJvmExited"] and dispatched
+        def read(name):
+            return json.loads((evidence / (name + ".json")).read_text(encoding="utf-8"))
+        assert read("native_disposal")["state"] == "DISPOSED"
+        assert len(read("inventory")) == 57
+        before, after = read("complete"), read("after")
+        for key in ("properties", "campaignButtons", "gmButtons", "deferredTrace", "presentation"):
+            assert before[key] == after[key], key
+        html = read("credits")["frame"]["html"].encode("utf-8")
+        export = evidence / "credits.html"
+        export.write_bytes(html)
+        assert export.read_bytes() == html
     if args.snapshot_preflight:
         partial = json.loads((evidence / "partial.json").read_text(encoding="utf-8"))
         assert partial["deferredTrace"][0]["time"] == "2026-01-01T00:00:00Z"
@@ -180,7 +196,8 @@ def run(args):
 def summarize(evidence):
     for line in (evidence/"stdout.log").read_text(encoding="utf-8",errors="replace").splitlines():
         kind, sep, data = line.partition(" ")
-        if kind not in {"BASELINE","SCENARIO","DISPATCH","OUTCOME","COMPLETE","PARTIAL","NATIVE_DISPOSAL"}:
+        if kind not in {"BASELINE","SCENARIO","DISPATCH","OUTCOME","COMPLETE","PARTIAL","NATIVE_DISPOSAL",
+                        "INVENTORY","CREDITS","AFTER"}:
             continue
         value = json.loads(data)
         MEMORY["write_json"](evidence/f"{kind.lower()}.json", value)
@@ -194,5 +211,7 @@ if __name__=="__main__":
     for field in ("production","standalone","java-home","framework","occurrence-inventory","evidence-directory"):
         parser.add_argument("--"+field,type=Path,required=True)
     parser.add_argument("--memory-gib", type=int, choices=(2, 4), default=2)
-    parser.add_argument("--snapshot-preflight", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--snapshot-preflight", action="store_true")
+    mode.add_argument("--credits", action="store_true")
     raise SystemExit(run(parser.parse_args()))

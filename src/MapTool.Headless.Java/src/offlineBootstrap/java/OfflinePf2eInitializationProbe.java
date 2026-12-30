@@ -19,7 +19,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicReference;
+import net.rptools.maptool.client.MapTool;
+import net.rptools.maptool.client.MapToolVariableResolver;
+import net.rptools.maptool.client.functions.MacroJavaScriptBridge;
+import net.rptools.maptool.client.functions.UserDefinedMacroFunctions;
 import net.rptools.maptool.client.script.javascript.JSMacro;
 import net.rptools.maptool.client.script.javascript.JSScriptEngine;
 import net.rptools.maptool.model.MacroButtonProperties;
@@ -54,7 +59,9 @@ public final class OfflinePf2eInitializationProbe {
                 verifyPartialExporter();
             } else {
                 meter.start();
-                run(Path.of(args[0]), Path.of(args[1]), Path.of(args[2]), Long.parseLong(args[3]), meter);
+                boolean credits = args.length == 5 && args[4].equals("--credits");
+                require(args.length == 4 || credits, "Unexpected qualification arguments");
+                run(Path.of(args[0]), Path.of(args[1]), Path.of(args[2]), Long.parseLong(args[3]), meter, credits);
             }
             status = 0;
         } catch (Throwable failure) {
@@ -66,7 +73,7 @@ public final class OfflinePf2eInitializationProbe {
     }
 
     private static void run(Path propertiesFile, Path archive, Path reviewed, long heapCeiling,
-                            OfflineFrameworkPreparationProbe.MemorySamples meter) throws Exception {
+                            OfflineFrameworkPreparationProbe.MemorySamples meter, boolean credits) throws Exception {
         require(Runtime.getRuntime().maxMemory() == heapCeiling, "Unexpected Java heap ceiling");
         var data = OfflineBootstrap.requireEmptyDataDirectory();
         try (var input = Files.newInputStream(propertiesFile)) {
@@ -170,11 +177,26 @@ public final class OfflinePf2eInitializationProbe {
                         .setZones(0, zone.toDto().toBuilder().setName(before.getZones(0).getName()).build()).build();
                 require(normalized.equals(before), "Unrelated native campaign state changed");
                 require(activation.presentations().size() == 3, "Native presentation inventory differs");
+                if (credits) {
+                    require(!NativeContext.usesOfflineMacroPreferences(), "Offline preferences escaped the EDT");
+                    var initialized = campaign.toDto();
+                    var task = new FutureTask<>(() -> executeCredits(prepared));
+                    EventQueue.invokeLater(task);
+                    var result = task.get(5, TimeUnit.SECONDS);
+                    EventQueue.invokeAndWait(() -> {});
+                    require(initialized.equals(campaign.toDto()) && Window.getWindows().length == 0
+                            && actual.equals(snapshot(activation, campaign, "AFTER", "credits"))
+                            && !activation.datastore().getProperty("addon:", NS, "internal:needsInit")
+                                    .get(3, TimeUnit.SECONDS).asBoolean(), "Credits changed native state");
+                    emit("CREDITS", result);
+                }
                 var disposed = activation.dispose(CLEANUP);
                 emit("NATIVE_DISPOSAL", disposed);
                 require(disposed.state() == OfflineLibraryActivation.Lifecycle.DISPOSED, "Successful activation cleanup incomplete");
                 activation = null;
                 verifyDisposed(libraries);
+                if (credits) EventQueue.invokeAndWait(() -> require(!NativeContext.usesOfflineMacroPreferences(),
+                        "Offline preferences survived disposal"));
             } finally {
                 if (activation != null) emit("NATIVE_DISPOSAL", activation.dispose(CLEANUP));
                 EventQueue.invokeAndWait(preparation::close);
@@ -182,6 +204,64 @@ public final class OfflinePf2eInitializationProbe {
             require(IsolatedNetworkGuard.offlineNetworkChecks() == 0 && IsolatedNetworkGuard.offlineProtectedWrites() == 0,
                     "Unexpected guarded I/O");
         }
+    }
+
+    private static Map<String, Object> executeCredits(OfflineLibraryPreparation.Prepared prepared) throws Exception {
+        require(NativeContext.usesOfflineMacroPreferences(), "Offline tooltip preferences unavailable");
+        var library = prepared.library();
+        require(new LibraryManager().getLibrary(NS).orElseThrow() == library
+                && prepared.identity().equals(OfflineLibraryPreparation.REVIEWED_FRAMEWORK)
+                && JSMacro.isFunctionDefined("js.ca.pz2e.build_credits"), "Wrong initialized library");
+        var inventory = new ArrayList<Map<String, Object>>();
+        for (var name : prepared.storedMacros()) {
+            var info = library.getMTScriptMacroInfo(name).join().orElseThrow();
+            var function = NS + "." + name;
+            require(name.equals(info.name()) && UserDefinedMacroFunctions.getInstance().isFunctionDefined(function),
+                    "Missing native registration " + function);
+            inventory.add(Map.of("target", name + "@Lib:" + NS, "function", function, "definition", info,
+                    "path", "mtscript/public/" + name + ".mts"));
+        }
+        emit("INVENTORY", inventory);
+        var macro = library.getMTScriptMacroInfo("Credits").join().orElseThrow();
+        var digest = MessageDigest.getInstance("SHA-256");
+        require(macro.trusted() && HexFormat.of().withUpperCase().formatHex(
+                digest.digest(macro.macro().getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                .equals("E963141C5DA492C165C8FD117F137EBD051A91DD05DA55EEB7F2DBC9877FA65A"),
+                "Unreviewed Credits definition");
+        var target = macro.name() + "@Lib:" + NS;
+        var bridge = MacroJavaScriptBridge.getInstance();
+        var previous = bridge.getVariableResolver();
+        var resolver = new MapToolVariableResolver(null);
+        var observations = new ArrayList<NativePresentation.Observation>();
+        String output;
+        try (var scope = new NativePresentation.Scope(library, observations, "credits");
+             var binding = bridge.bindLinkedResolver(resolver)) {
+            require(bridge.getVariableResolver() == resolver, "Resolver binding missing");
+            output = MapTool.getParser().runMacro(resolver, null, target, "", true);
+        }
+        require(bridge.getVariableResolver() == previous && observations.size() == 1
+                && !observations.getFirst().blocksReadiness(), "Unexpected resolver or presentation state");
+        var frame = observations.getFirst().details();
+        require("FRAME".equals(frame.get("kind")) && Boolean.TRUE.equals(frame.get("html5"))
+                && "Credits".equals(frame.get("macro")) && "Credits".equals(frame.get("name"))
+                && ("lib:" + NS).equalsIgnoreCase((String) frame.get("macroLocation"))
+                && !frame.containsKey("tokenId") && new NativePresentation.FrameOptions(
+                        "Credits", "Credits", 300, 600, false, false, null).equals(frame.get("options")),
+                "Unexpected Credits frame");
+        var document = org.jsoup.Jsoup.parse((String) frame.get("html"));
+        var css = "lib://ca.pz2e/css/argrinyxia.css";
+        require(document.select("h1").text().equals("Credits") && document.select("[href], [src]").size() == 1
+                && css.equals(document.select("link[rel=stylesheet]").attr("href")), "Unexpected Credits body");
+        var asset = library.getLibraryData().join().getStaticData("public" + java.net.URI.create(css).getPath())
+                .join().asAsset().getData();
+        var cssHash = HexFormat.of().withUpperCase().formatHex(digest.digest(asset));
+        require(asset.length == 5575 && cssHash.equals(
+                "1149BC9CE719721C6075E6F96D1A03F6C7045C903AD1F9957E54EB217D6E2E6D"),
+                "Credits stylesheet changed");
+        return Map.of("target", target, "arguments", "", "output", output,
+                "macro.return", resolver.getVariable("macro.return"), "frame", frame,
+                "stylesheet", css, "stylesheetSha256", cssHash, "resolverRestored", true,
+                "campaign", prepared.campaignId(), "identity", prepared.identity());
     }
 
     private static Map<String, OfflinePf2eQualificationPlan.Expected> snapshot(OfflineLibraryActivation owner,

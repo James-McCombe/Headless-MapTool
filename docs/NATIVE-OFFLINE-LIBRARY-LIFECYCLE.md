@@ -2440,3 +2440,65 @@ readback baseline. A separate reviewed one-use scope is still needed
 to invoke a selected read-only macro from the prepared library,
 bind its resolver and capture any local presentation without
 initialization or server-authoritative effects.
+
+## Increment 1 offline library macro
+
+The optional `--credits` mode of
+[the initialization supervisor](../src/MapTool.Headless.Java/Test-NativeOfflinePf2eInitialization.py)
+extends the F15.4d disposable scenario. Use the same reviewed production
+inputs and occurrence inventory, a fresh evidence directory and
+`--memory-gib 4`. It allows ten additional seconds for discovery, one
+read-only call and verification, including a five-second EDT task limit.
+No server, credential, saved campaign, C# host or MCP tool is involved.
+
+After both callbacks and their deferred work, the probe resolves public
+files through AddOnLibrary.getMTScriptMacroInfo and checks the registered
+functions in UserDefinedMacroFunctions. The inventory retains source,
+description, trust, auto-execution flag, name, path and callable identity.
+MTScriptMacroInfo provides no formal argument schema. Inspect macro.args
+usage in the definition and button labels and commands in complete.json.
+
+The reviewed archive and Credits source digest constrain the call to
+`Credits@Lib:ca.pz2e` with empty arguments and no token. MapToolLineParser.runMacro
+uses the registered library and its native trust. The existing linked
+resolver binding supplies the JS bridge and restores its prior resolver.
+The frame5 body calls build_credits.js, whose two read_data calls in
+Helper/addon_data.js use getLibProperty for pz2e_themes and selectedTheme.
+Only resolver variables and local presentation are expected to change.
+This source review applies only to the pinned fixture. State comparisons
+cannot establish safety for arbitrary scripts.
+
+The first JVM failed before the body. MapToolMacroContext construction
+called MapTool.useToolTipsForUnformatedRolls and then getServerPolicy
+without a client. The existing AppPreferences fallback now also applies
+on the EDT during INITIALIZED when the client is absent. The probe checks
+its boundary off the EDT and after disposal. Upstream could make the
+tooltip preference independent of the client singleton. No permission
+or server policy is synthesized.
+
+The second JVM captured the frame but the verifier used URI.toURL without
+a global lib handler. Reading the exact referenced public CSS through
+the initialized library's getStaticData avoids installing a handler.
+NativePresentation now retains parsed options and callback metadata in
+scoped HTML observations. No renderer or interaction is needed.
+
+The third fresh run on local main 537d4a3 with working changes used
+MapTool 1.18.9 and production class tree
+`85A2EFE823497FC63B24486B87BE859E07CA08C46A3CE3A9E9C486FDA3C552AA`.
+Local evidence is in `artifacts/increment-1/credits-3`. All 57 public
+definitions resolved. Both parser output and macro.return were empty.
+The single non-input Credits HTML5 frame measured 300 by 600 with
+temporary and scroll reset false. The 783 UTF-8 bytes in credits.html
+matched credits.json exactly (HTML SHA-256
+`62BB567958752C4102ADFD9A0741988E2818C150876F917D0C0FEAEB2761602B`).
+The 5,575-byte Argrinyxia stylesheet matched its reviewed digest.
+The campaign DTO was unchanged. Complete and after snapshots differed
+only in phase, including identical 25 property digests, 51 buttons and
+deferred trace. The initialization marker stayed false. Disposal completed,
+the guard counted zero network checks and protected writes, the JVM
+exited successfully and the disposable directory was removed.
+
+The next useful consumer capability is read-only enumeration and
+inspection of registered definitions with on-demand retrieval of prepared
+HTML and linked asset metadata. Credits supplied no interactive controls
+to justify form submission or callback execution.

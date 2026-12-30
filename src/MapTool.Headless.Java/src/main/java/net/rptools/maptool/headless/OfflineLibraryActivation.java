@@ -740,6 +740,12 @@ public final class OfflineLibraryActivation {
         return callback.get() != null;
     }
 
+    static boolean initializedOnEdt() {
+        var session = active;
+        return session != null && EventQueue.isDispatchThread()
+                && session.lifecycle.get() == Lifecycle.INITIALIZED;
+    }
+
     public static void checkScriptContext(AddOnLibrary library, String name) {
         var session = active;
         if (session == null) return;

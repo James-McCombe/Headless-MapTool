@@ -14,7 +14,8 @@ public final class NativeContext {
     public static boolean headless() { return Boolean.getBoolean("maptool.stageOne"); }
 
     public static boolean usesOfflineMacroPreferences() {
-        return OfflineLibraryActivation.inCallback() || OfflineReviewedMacro.inNativeDispatch();
+        return OfflineLibraryActivation.inCallback() || OfflineReviewedMacro.inNativeDispatch()
+                || (OfflineLibraryActivation.initializedOnEdt() && MapTool.getClient() == null);
     }
 
     public static Campaign scopedOfflineCampaign() {
