@@ -1660,3 +1660,100 @@ MapTool.tokens.getMapTokens for Player Characters, and the pinned path
 still calls MapTool.getPlayer() even when the zone has no tokens.
 Qualify that read without a client in the next increment. No PF2e
 callback, rendering, blank-map read or gameplay operation ran here.
+
+## Stage 5E.7f.14 Native offline map and token reads
+
+### Native boundary and reuse
+
+The pinned MapTool 1.18.9 source paths below are relative to
+`src/main/java/net/rptools/maptool`.
+
+| Native entry point | Model operation and dependency |
+| --- | --- |
+| `client/functions/MapFunctions.java` | `getMapName` resolves a GUID through `Campaign.getZone` or matches the display name exactly. Enumeration uses campaign zone order. The approved offline listing exposes only approved zones, retaining native ordering and output formatting. |
+| `headless/NativeContext.java` (Headless project) | The linked JavaScript named-map entry uses exact `Zone.getName()` lookup. The no-argument entry uses the explicit owned zone. Both operate on the active offline campaign, independent of desktop selection. |
+| `client/script/javascript/api/JSAPITokens.java` | `getMapTokens` normally resolves the zone via the renderer and obtains the current player for token ownership checks, including the empty case. The scoped offline branch verifies trusted script context and approved zone identity, then uses `Zone.getAllTokens()` in native order. |
+| `client/script/javascript/api/JSAPIToken.java` and `model/Token.java` | Several inherited getters eagerly obtain player identity. Scoped handles read approved native identity, display name, map, position, PC status and property values. Raw properties keep native null semantics. Default-aware reads use the owning campaign's native token type and defaults, without evaluating property expressions. |
+| `model/Campaign.java` and `model/Zone.java` | Native GUID membership, zone ordering and token membership remain authoritative. Position reads are native model coordinates. Grid, footprint, geometry and initiative remain in the model. Renderer-dependent footprint and viewport operations are outside this qualification. |
+
+These model reads need no connected datastore proxy, renderer, player, desktop
+selection or server command. Unrelated token getters and mutation paths can
+require them and are outside the read plan. Connected IPC already inspects the
+synchronized campaign under server authority. The desktop and connected macro
+paths still use their existing player and token visibility mechanisms when
+there is no offline callback. This was checked in source. A future connected
+test should verify GM and player visibility and token ownership behaviour on an
+owned server, alongside connected library synchronization.
+
+Reuse was preferred over importing code. The prior Dustin Headless
+comparison is recorded in [the reuse assessment](REUSE-HEADLESS.md).
+Upstream has moved some Zone operations away from renderers and consolidated
+token macro lookups. Neither change was adopted for the scoped pinned path.
+See [upstream #6054](https://github.com/RPTools/maptool/pull/6054) and
+[the MapTool release notes](https://github.com/RPTools/maptool/releases).
+
+### Scenario contract and guarded results
+
+The reviewed scenario binds the existing activation grant to the exact offline
+session, campaign, archive and prepared library. Its read plan checks the
+callback phase, zone GUID and object identity, native token membership, permitted
+operation kinds and exact property names. It inherits the one-use grant, original
+deadline and failure/disposal policy. Required operation kinds are completion
+criteria. They add no authority. Unsupported reads and mutation attempts through
+scoped handles are rejected, and retained handles cannot be used after disposal.
+
+The project-owned `org.headless.mapreads` 1.0.0 positive archive SHA-256 is
+`839E97D179D743324F1A97B934E949714388B0D469D883DF12AB89F9CA86BE23`.
+Native asset key is `8aa856633763a3878192e1cb856139ec`. The fixture campaign
+GUID is `1234567890ABCDEF1234567890ABCDEF`. The baseline is constructed prior
+to dispatch with native models. Token construction temporarily uses the
+existing owned campaign context for native defaults. No synthetic player,
+client or renderer is installed.
+
+The linked JavaScript macro invoked actual native Graal token access and
+native MTScript map functions. Exact name and GUID resolved Populated Floor
+(`22222222222222222222222222222222`). Empty Hall
+(`11111111111111111111111111111111`) returned an empty collection by both
+name and the explicit current zone. The approved map listing omitted Unrelated
+Room and its token. Populated Floor returned Amber and Cobalt in native order,
+with exact GUIDs, positions (17, 43) and (91, -7), and native PC/NPC status.
+Amber returned stored Signal U+03B1. Cobalt returned null for the raw property
+and the native default `default-signal` for the default-aware read.
+
+The positive read used 23 operations, six collection items and 271 UTF-16
+result units within limits of 30, eight and 1,024. Java 21 used the supported
+module opens, the fresh production class output, the official standalone
+MapTool JAR and a separate guarded fixture classpath entry. The activation
+deadline was 20 seconds, native cleanup five seconds, and the outer JVM
+supervisor 35 seconds.
+
+The positive and 11 denial cases passed. The denials covered missing grant,
+wrong session and campaign, unknown GUID and name, wrong case, unapproved map
+and property, result limit, expiry and a rejected token mutation attempt.
+Post-disposal access and replay were checked inside the probe. The focused
+linked resolver reuse and scenario target rejection regressions passed.
+
+Native campaign DTOs matched byte for byte, covering map and token identity,
+names, properties, initiative, grid and geometry. The read added no datastore
+values. The expected activation marker, owned library registration and scoped
+assets followed the existing activation/disposal lifecycle. Unrelated datastore
+state and the baseline registry were preserved. All twelve qualifying JVMs
+exited normally and their session directories were removed. The separate final
+evidence-export run also exited and cleaned up. Guards observed zero network
+checks and protected writes within the disposable observation scope. This is
+limited process-level evidence and does not establish OS-wide containment.
+
+Evidence is under `artifacts/stage-5e7f14`. The `reads-final` directory
+contains the qualification matrix. `reads-evidence/positive` contains the
+exact protobuf snapshots, native read report, reviewed fixture, class trace,
+and process and cleanup records. Earlier fixture setup and reporting
+diagnostics are retained.
+
+### Remaining qualification
+
+The inert read covers the calling shape of PF2e's `find_pc_libs` blank-map
+lookup. The next qualification requires a separately reviewed combined
+scenario binding the exact PF2e archive and campaign, both initialization
+phases, scoped datastore and registration effects, model changes, presentation,
+deferred work and cleanup. Actual PF2e initialization and connected
+synchronization remain pending. Viewport and `getViewCenter()` are separate.

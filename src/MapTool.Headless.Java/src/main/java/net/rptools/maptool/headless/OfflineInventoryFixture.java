@@ -18,7 +18,9 @@ import net.rptools.parser.ParserException;
 final class OfflineInventoryFixture {
     static final String ITEM = "Healing Potion";
     private static final String PROPERTY = "Inventory";
-    private static final ThreadLocal<OfflineInventoryFixture> CONTEXT = new ThreadLocal<>();
+    private record OwnedModel(Campaign campaign, Zone map) {}
+
+    private static final ThreadLocal<OwnedModel> CONTEXT = new ThreadLocal<>();
 
     private final Campaign campaign;
     private final Zone map;
@@ -62,10 +64,23 @@ final class OfflineInventoryFixture {
         return context == null ? null : context.map;
     }
 
+    static void withOwnedModel(Campaign campaign, Zone map, Runnable prepare) {
+        enter(campaign, map);
+        try {
+            prepare.run();
+        } finally {
+            CONTEXT.remove();
+        }
+    }
+
+    private static void enter(Campaign campaign, Zone map) {
+        if (!EventQueue.isDispatchThread() || CONTEXT.get() != null || campaign.getZone(map.getId()) != map)
+            throw new IllegalStateException("Expected an exclusive owned model on the EDT");
+        CONTEXT.set(new OwnedModel(campaign, map));
+    }
+
     void enter() {
-        if (!EventQueue.isDispatchThread() || CONTEXT.get() != null)
-            throw new IllegalStateException("Expected an exclusive inventory context on the EDT");
-        CONTEXT.set(this);
+        enter(campaign, map);
     }
 
     void leave() {

@@ -414,7 +414,22 @@
    /**
 --- a/net/rptools/maptool/model/Token.java
 +++ b/net/rptools/maptool/model/Token.java
-@@ -2962,7 +2962,7 @@
+@@ -1799,8 +1799,12 @@
+    */
+   @Nullable
+   public String getPropertyDefault(@Nonnull String key) {
+-    List<TokenProperty> propertyList =
+-        MapTool.getCampaign().getCampaignProperties().getTokenPropertyList(propertyType);
++    return getPropertyDefault(key, MapTool.getCampaign().getCampaignProperties());
++  }
++
++  @Nullable
++  public String getPropertyDefault(@Nonnull String key, CampaignProperties properties) {
++    List<TokenProperty> propertyList = properties.getTokenPropertyList(propertyType);
+     if (propertyList == null) {
+       return null;
+     }
+@@ -2962,7 +2966,7 @@
          setIsFlippedIso(!getIsFlippedIso());
          break;
      }
@@ -1114,11 +1129,13 @@
      // If token not in current map, look for token in other maps.
 --- a/net/rptools/maptool/client/script/javascript/api/JSAPITokens.java
 +++ b/net/rptools/maptool/client/script/javascript/api/JSAPITokens.java
-@@ -17,10 +17,12 @@
+@@ -17,10 +17,14 @@
  import java.util.ArrayList;
  import java.util.List;
  import net.rptools.maptool.client.MapTool;
 +import net.rptools.maptool.headless.NativeContext;
++import net.rptools.maptool.headless.OfflineLibraryActivation;
++import net.rptools.maptool.headless.OfflineMapReads;
  import net.rptools.maptool.client.script.javascript.*;
  import net.rptools.maptool.client.ui.zone.renderer.ZoneRenderer;
  import net.rptools.maptool.model.GUID;
@@ -1127,11 +1144,12 @@
  import org.graalvm.polyglot.HostAccess;
  
  public class JSAPITokens implements MapToolJSAPIInterface {
-@@ -31,21 +33,25 @@
+@@ -31,21 +35,31 @@
  
    @HostAccess.Export
    public List<Object> getMapTokens() {
 -    return getMapTokens(MapTool.getFrame().getCurrentZoneRenderer());
++    if (OfflineLibraryActivation.inCallback()) return offlineTokens(OfflineMapReads.currentReadZone());
 +    return getMapTokens(NativeContext.currentZone());
    }
  
@@ -1139,7 +1157,12 @@
    public List<Object> getMapTokens(String zoneName) {
  
 -    return getMapTokens(MapTool.getFrame().getZoneRenderer(zoneName));
++    if (OfflineLibraryActivation.inCallback()) return offlineTokens(NativeContext.zoneByName(zoneName));
 +    return getMapTokens(NativeContext.zoneByName(zoneName));
++  }
++
++  private List<Object> offlineTokens(Zone zone) {
++    return OfflineMapReads.tokens(zone).stream().<Object>map(token -> new JSAPIToken(token, zone)).toList();
    }
  
    public List<Object> getMapTokens(ZoneRenderer zr) {
@@ -1157,8 +1180,11 @@
          .forEach(
              (t -> {
                if (trusted || t.isOwner(playerId)) {
-@@ -60,9 +66,9 @@
+@@ -58,11 +72,12 @@
+ 
+   @HostAccess.Export
    public JSAPIToken getTokenByName(String tokenName) {
++    OfflineMapReads.rejectUnsupported();
      boolean trusted = JSScriptEngine.inTrustedContext();
      String playerId = MapTool.getPlayer().getName();
 -    for (ZoneRenderer z : MapTool.getFrame().getZoneRenderers()) {
@@ -1170,27 +1196,31 @@
          if (t != null && (trusted || t.isOwner(playerId))) {
            return new JSAPIToken(t);
          }
-@@ -73,7 +79,7 @@
+@@ -73,7 +88,8 @@
  
    @HostAccess.Export
    public List<JSAPIToken> getSelectedTokens() {
 -    List<Token> tokens = MapTool.getFrame().getCurrentZoneRenderer().getSelectedTokensList();
++    OfflineMapReads.rejectUnsupported();
 +    List<Token> tokens = NativeContext.selected(NativeContext.currentZone());
      List<JSAPIToken> out_tokens = new ArrayList<JSAPIToken>();
      for (Token token : tokens) {
        out_tokens.add(new JSAPIToken(token));
-@@ -83,7 +89,7 @@
+@@ -83,7 +99,8 @@
  
    @HostAccess.Export
    public JSAPIToken getSelected() {
 -    List<Token> tokens = MapTool.getFrame().getCurrentZoneRenderer().getSelectedTokensList();
++    OfflineMapReads.rejectUnsupported();
 +    List<Token> tokens = NativeContext.selected(NativeContext.currentZone());
      if (tokens.size() > 0) {
        return new JSAPIToken(tokens.get(0));
      }
-@@ -93,18 +99,17 @@
+@@ -92,19 +109,19 @@
+ 
    @HostAccess.Export
    public JSAPIToken getTokenByID(String uuid) {
++    OfflineMapReads.rejectUnsupported();
      JSAPIToken token = null;
 -    Token findToken =
 -        MapTool.getFrame().getCurrentZoneRenderer().getZone().getToken(new GUID(uuid));
@@ -1213,9 +1243,11 @@
            break;
          }
        }
-@@ -119,12 +124,12 @@
+@@ -118,13 +135,14 @@
+ 
    @HostAccess.Export
    public JSAPIToken getMapTokenByID(String uuid) {
++    OfflineMapReads.rejectUnsupported();
      JSAPIToken token = null;
 -    Token findToken =
 -        MapTool.getFrame().getCurrentZoneRenderer().getZone().getToken(new GUID(uuid));
@@ -1232,23 +1264,44 @@
    }
 --- a/net/rptools/maptool/client/script/javascript/api/JSAPIToken.java
 +++ b/net/rptools/maptool/client/script/javascript/api/JSAPIToken.java
-@@ -19,6 +19,7 @@
+@@ -19,6 +19,9 @@
  import java.util.List;
  import java.util.Set;
  import net.rptools.maptool.client.MapTool;
 +import net.rptools.maptool.headless.NativeContext;
++import net.rptools.maptool.headless.OfflineMapReads;
++import net.rptools.maptool.headless.OfflineMapReads.Kind;
  import net.rptools.maptool.client.script.javascript.*;
  import net.rptools.maptool.language.I18N;
  import net.rptools.maptool.model.GUID;
-@@ -40,10 +41,21 @@
+@@ -34,20 +37,45 @@
+   }
+ 
+   private final Token token;
++  private final boolean offlineReadHandle;
+   private Set<String> names;
+   private Iterator<String> names_iter;
+   private Zone map;
  
    public JSAPIToken(Token token) {
      this.token = token;
++    this.offlineReadHandle = false;
 +    if (NativeContext.headless()) {
 +      java.util.Objects.requireNonNull(token, "Unknown token");
 +      this.map = NativeContext.zones().stream()
 +          .filter(zone -> zone.getToken(token.getId()) == token).findFirst().orElse(null);
 +    }
++  }
++
++  JSAPIToken(Token token, Zone map) {
++    this.token = token;
++    this.map = map;
++    this.offlineReadHandle = true;
++  }
++
++  private void rejectUnapprovedOperation() {
++    if (offlineReadHandle) OfflineMapReads.rejectUnsupportedHandle();
++    OfflineMapReads.rejectUnsupported();
    }
  
    public JSAPIToken(String tid) {
@@ -1263,10 +1316,120 @@
    }
  
    @HostAccess.Export
-@@ -201,6 +213,10 @@
+   public String getNotes() {
++    rejectUnapprovedOperation();
      boolean trusted = JSScriptEngine.inTrustedContext();
      String playerId = MapTool.getPlayer().getName();
      if (trusted || token.isOwner(playerId)) {
+@@ -58,6 +86,7 @@
+ 
+   @HostAccess.Export
+   public void setNotes(String notes) {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -68,6 +97,8 @@
+ 
+   @HostAccess.Export
+   public String getName() {
++    if (offlineReadHandle) return OfflineMapReads.tokenText(map, token, Kind.NAME);
++    OfflineMapReads.rejectUnsupported();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -78,6 +109,7 @@
+ 
+   @HostAccess.Export
+   public void setName(String name) {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -88,6 +120,7 @@
+ 
+   @HostAccess.Export
+   public boolean hasSight() {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -98,6 +131,7 @@
+ 
+   @HostAccess.Export
+   public void setSight(boolean sight) {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -107,6 +141,7 @@
+ 
+   @HostAccess.Export
+   public String toString() {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -117,11 +152,15 @@
+ 
+   @HostAccess.Export
+   public String getId() {
++    if (offlineReadHandle) return OfflineMapReads.tokenText(map, token, Kind.ID);
++    OfflineMapReads.rejectUnsupported();
+     return "" + token.getId();
+   }
+ 
+   @HostAccess.Export
+   public String getRawProperty(String name) {
++    if (offlineReadHandle) return OfflineMapReads.tokenProperty(map, token, name, false);
++    OfflineMapReads.rejectUnsupported();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -137,6 +176,8 @@
+ 
+   @HostAccess.Export
+   public String getProperty(String name) {
++    if (offlineReadHandle) return OfflineMapReads.tokenProperty(map, token, name, true);
++    OfflineMapReads.rejectUnsupported();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (!trusted && !token.isOwner(playerId)) {
+@@ -160,6 +201,7 @@
+ 
+   @HostAccess.Export
+   public String getPropertyDefault(String name) {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (!trusted && !token.isOwner(playerId)) {
+@@ -171,6 +213,7 @@
+ 
+   @HostAccess.Export
+   public String getEvaluatedProperty(String name) {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -182,6 +225,7 @@
+ 
+   @HostAccess.Export
+   public String getEvaluatedPropertyDefault(String name) {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (!trusted && !token.isOwner(playerId)) {
+@@ -198,9 +242,14 @@
+ 
+   @HostAccess.Export
+   public void setProperty(String name, Object value) {
+-    boolean trusted = JSScriptEngine.inTrustedContext();
+-    String playerId = MapTool.getPlayer().getName();
+-    if (trusted || token.isOwner(playerId)) {
++    rejectUnapprovedOperation();
++    boolean trusted = JSScriptEngine.inTrustedContext();
++    String playerId = MapTool.getPlayer().getName();
++    if (trusted || token.isOwner(playerId)) {
 +      if (NativeContext.headless()) {
 +        net.rptools.maptool.headless.NativeTokenDeltas.apply(token, Token.Update.setProperty, name, value.toString());
 +        return;
@@ -1274,21 +1437,91 @@
        this.token.setProperty(name, value.toString());
        MapTool.serverCommand()
            .updateTokenProperty(token, Token.Update.setProperty, name, value.toString());
-@@ -267,8 +283,8 @@
+@@ -209,6 +258,7 @@
+ 
+   @HostAccess.Export
+   public boolean resetProperty(String name) {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (!trusted && !token.isOwner(playerId)) {
+@@ -222,6 +272,8 @@
+ 
+   @HostAccess.Export
+   public int getX() throws ParserException {
++    if (offlineReadHandle) return OfflineMapReads.tokenCoordinate(map, token, Kind.X);
++    OfflineMapReads.rejectUnsupported();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -232,6 +284,8 @@
+ 
+   @HostAccess.Export
+   public int getY() throws ParserException {
++    if (offlineReadHandle) return OfflineMapReads.tokenCoordinate(map, token, Kind.Y);
++    OfflineMapReads.rejectUnsupported();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -242,6 +296,7 @@
+ 
+   @HostAccess.Export
+   public void setX(int x) {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -252,6 +307,7 @@
+ 
+   @HostAccess.Export
+   public void setY(int y) {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -262,13 +318,15 @@
+ 
+   @HostAccess.Export
+   public boolean isOwner(String playerID) {
++    rejectUnapprovedOperation();
+     return this.token.isOwner(playerID);
+   }
  
    @HostAccess.Export
    public boolean isOnCurrentMap() {
 -    Token findToken =
 -        MapTool.getFrame().getCurrentZoneRenderer().getZone().getToken(new GUID(this.getId()));
++    rejectUnapprovedOperation();
 +    Zone current = NativeContext.currentZone();
 +    Token findToken = current == null ? null : current.getToken(new GUID(this.getId()));
      return this.token == findToken;
    }
  
-@@ -292,6 +308,10 @@
-     boolean trusted = JSScriptEngine.inTrustedContext();
-     String playerId = MapTool.getPlayer().getName();
-     if (trusted || token.isOwner(playerId)) {
+@@ -278,20 +336,28 @@
+ 
+   @HostAccess.Export
+   public String getMapName() {
++    if (offlineReadHandle) return OfflineMapReads.tokenText(map, token, Kind.MAP);
++    OfflineMapReads.rejectUnsupported();
+     return this.map.getDisplayName();
+   }
+ 
+   @HostAccess.Export
+   public boolean getState(String stateName) {
++    rejectUnapprovedOperation();
+     Object currentState = this.token.getState(stateName);
+     return (currentState instanceof Boolean && (Boolean) currentState);
+   }
+ 
+   @HostAccess.Export
+   public void setState(String stateName, boolean aValue) {
+-    boolean trusted = JSScriptEngine.inTrustedContext();
+-    String playerId = MapTool.getPlayer().getName();
+-    if (trusted || token.isOwner(playerId)) {
++    rejectUnapprovedOperation();
++    boolean trusted = JSScriptEngine.inTrustedContext();
++    String playerId = MapTool.getPlayer().getName();
++    if (trusted || token.isOwner(playerId)) {
 +      if (NativeContext.headless()) {
 +        net.rptools.maptool.headless.NativeTokenDeltas.apply(token, Token.Update.setState, stateName, aValue);
 +        return;
@@ -1296,6 +1529,87 @@
        this.token.setState(stateName, aValue);
        MapTool.serverCommand().updateTokenProperty(token, Token.Update.setState, stateName, aValue);
      }
+@@ -299,6 +365,7 @@
+ 
+   @HostAccess.Export
+   public void setAllStates(boolean aValue) {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -309,17 +376,20 @@
+ 
+   @HostAccess.Export
+   public List<String> getActiveStates() {
++    rejectUnapprovedOperation();
+     return this.token.getSetStates();
+   }
+ 
+   @HostAccess.Export
+   public BigDecimal getBar(String barName) {
++    rejectUnapprovedOperation();
+     Object currentBar = this.token.getState(barName);
+     return currentBar == null ? BigDecimal.ZERO : (BigDecimal) currentBar;
+   }
+ 
+   @HostAccess.Export
+   public void setBar(String barName, double aValue) {
++    rejectUnapprovedOperation();
+     BigDecimal value = BigDecimal.valueOf(aValue);
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+@@ -331,12 +401,14 @@
+ 
+   @HostAccess.Export
+   public boolean isBarVisible(String barName) {
++    rejectUnapprovedOperation();
+     Object currentBar = this.token.getState(barName);
+     return currentBar != null;
+   }
+ 
+   @HostAccess.Export
+   public void setBarVisible(String barName, boolean show) {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -347,11 +419,14 @@
+ 
+   @HostAccess.Export
+   public boolean isPC() {
++    if (offlineReadHandle) return OfflineMapReads.tokenIsPc(map, token);
++    OfflineMapReads.rejectUnsupported();
+     return this.token.getType() == Token.Type.PC;
+   }
+ 
+   @HostAccess.Export
+   public void setPC() {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -362,11 +437,13 @@
+ 
+   @HostAccess.Export
+   public boolean isNPC() {
++    rejectUnapprovedOperation();
+     return this.token.getType() == Token.Type.NPC;
+   }
+ 
+   @HostAccess.Export
+   public void setNPC() {
++    rejectUnapprovedOperation();
+     boolean trusted = JSScriptEngine.inTrustedContext();
+     String playerId = MapTool.getPlayer().getName();
+     if (trusted || token.isOwner(playerId)) {
+@@ -377,6 +454,7 @@
+ 
+   @HostAccess.Export
+   public String getType() {
++    rejectUnapprovedOperation();
+     return this.token.getType().name();
+   }
+ }
 --- a/net/rptools/maptool/client/functions/TokenSelectionFunctions.java
 +++ b/net/rptools/maptool/client/functions/TokenSelectionFunctions.java
 @@ -20,6 +20,7 @@
@@ -1917,8 +2231,16 @@
  import net.rptools.maptool.client.MapToolUtil;
  import net.rptools.maptool.client.ui.zone.renderer.ZoneRenderer;
  import net.rptools.maptool.language.I18N;
-@@ -78,11 +80,11 @@
+@@ -76,19 +78,27 @@
+   public Object childEvaluate(
+       Parser parser, VariableResolver resolver, String functionName, List<Object> parameters)
        throws ParserException {
++    if (net.rptools.maptool.headless.OfflineMapReads.active()
++        && !java.util.Set.of("getallmapids", "getvisiblemapids", "getallmapnames", "getvisiblemapnames",
++            "getallmapdisplaynames", "getvisiblemapdisplaynames", "getmapname", "setmapname")
++            .contains(functionName.toLowerCase(java.util.Locale.ROOT))) {
++      net.rptools.maptool.headless.OfflineMapReads.rejectUnsupported();
++    }
      if (functionName.equalsIgnoreCase("getCurrentMapID")) {
        FunctionUtil.checkNumberParam(functionName, parameters, 0, 0);
 -      ZoneRenderer currentZR = MapTool.getFrame().getCurrentZoneRenderer();
@@ -1931,7 +2253,6 @@
      } else if (functionName.equalsIgnoreCase("getMapIDs")) {
        FunctionUtil.checkNumberParam(functionName, parameters, 1, 2);
        final var mapName = parameters.get(0).toString();
-@@ -89,6 +91,8 @@
        final var delim = parameters.size() < 2 ? "," : parameters.get(1).toString();
        final var zoneIds =
 -          MapTool.getCampaign().getZones().stream()
@@ -1941,7 +2262,7 @@
                .filter(zone -> mapName.equals(zone.getName()))
                .map(Zone::getId)
                .map(GUID::toString)
-@@ -96,30 +100,27 @@
+@@ -96,30 +106,27 @@
        return FunctionUtil.delimitedResult(delim, zoneIds);
      } else if (functionName.equalsIgnoreCase("getCurrentMapName")) {
        FunctionUtil.checkNumberParam(functionName, parameters, 0, 0);
@@ -1977,7 +2298,7 @@
  
      } else if ("setMapVisible".equalsIgnoreCase(functionName)) {
        FunctionUtil.blockUntrustedMacro(functionName);
-@@ -139,7 +140,11 @@
+@@ -139,6 +146,10 @@
        FunctionUtil.checkNumberParam(functionName, parameters, 2, 2);
        String mapNameOrId = parameters.get(0).toString();
        String newMapName = parameters.get(1).toString();
@@ -1988,47 +2309,78 @@
        Zone zone = FunctionUtil.getZoneRenderer(functionName, mapNameOrId).getZone();
        zone.setName(newMapName);
        MapTool.serverCommand().renameZone(zone.getId(), newMapName);
-       if (zone == MapTool.getFrame().getCurrentZoneRenderer().getZone()) {
-@@ -308,9 +313,9 @@
+@@ -308,13 +319,17 @@
        }
  
        List<String> mapIds = new LinkedList<>();
 -      for (ZoneRenderer zr : MapTool.getFrame().getZoneRenderers()) {
 -        if (allMaps || zr.getZone().isVisible()) {
 -          mapIds.add(zr.getZone().getId().toString());
-+      for (Zone zr : NativeContext.zones()) {
+-        }
+-      }
+-
+-      return FunctionUtil.delimitedResult(delim, mapIds);
++      boolean scopedRead = net.rptools.maptool.headless.OfflineMapReads.active();
++      var zones = scopedRead ? net.rptools.maptool.headless.OfflineMapReads.listZones(!allMaps) : NativeContext.zones();
++      for (Zone zr : zones) {
 +        if (allMaps || zr.isVisible()) {
 +          mapIds.add(zr.getId().toString());
-         }
-       }
- 
-@@ -325,9 +330,9 @@
++        }
++      }
++
++      var result = FunctionUtil.delimitedResult(delim, mapIds);
++      if (scopedRead) net.rptools.maptool.headless.OfflineMapReads.finishListing(result.toString());
++      return result;
+     } else if ("getVisibleMapNames".equalsIgnoreCase(functionName)
+         || "getAllMapNames".equalsIgnoreCase(functionName)) {
+       FunctionUtil.checkNumberParam(functionName, parameters, 0, 1);
+@@ -325,14 +340,18 @@
        }
  
        List<String> mapNames = new LinkedList<>();
 -      for (ZoneRenderer zr : MapTool.getFrame().getZoneRenderers()) {
 -        if (allMaps || zr.getZone().isVisible()) {
 -          mapNames.add(zr.getZone().getName());
-+      for (Zone zr : NativeContext.zones()) {
++      boolean scopedRead = net.rptools.maptool.headless.OfflineMapReads.active();
++      var zones = scopedRead ? net.rptools.maptool.headless.OfflineMapReads.listZones(!allMaps) : NativeContext.zones();
++      for (Zone zr : zones) {
 +        if (allMaps || zr.isVisible()) {
 +          mapNames.add(zr.getName());
          }
        }
  
-@@ -344,9 +349,9 @@
+       String delim = parameters.size() > 0 ? parameters.get(0).toString() : ",";
+-      return FunctionUtil.delimitedResult(delim, mapNames);
++      var result = FunctionUtil.delimitedResult(delim, mapNames);
++      if (scopedRead) net.rptools.maptool.headless.OfflineMapReads.finishListing(result.toString());
++      return result;
+ 
+     } else if ("getVisibleMapDisplayNames".equalsIgnoreCase(functionName)
+         || "getAllMapDisplayNames".equalsIgnoreCase(functionName)) {
+@@ -344,14 +363,18 @@
        }
  
        List<String> mapNames = new LinkedList<>();
 -      for (ZoneRenderer zr : MapTool.getFrame().getZoneRenderers()) {
 -        if (allMaps || zr.getZone().isVisible()) {
 -          mapNames.add(zr.getZone().getDisplayName());
-+      for (Zone zr : NativeContext.zones()) {
++      boolean scopedRead = net.rptools.maptool.headless.OfflineMapReads.active();
++      var zones = scopedRead ? net.rptools.maptool.headless.OfflineMapReads.listZones(!allMaps) : NativeContext.zones();
++      for (Zone zr : zones) {
 +        if (allMaps || zr.isVisible()) {
 +          mapNames.add(zr.getDisplayName());
          }
        }
  
-@@ -360,10 +365,10 @@
+       String delim = parameters.size() > 0 ? parameters.get(0).toString() : ",";
+-      return FunctionUtil.delimitedResult(delim, mapNames);
++      var result = FunctionUtil.delimitedResult(delim, mapNames);
++      if (scopedRead) net.rptools.maptool.headless.OfflineMapReads.finishListing(result.toString());
++      return result;
+ 
+     } else if ("getMapName".equalsIgnoreCase(functionName)) {
+       FunctionUtil.blockUntrustedMacro(functionName);
+@@ -360,10 +383,10 @@
        final var map = parameters.get(0).toString();
  
        // First try treat it as a map ID.
@@ -2041,7 +2393,7 @@
          } catch (InvalidGUIDException ignored) {
            // Wasn't a GUID after all.
          }
-@@ -371,15 +376,15 @@
+@@ -371,15 +394,17 @@
  
        if (match == null) {
          // Fall back to look up by display name.
@@ -2056,11 +2408,13 @@
        }
        if (match != null) {
 -        return match.getZone().getName();
++        if (net.rptools.maptool.headless.OfflineMapReads.active())
++          return net.rptools.maptool.headless.OfflineMapReads.mapName(match);
 +        return match.getName();
        }
  
        throw new ParserException(I18N.getText("macro.function.map.notFound", functionName));
-@@ -388,6 +393,7 @@
+@@ -388,6 +413,7 @@
        // this is kind of a map function? :)
        FunctionUtil.blockUntrustedMacro(functionName);
        FunctionUtil.checkNumberParam(functionName, parameters, 1, 1);
@@ -2068,7 +2422,7 @@
        boolean vis = !parameters.get(0).toString().equals("0");
        if (MapTool.getFrame().getFullsZoneButton() != null) {
          MapTool.getFrame().getFullsZoneButton().setVisible(vis);
-@@ -415,8 +414,9 @@
+@@ -415,8 +441,9 @@
        return "";
      } else if ("getMapVision".equalsIgnoreCase(functionName)) {
        FunctionUtil.checkNumberParam(functionName, parameters, 0, 0);

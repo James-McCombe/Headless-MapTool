@@ -76,6 +76,7 @@ public final class OfflineLibraryActivation {
     private MapRename mapRename;
     private OfflineMacroTables macroTables;
     private OfflineBulkInitialization bulk;
+    private OfflineMapReads mapReads;
     private Scenario scenario;
     private Consumer<Result> beforeFailureCleanup;
     private boolean renameSpent;
@@ -137,7 +138,16 @@ public final class OfflineLibraryActivation {
                     Duration cleanupLimit, ScopedInitializationScripts.Effects scripts,
                     OfflineBulkInitialization.Plan datastore, MapRename rename,
                     List<OfflineMacroTables.Rule> macros, Set<NativePresentation.Rule> presentations,
-                    Set<? extends OfflineDeferredExecution.Request> deferred) {
+                    Set<? extends OfflineDeferredExecution.Request> deferred, OfflineMapReads.Plan mapReads) {
+        Scenario(OfflineLibraryPreparation.Prepared target, GUID zoneId, Duration executionLimit,
+                 Duration cleanupLimit, ScopedInitializationScripts.Effects scripts,
+                 OfflineBulkInitialization.Plan datastore, MapRename rename,
+                 List<OfflineMacroTables.Rule> macros, Set<NativePresentation.Rule> presentations,
+                 Set<? extends OfflineDeferredExecution.Request> deferred) {
+            this(target, zoneId, executionLimit, cleanupLimit, scripts, datastore, rename,
+                    macros, presentations, deferred, null);
+        }
+
         Scenario {
             Objects.requireNonNull(target);
             Objects.requireNonNull(zoneId);
@@ -157,10 +167,23 @@ public final class OfflineLibraryActivation {
         this.scenario = scenario;
         this.beforeFailureCleanup = beforeFailureCleanup;
         if (scenario.datastore() != null) bulk = new OfflineBulkInitialization(this, scenario.datastore());
+        if (scenario.mapReads() != null) mapReads = new OfflineMapReads(this, scenario.mapReads());
         mapRename = scenario.rename();
         if (!scenario.macros().isEmpty()) macroTables = new OfflineMacroTables(this, scenario.macros(), null);
         if (!scenario.presentations().isEmpty()) presentation = new NativePresentation.Capture(scenario.presentations());
         if (!scenario.deferred().isEmpty()) deferred = new OfflineDeferredExecution(this, scenario.deferred(), null);
+    }
+
+    OfflineMapReads mapReads() { return mapReads; }
+
+    Campaign callbackReadCampaign() {
+        callbackLibrary();
+        return campaign;
+    }
+
+    Zone callbackReadZone() {
+        callbackLibrary();
+        return map;
     }
 
     record MapRename(GUID zoneId, String destination) {
@@ -426,6 +449,7 @@ public final class OfflineLibraryActivation {
         if (failure == null && scopedScripts != null) {
             try {
                 scopedScripts.requireLinkedCompletion();
+                if (mapReads != null) mapReads.requireComplete();
             } catch (IllegalStateException incomplete) {
                 failure = incomplete;
             }
@@ -460,6 +484,7 @@ public final class OfflineLibraryActivation {
         }
         System.err.printf("Offline activation failure phase=%s%n", phase);
         var linkedDenial = scopedScripts == null ? null : scopedScripts.linkedDenial();
+        if (linkedDenial == null && mapReads != null) linkedDenial = mapReads.denial();
         if (linkedDenial != null) {
             System.err.println(linkedDenial);
             var origin = linkedDenial.getStackTrace();
