@@ -943,3 +943,101 @@ Java 21. Scoped-resource and map-rename positive regressions passed.
 
 Registration replacement, HTML capture, macro-link delivery, local
 overlay handling and actual PF2e initialization remain pending.
+
+
+## Stage 5E.7f.8 Native script registration replacement
+
+The accepted macro-table checkpoint is
+56b938a9300725963a08a8c26677489e4b7ef2ab. The earlier unbound-resolver
+failure and distinct named-bridge qualification remain recorded under
+artifacts/stage-5e7f7.
+
+### Native requirements and scoped behavior
+
+Source review used pinned MapTool 1.18.9 and the exact reviewed PF2e
+archive. Both PF2e initialization phases call js.createNS for ca.pz2e,
+enumerate the same bundled scripts, repeat the MTScript aliases for the
+same targets, and reload the JavaScript resources via js.evalURI. The
+archive contains 172 JavaScript files and 134 distinct literal
+MTScript.registerMacro names. The counts describe archive source.
+No PF2e callbacks were dispatched.
+
+- Native DefineMacroFunction forwards to UserDefinedMacroFunctions.
+  A repeated name and identical target takes the native early return
+  and keeps the original definition. A different target can create a
+  redefined_ alias for oldFunction. The reviewed offline repeat checks
+  the original owned definition, exact target and flags, and approved
+  phase. It preserves the original native object and its removal
+  handle. Changed-target redefinition and alias history remain outside
+  the qualified path.
+- JSAPIMTScript.registerMacro creates a binding for the current
+  JSContext, and JSMacro.registerMacro uses a native name-to-binding
+  map replacement. The offline gate requires the original owned
+  native binding and the exact approved phase, named context and
+  bundled resource path in the already verified archive. The native
+  parser resolves the same name to the new binding. Each approved
+  replacement is usable once.
+- Trusted js.createNS uses JSScriptEngine.registerContext, which
+  creates a fresh ordinary context and replaces the name mapping.
+  Following native semantics, the approved offline replacement
+  installs a new context at the same name and preserves its trust
+  level. The displaced context leaves native name lookup but is
+  retained by the session until disposal. Existing JavaScript
+  bindings can still refer to it before their own replacement.
+  JavaScript aliases can also be replaced within a retained context.
+  The native add-on lifecycle context is a separate registry entry.
+- MacroJavaScriptBridge binds the current resolver on entry to
+  js.createNS and js.evalURI. Native registered JavaScript calls alone
+  do not establish that resolver. The guarded fixture uses the native
+  bridge again in onInit and checks a different resolver-dependent
+  result. The overlay scopes the actual named-resource evaluation to
+  record its context and path for registration checks. It follows the
+  existing activation object's session, campaign, prepared-library
+  identity, callback phase, and original deadline.
+
+Disposal removes the latest owned JavaScript bindings and the
+original owned MTScript definitions with native identity checks. It
+removes current named contexts from the native map, closes the current
+and retired contexts, and leaves unrelated entries available. The
+existing one-JVM-per-session model remains the lifetime boundary for
+native global state, including the bridge resolver. No hot-import
+path or new IPC operation was added.
+
+### Guarded qualification
+
+The project-owned org.headless.replace 1.0.0 context-replacement
+fixture has SHA-256
+1139255C03497604AC592B24240C59D646E53C52FCD175591AD5A9A2EA3B0D84
+and native asset key b119e7cb9d6a8a9c0a7dd374c47e5af9. The retained-context
+variant has SHA-256
+38BB97B9197C9982CF91A1527AE418A09716CB8ACE9D19C449FE70391227E920
+and asset key 540ee8275f907b79a13b256e54d676c4.
+
+Native assertions returned 7 through the same MTScript alias in both
+phases and 11 then 22 through the JavaScript alias. The replacement
+case observed one displaced context and a different current native
+context. The retained-context case observed no displaced context.
+Disposal removed the owned aliases and closed the owned named
+contexts. The unrelated context and MTScript alias stayed registered
+and the unrelated JavaScript implementation still returned 99.
+The native campaign snapshot was unchanged.
+
+Fourteen distinct negative cases covered missing authority for each
+registration type, wrong library or preparation session, a changed
+MTScript target, wrong phase, wrong JavaScript resource, unauthorized
+context, overwrite of unrelated context or either unrelated function
+type, expiry, and replay. Each test verified the applicable native
+rejection and successful disposal, including absence of extra
+MTScript aliases and access rejection after disposal.
+
+The [guarded supervisor](../src/MapTool.Headless.Java/Test-NativeOfflineScriptReplacement.py)
+retained fixture identities, native phase and class traces, guard
+observations, process exits, and cleanup under the ignored
+artifacts/stage-5e7f8 directory. All 16 qualification JVMs exited 0,
+completed native disposal and removed their stages. The Java guard
+reported zero network checks and protected writes within its scope.
+The pinned standalone Java 21 production build and the isolated
+scoped-resource and macro-table regressions passed.
+
+HTML presentation capture, native macro-link delivery, local overlay
+handling, and actual PF2e initialization remain pending.
