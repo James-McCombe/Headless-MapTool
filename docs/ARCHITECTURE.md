@@ -109,6 +109,29 @@ actual HTML and dispatch only the separately authorized native callback.
 Frameworks retain their rules and assertions. Headless owns runtime
 authority, native state observation and disposal.
 
+### Presentation output and consumer interactions
+
+An authorized native macro can produce prepared presentation content as an
+intermediate result. The initial internal capture boundary supports inline
+HTML5 frame requests during a reviewed offline initialization. It supplies
+native frame metadata, execution context and HTML to the owning session.
+
+A framework test, developer tool or future AI consumer can receive that
+content, parse displayed values and controls, and select a subsequent
+interaction. When a separately authorized native callback path is available,
+the consumer can dispatch that callback and inspect refreshed presentation
+and native state. Framework projects own interpretation and assertions.
+Headless owns native execution, authority and session disposal. Finding an
+action in HTML confers no execution authority.
+
+Future consumers may build version-specific interaction maps by exploring
+authorized operations in disposable offline campaigns. Supported offline
+operations use the native runtime without a dedicated server, desktop
+MapTool instance or active campaign. Autonomous exploration, callback
+dispatch from captured HTML, browser preview and MCP integration remain
+separate capabilities. Raw MapTool HTML is untrusted and can refer to
+resources and bridges unavailable in ordinary browsers.
+
 ## Technical records
 
 - [Runtime investigation](HEADLESS-RUNTIME-INVESTIGATION.md) covers native state, add-ons, callbacks, lifecycle and historical regressions.

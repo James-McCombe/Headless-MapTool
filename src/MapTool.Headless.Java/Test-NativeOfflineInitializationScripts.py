@@ -60,7 +60,7 @@ def write_json(path, result):
     path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 
-def validate_case(case, body, java, classpath, evidence, probe):
+def validate_case(case, body, java, classpath, evidence, probe, namespace):
     run = evidence / case
     run.mkdir()
     archive = run / "reviewed.mtlib"
@@ -85,7 +85,7 @@ def validate_case(case, body, java, classpath, evidence, probe):
             "-Xlog:class+init=info:file=../class-init.log"
         environment = SUPPORT["environment"](stage, java)
         write_json(run / "invocation.json", dict(command=command, workingDirectory=str(stage),
-                    fixture=dict(namespace=NS, version="1.0.0", sha256=sha, assetKey=key, entries=entries)))
+                    fixture=dict(namespace=namespace, version="1.0.0", sha256=sha, assetKey=key, entries=entries)))
         start = time.monotonic()
         with (run / "stdout.log").open("wb", buffering=0) as out, (run / "stderr.log").open("wb", buffering=0) as err:
             process = subprocess.Popen(command, cwd=stage, env=environment, stdin=subprocess.DEVNULL,
@@ -141,7 +141,8 @@ def validate_case(case, body, java, classpath, evidence, probe):
     print(f"PASS {case} SHA-256={sha} assetKey={key}", flush=True)
 
 
-def main(cases=CASES, build_fixture=fixture, probe="OfflineInitializationScriptsProbe", description=__doc__):
+def main(cases=CASES, build_fixture=fixture, probe="OfflineInitializationScriptsProbe", description=__doc__,
+         *, namespace=NS, inspect=None):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("classes", type=Path)
     parser.add_argument("standalone", type=Path)
@@ -174,7 +175,9 @@ def main(cases=CASES, build_fixture=fixture, probe="OfflineInitializationScripts
             assert support_classes.isdisjoint(upstream.namelist())
         cp = base_cp + os.pathsep + str(output)
         for case in args.case:
-            validate_case(case, build_fixture(case), java, cp, evidence, probe)
+            validate_case(case, build_fixture(case), java, cp, evidence, probe, namespace)
+            if inspect is not None:
+                inspect(case, evidence / case)
 
 
 if __name__ == "__main__":

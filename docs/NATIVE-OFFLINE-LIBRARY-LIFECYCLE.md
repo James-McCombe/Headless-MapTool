@@ -1041,3 +1041,93 @@ scoped-resource and macro-table regressions passed.
 
 HTML presentation capture, native macro-link delivery, local overlay
 handling, and actual PF2e initialization remain pending.
+
+## Stage 5E.7f.9 Native Headless presentation capture
+
+### Pinned rendering and interaction paths
+
+| Native entry point | Preparation and graphical delivery |
+| --- | --- |
+| MTScript dialog, dialog5, frame, frame5 and overlay blocks | MapToolLineParser evaluates the block into HTML, creates HTMLContent and passes it and the options to HTMLFrameFactory.show. HTMLContent.htmlFromString applies native fixHTML and jsoup document preparation. JavaScript MTScript.evalMacro reaches the same parser via JSAPIMTScript using the resolver and token from MacroJavaScriptBridge. |
+| MTScript html.frame, html.dialog, html.frame5, html.dialog5 and html.overlay | MacroDialogFunctions uses LibraryManager to verify the URL and hands HTMLContent.fromURL to the same factory in desktop mode. The pinned showURL method passes true as the HTML5 flag even for the legacy URL spellings. The existing controlled Headless URL adapter applies its own library scope. The new activation capture rejects URL content before fetching it. |
+| Legacy HTML and HTML5 | HTMLFrameFactory parses options and passes the request to HTMLFrame or HTMLDialog. Legacy containers use HTMLPane and a Swing HTMLDocument. HTML5 uses HTMLJFXPanel, HTMLWebViewManager and JavaFX WebEngine. HTMLWebViewManager injects the Java bridge before loading HTML. The graphical paths handle live DOM, resource resolution and callbacks. |
+| Overlay presentation | HTMLFrameFactory obtains the desktop overlay panel from MapTool.getFrame. HTMLOverlayPanel and HTMLOverlayManager own the overlay identity, ordering, lock, visibility and WebView presentation. Capturing an inline overlay request would still be separate from invoking the callback that produces it. |
+| Updates and closes | HTMLFrame.showFrame and HTMLDialog.showDialog use their desktop name registries to create or update containers. Overlay updates use the overlay panel. MacroDialogFunctions routes frame and dialog closes through HTMLFrameFactory.close, and overlay removal through the overlay panel. The shared show boundary precedes the desktop create/update decision. |
+| Macro links and forms | MacroLinkFunction creates native macro URLs. Legacy Swing HTMLPaneFormView and HTML5 HTMLWebViewManager serialize form state and send native action events, with dispatch to MacroLinkFunction on the EDT. Browser-side scripts can change the live DOM and interact with the bridge. None of those operations is implied by capture. |
+| MTScript input | InputFunction parses native input specs, builds a Swing InputPanel and shows a modal dialog. Its answer/cancel and resolver-variable semantics are separate from HTML presentation. |
+
+For the reviewed PF2e 0.16.1 archive, onFirstInit calls Welcome, which
+emits inline frame5 HTML with a bundled stylesheet reference. Both
+initialization phases defer updateUI via execFunction. That macro uses
+execLink to deliver loadOverlays to all clients, including local delivery.
+loadOverlays calls the JavaScript party_overlay function, which uses
+MTScript.evalMacro to emit the Party Characters overlay. The creature
+Inventory macro reaches view_inventory, which generates an inline frame5
+with native Inventory_Form_To_JS actions, a hidden tokenID and pickup
+submit controls when ground items exist. The callback invokes view_inventory
+with the submitted args, applies the selected native action and emits the
+inventory frame again. Only the shared inline frame5 presentation path
+was qualified in this increment, with inert input.
+
+### Scoped capture contract
+
+The existing Headless hook in HTMLFrameFactory.show receives the native
+HTMLContent and normalized frame options before graphical delivery. During
+offline activation it now routes to an opt-in journal owned by that
+activation. The existing stage-one observation path retains its separate
+behavior. The capture admits a reviewed phase, macro and frame name once
+under the current exact prepared library, campaign, session and deadline.
+Only the owning library's inline, non-input frame5 path is admitted.
+The journal is bounded to eight reviewed entries with 256 Ki UTF-16 code
+units per HTML value and bounds on retained frame names and option text.
+Shutdown revokes capture and clears its journal. The existing uncertainty
+and disposal policy controls the activation.
+
+A package-internal consumer receives an immutable snapshot. Each show
+record contains the native frame name, type, HTML5 flag, parsed frame options,
+prepared HTML, sequence, opaque capture-session ID, campaign ID, library
+namespace and version, parser macro and source, callback phase and the
+executing token ID if present. The request is recorded as show, since the
+native desktop registry decides creation or update downstream. Two shows
+of the same name remain ordered records. The adapter supplies no desktop
+visibility, size-state or close semantics. It neither loads embedded
+resources nor injects a browser bridge. URL content, legacy/dialog
+adapters, overlays and close are outside this qualification.
+
+### Guarded evidence
+
+The deterministic project-owned org.headless.presentation 1.0.0 inert
+archive has SHA-256
+7E6A4721835D4FBA45EB57024EF3FF869C916E8A964D4B52C2E68A02BA1BA5A5
+and native asset key 471858d51a9d47029618673bc9b16885.
+Test-NativeOfflinePresentation.py runs the normal offline initializer
+and exports the exact prepared HTML and separate JSON metadata after
+reading the programmatic journal. The two callbacks produced ordered
+frames containing 42 and 44, an expected heading and table, and a native
+macro action with an inert payload and form controls. The harness
+asserted native options, macro and campaign context, unchanged campaign
+DTO, empty unrelated capture, native disposal and cleared ownership.
+The executing-token field was empty in this blank-campaign fixture.
+
+Twelve negative cases covered missing authority, wrong campaign, wrong
+library, wrong name, wrong callback phase, legacy content, unapproved URL
+content, input frames, excessive content, replay, expiry and shutdown.
+A repeated request within the same phase preserved the one authorized
+output and failed the activation. The 13 JVMs exited with no forced
+termination, disposed native state and removed their disposable stages.
+AWT window enumeration and class initialization traces showed no desktop
+frame, renderer or browser initialization. The guard recorded zero Java
+network checks and protected writes in its observation scope. These are
+in-process observations, with no claim of comprehensive OS containment.
+
+Evidence is under the ignored artifacts/stage-5e7f9/presentation directory.
+The positive case has presentation-1.html, presentation-2.html and
+presentation.json with process, class trace, invocation and phase logs.
+HTML artifacts contain raw MapTool presentation data. Inspect them as
+untrusted text or parse them in an authorized consumer.
+
+Pending work includes additional legacy and HTML5 adapters, native
+macro-link delivery, form callback dispatch, local overlays, deterministic
+input and PF2e initialization. Generic getViewCenter and the creature and
+inventory acceptance scenario remain separate increments. MCP migration
+remains deferred.

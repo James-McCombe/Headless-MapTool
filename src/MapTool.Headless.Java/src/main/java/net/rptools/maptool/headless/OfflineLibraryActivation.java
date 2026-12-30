@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -16,10 +17,13 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import net.rptools.maptool.client.MapToolMacroContext;
+import net.rptools.maptool.client.ui.htmlframe.HTMLContent;
 import net.rptools.maptool.client.script.javascript.JSScriptEngine;
 import net.rptools.maptool.model.Campaign;
 import net.rptools.maptool.model.GUID;
 import net.rptools.maptool.model.MacroButtonProperties;
+import net.rptools.maptool.model.Token;
 import net.rptools.maptool.model.Zone;
 import net.rptools.maptool.model.gamedata.DataStore;
 import net.rptools.maptool.model.gamedata.MemoryDataStore;
@@ -71,6 +75,7 @@ public final class OfflineLibraryActivation {
     private MapRename mapRename;
     private OfflineMacroTables macroTables;
     private boolean renameSpent;
+    private NativePresentation.Capture presentation;
     private final MemoryDataStore store = OfflineMemoryDataStore.create();
     private final CompletableFuture<Result> completion = new CompletableFuture<>();
     private final AtomicReference<Lifecycle> lifecycle = new AtomicReference<>(Lifecycle.PREPARED);
@@ -131,6 +136,34 @@ public final class OfflineLibraryActivation {
                              Consumer<OfflineMacroTables.Observation> observer) {
         this(campaign, map, preparation, reviewed, effects, budget);
         macroTables = new OfflineMacroTables(this, rules, observer);
+    }
+
+    OfflineLibraryActivation(Campaign campaign, Zone map, OfflineLibraryPreparation preparation,
+                             OfflineLibraryPreparation.Identity reviewed, ScopedInitializationScripts.Effects effects,
+                             Duration budget, Set<NativePresentation.Rule> presentations) {
+        this(campaign, map, preparation, reviewed, effects, budget);
+        presentation = new NativePresentation.Capture(presentations);
+    }
+
+    List<NativePresentation.Captured> presentations() {
+        return presentation == null ? List.of() : presentation.snapshot();
+    }
+
+    void capturePresentation(String name, String kind, boolean html5, boolean input, HTMLContent content,
+                             NativePresentation.FrameOptions options, MapToolMacroContext macro, Token token)
+            throws ParserException {
+        try {
+            callbackLibrary();
+            if (callbackFailure != null) throw new ParserException(callbackFailure);
+            if (presentation == null)
+                throw new ParserException("Offline presentation requires reviewed authority");
+            if (!"FRAME".equals(kind) || !html5 || input || content.isUrl() || macro == null)
+                throw new ParserException("Only inline, non-input frame5 presentation is authorized");
+            presentation.show(prepared.campaignId(), reviewed, phase, name, options, content, macro, token);
+        } catch (ParserException | RuntimeException failure) {
+            recordCallbackFailure(failure);
+            throw failure;
+        }
     }
 
     public static Campaign callbackMacroCampaign() {
@@ -360,6 +393,7 @@ public final class OfflineLibraryActivation {
     void requestShutdown() {
         var ownedPreparation = preparation;
         var previous = lifecycle.getAndUpdate(state -> cancellable(state) ? Lifecycle.CANCELLING : state);
+        if (presentation != null) presentation.clear();
         if (cancellable(previous)) {
             ownedPreparation.revoke();
             if (previous == Lifecycle.PREPARED)

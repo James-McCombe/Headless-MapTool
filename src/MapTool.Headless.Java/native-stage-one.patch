@@ -1039,7 +1039,17 @@
                            .resolveToken(
                                option.getParsedParam(0, resolver, tokenInContext, this).toString());
                    if (newToken != null) {
-@@ -1480,10 +1481,9 @@
+@@ -999,7 +1000,8 @@
+                 throw new ParserException(I18N.getText("msg.error.frame.reservedName", frameName));
+               }
+               var htmlContent = HTMLContent.htmlFromString(expressionBuilder.toString());
+-              HTMLFrameFactory.show(frameName, FrameType.FRAME, true, frameOpts, htmlContent);
++              HTMLFrameFactory.show(frameName, FrameType.FRAME, true, frameOpts, htmlContent,
++                  getContext(), resolver.getTokenInContext());
+             }
+             case DIALOG5 -> {
+               // Macros can not interact with internal frames/dialogs/overlays
+@@ -1480,10 +1482,9 @@
      final String libTokenName = location;
      Token libToken = null;
      if (libTokenName.length() > 0) {
@@ -1052,7 +1062,7 @@
  
          for (Token token : tokenList) {
            // If we are not the GM and the token is not visible to players then we don't
-@@ -1521,10 +1521,9 @@
+@@ -1521,10 +1522,9 @@
      final String libTokenName = location;
      Zone libTokenZone = null;
      if (libTokenName.length() > 0) {
@@ -1065,7 +1075,7 @@
  
          for (Token token : tokenList) {
            // If we are not the GM and the token is not visible to players then we don't
-@@ -1537,7 +1536,7 @@
+@@ -1537,7 +1537,7 @@
              throw new ParserException(I18N.getText("lineParser.duplicateLibTokens", libTokenName));
            }
  
@@ -2082,26 +2092,27 @@
      VariableResolver varRes = resolver;
 --- a/net/rptools/maptool/client/functions/MacroDialogFunctions.java
 +++ b/net/rptools/maptool/client/functions/MacroDialogFunctions.java
-@@ -14,6 +14,7 @@
+@@ -14,6 +14,8 @@
   */
  package net.rptools.maptool.client.functions;
  
 +import net.rptools.maptool.headless.NativePresentation;
++import net.rptools.maptool.headless.OfflineLibraryActivation;
  import com.google.gson.JsonArray;
  import com.google.gson.JsonObject;
  import java.io.IOException;
-@@ -80,6 +81,10 @@
+@@ -80,6 +82,10 @@
        throw new ParserException(
            I18N.getText("msg.error.frame.reservedName", parameters.get(0).toString()));
      }
 +    if (Boolean.getBoolean("maptool.stageOne")
-+        && !functionName.equalsIgnoreCase("isFrameVisible")
++        && (OfflineLibraryActivation.inCallback() || !functionName.equalsIgnoreCase("isFrameVisible"))
 +        && !functionName.toLowerCase().startsWith("html."))
 +      throw NativePresentation.unsupported(functionName, parameters);
      if (functionName.equalsIgnoreCase("isDialogVisible")) {
        FunctionUtil.checkNumberParam(functionName, parameters, 1, 1);
        return HTMLFrameFactory.isVisible(false, parameters.get(0).toString())
-@@ -193,6 +198,11 @@
+@@ -193,6 +199,11 @@
  
    private String showURL(String name, URL url, String opts, FrameType frameType, boolean isHTML5)
        throws ParserException {
@@ -2158,7 +2169,7 @@
                MapTool.getFrame(),
 --- a/net/rptools/maptool/client/ui/htmlframe/HTMLFrameFactory.java
 +++ b/net/rptools/maptool/client/ui/htmlframe/HTMLFrameFactory.java
-@@ -14,6 +14,7 @@
+@@ -14,9 +14,11 @@
   */
  package net.rptools.maptool.client.ui.htmlframe;
  
@@ -2166,21 +2177,34 @@
  import com.google.common.eventbus.Subscribe;
  import net.rptools.maptool.client.AppConstants;
  import net.rptools.maptool.client.MapTool;
-@@ -51,7 +52,7 @@
++import net.rptools.maptool.client.MapToolMacroContext;
+ import net.rptools.maptool.client.events.ZoneActivated;
+ import net.rptools.maptool.client.events.ZoneDeactivated;
+ import net.rptools.maptool.client.ui.zone.SelectionModel;
+@@ -51,7 +53,13 @@
    public static void show(
        String name, FrameType frameType, boolean isHTML5, String properties, HTMLContent htmlContent)
        throws ParserException {
 -    if (listener == null) {
++    show(name, frameType, isHTML5, properties, htmlContent, null, null);
++  }
++
++  public static void show(
++      String name, FrameType frameType, boolean isHTML5, String properties, HTMLContent htmlContent,
++      MapToolMacroContext macro, Token token) throws ParserException {
 +    if (!Boolean.getBoolean("maptool.stageOne") && listener == null) {
        listener = new HTMLFrameFactory.Listener();
      }
      boolean input = false;
-@@ -157,6 +158,10 @@
+@@ -157,6 +165,13 @@
        }
      }
      if (tabTitle == null) tabTitle = title; // if tabTitle not set, make it same as title
 +    if (Boolean.getBoolean("maptool.stageOne")) {
-+      NativePresentation.html(name, frameType.name(), isHTML5, properties, title, input, htmlContent);
++      var options = new NativePresentation.FrameOptions(
++          title, tabTitle, width, height, temporary, scrollReset, frameValue);
++      NativePresentation.html(
++          name, frameType.name(), isHTML5, properties, title, input, htmlContent, options, macro, token);
 +      return;
 +    }
      if (frameType == FrameType.FRAME) {
