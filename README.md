@@ -1,5 +1,10 @@
 # Headless MapTool
 
+> **Early development.** Headless MapTool is an unstable native runtime and is
+> not recommended for production gameplay. Individual native capabilities
+> have passed focused validation. Complete framework compatibility is still
+> unqualified.
+
 Headless MapTool runs the native MapTool Java client without the desktop frame. The standalone production launcher exposes the native session through JSON lines over standard input and output. The supported baseline is MapTool **1.18.9** on Windows with Java 21, PowerShell and Git. The standalone Java workflow requires no .NET build.
 
 ## Build and launch
@@ -35,11 +40,16 @@ macros with deterministic inputs, checks expected gameplay and state changes,
 reports results, and disposes of the runtime. The workflow is intended to
 run without a desktop MapTool server, an MCP host, or repeated manual imports.
 
-The accepted [reviewed offline PF2e rehearsal](docs/TESTING.md#supported-validation-paths)
-demonstrates native initialization and stored Use Action against a pinned
-fixture. A reusable workflow for newly built libraries and deterministic
-macro inputs remains pending. Framework consumers own scenario fixtures and
-gameplay assertions. See the [architecture boundary](docs/ARCHITECTURE.md#framework-regression-objective).
+PF2e is a qualification target. Standalone builds and read-only launches do
+not require it. A historical, restricted rehearsal demonstrated native
+initialization and stored Use Action with its pinned fixture. The current
+blank-campaign qualification has verified archive and campaign preparation
+and exercised individual initialization capabilities with inert fixtures.
+Actual offline PF2e initialization and connected library synchronization
+requalification remain pending. Framework consumers own scenario fixtures
+and gameplay assertions. [Historical rehearsal](docs/TESTING.md#supported-validation-paths),
+[current qualification](docs/NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#pf2e-initialization-readiness),
+[architecture boundary](docs/ARCHITECTURE.md#framework-regression-objective).
 
 ## Repository guide
 

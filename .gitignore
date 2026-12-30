@@ -34,6 +34,8 @@ local.settings.json
 *.jar
 *.cmpgn
 *.mtasset
+*.mtlib
+*.mtprops
 campaigns/
 personal-assets/
 campaign-assets/
