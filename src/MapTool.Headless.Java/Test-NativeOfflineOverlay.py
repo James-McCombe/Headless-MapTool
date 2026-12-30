@@ -12,7 +12,7 @@ SUPERVISOR = runpy.run_path(str(MODULE / "Test-NativeOfflineInitializationScript
 NS = "org.headless.overlay"
 NAME = "Inert Party"
 CASES = ("overlay", "defaults", "missing", "wrong-name", "wrong-zorder", "wrong-lock", "wrong-value",
-         "wrong-macro", "url", "replay", "oversize")
+         "wrong-macro", "url", "replay", "oversize", "exact-location", "wrong-location")
 
 
 def fixture(case):
@@ -38,6 +38,7 @@ def fixture(case):
     if case == "replay":
         js.append(f'    MTScript.evalMacro({json.dumps(script)});')
     js += ['  });', '}']
+    location = "Lib" if case in {"exact-location", "wrong-location"} else "lib"
     init = f"""[if(macro.args != ""), code: {{
 [h: link = macroLinkText("first@" + getMacroLocation(), "none", "overlay probe")]
 [h: execLink(link, 0, "all")]
@@ -51,7 +52,7 @@ def fixture(case):
 }};{{
 [h: js.createNS("{NS}")]
 [h: js.evalURI("{NS}", "lib://{NS}/first.js", "install")]
-[h: defineFunction("{NS}.update", "init@lib:{NS}")]
+[h: defineFunction("{NS}.update", "init@{location}:{NS}")]
 [h: execFunction("{NS}.update", '["parent"]', 1, "self")]
 }}]
 """
@@ -104,8 +105,13 @@ def inspect(case, run):
                  "HTMLDialog", "HTMLJFXPanel", "JFXPanel", "WebView", "WebEngine")
     assert not any("Initializing " in line and any(f"/{name}'" in line for name in graphical)
                    for line in trace), "Graphical overlay class initialized"
-    assert any("Initializing " in line and "/HTMLFrameFactory'" in line for line in trace), (
-        "Native presentation preparation was not reached")
+    if case == "wrong-location":
+        assert not any("Initializing " in line and "/HTMLFrameFactory'" in line for line in trace)
+        stderr = (run / "stderr.log").read_text(encoding="utf-8")
+        assert "dispatch first@Lib:org.headless.overlay REJECTED" in stderr
+    else:
+        assert any("Initializing " in line and "/HTMLFrameFactory'" in line for line in trace), (
+            "Native presentation preparation was not reached")
     lines = (run / "stdout.log").read_text(encoding="utf-8").splitlines()
 
     def records(prefix):
@@ -114,7 +120,7 @@ def inspect(case, run):
     captures = records("CAPTURE ")
     deliveries = records("DELIVERY ")
     states = records("STATE ")
-    positive = case in {"overlay", "defaults"}
+    positive = case in {"overlay", "defaults", "exact-location"}
     assert len(captures) == int(positive or case == "replay") and len(deliveries) == int(positive)
     assert len(states) == 1 and states[0]["wholeCampaignPreserved"]
     if captures:

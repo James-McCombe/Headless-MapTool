@@ -25,8 +25,11 @@ public final class NativePresentation {
 
     public record OverlayOptions(int zOrder, boolean locked, String value) implements Options {}
 
-    record Rule(String phase, String macro, String name, OverlayOptions overlay) {
-        Rule(String phase, String macro, String name) { this(phase, macro, name, null); }
+    record Rule(String phase, String macro, String name, OverlayOptions overlay, FrameOptions frame) {
+        Rule(String phase, String macro, String name) { this(phase, macro, name, null, null); }
+        Rule(String phase, String macro, String name, OverlayOptions overlay) {
+            this(phase, macro, name, overlay, null);
+        }
     }
 
     record Captured(String operation, String type, boolean html5, int sequence, UUID sessionId,
@@ -55,8 +58,11 @@ public final class NativePresentation {
                                String phase, String name, Options options, HTMLContent content,
                                MapToolMacroContext macro, Token token) throws ParserException {
             var overlay = options instanceof OverlayOptions value ? value : null;
-            var rule = new Rule(phase, macro.getName(), name, overlay);
             var source = macro.getSource();
+            var legacy = new Rule(phase, macro.getName(), name, overlay);
+            var exact = options instanceof FrameOptions frame
+                    ? new Rule(phase, macro.getName(), name, null, frame) : legacy;
+            var rule = remaining.contains(exact) ? exact : legacy;
             if (source.getSource() != MacroLocation.MacroSource.library
                     || !library.namespace().equalsIgnoreCase(source.getLocation())
                     || !remaining.contains(rule))

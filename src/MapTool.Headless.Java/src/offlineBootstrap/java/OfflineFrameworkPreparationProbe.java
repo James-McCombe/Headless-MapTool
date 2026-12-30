@@ -214,7 +214,7 @@ public final class OfflineFrameworkPreparationProbe {
     }
 
     /** Samples the JVM externally to the importer call path, without replacing native classes. */
-    private static final class MemorySamples implements AutoCloseable {
+    static final class MemorySamples implements AutoCloseable {
         private final java.lang.management.MemoryMXBean memory = ManagementFactory.getMemoryMXBean();
         private final List<BufferPoolMXBean> buffers = ManagementFactory.getPlatformMXBeans(BufferPoolMXBean.class);
         private final List<java.lang.management.GarbageCollectorMXBean> collectors =
@@ -290,7 +290,7 @@ public final class OfflineFrameworkPreparationProbe {
     }
 
     /** Use the pinned native packed-model and asset readers without the desktop server upload. */
-    private static CampaignProperties loadLocalProperties(Path path) throws Exception {
+    static CampaignProperties loadLocalProperties(Path path) throws Exception {
         try (var pack = new PackedFile(path.toFile())) {
             phase("packed-model deserialization begin");
             var properties = (CampaignProperties) pack.getContent();

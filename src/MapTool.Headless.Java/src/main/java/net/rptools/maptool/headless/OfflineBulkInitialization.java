@@ -35,15 +35,16 @@ final class OfflineBulkInitialization {
     }
 
     record Plan(Set<Resource> resources, Set<Read> reads, Set<Write> writes, List<OrderedWrite> orderedWrites,
-                long maxResourceBytes, long maxWriteBytes, int maxValueBytes, int maxWrites) {
+                long maxResourceBytes, long maxWriteBytes, int maxValueBytes, int maxWrites,
+                List<Resource> readOrder) {
         Plan(Set<Resource> resources, Set<Read> reads, Set<Write> writes,
              long maxResourceBytes, long maxWriteBytes, int maxValueBytes, int maxWrites) {
-            this(resources, reads, writes, List.of(), maxResourceBytes, maxWriteBytes, maxValueBytes, maxWrites);
+            this(resources, reads, writes, List.of(), maxResourceBytes, maxWriteBytes, maxValueBytes, maxWrites, List.of());
         }
 
         Plan(Set<Resource> resources, Set<Read> reads, List<OrderedWrite> orderedWrites,
              long maxResourceBytes, long maxWriteBytes, int maxValueBytes, int maxWrites) {
-            this(resources, reads, Set.of(), orderedWrites, maxResourceBytes, maxWriteBytes, maxValueBytes, maxWrites);
+            this(resources, reads, Set.of(), orderedWrites, maxResourceBytes, maxWriteBytes, maxValueBytes, maxWrites, List.of());
         }
 
         Plan {
@@ -51,6 +52,10 @@ final class OfflineBulkInitialization {
             reads = Set.copyOf(reads);
             writes = Set.copyOf(writes);
             orderedWrites = List.copyOf(orderedWrites);
+            readOrder = List.copyOf(readOrder);
+            if (!readOrder.isEmpty() && (readOrder.size() != resources.size()
+                    || !Set.copyOf(readOrder).equals(resources)))
+                throw new IllegalArgumentException("Invalid offline bulk resource order");
             if (resources.isEmpty() || writes.isEmpty() == orderedWrites.isEmpty()
                     || maxResourceBytes <= 0 || maxWriteBytes <= 0
                     || maxValueBytes <= 0 || maxWrites <= 0
@@ -87,6 +92,8 @@ final class OfflineBulkInitialization {
                 .filter(r -> r.phase().equals(owner.snapshot().phase()) && r.path().equals(path))
                 .findFirst().orElseThrow(() -> deny("unapproved resource"));
         if (read.contains(resource)) throw deny("repeated resource");
+        if (!plan.readOrder().isEmpty() && !plan.readOrder().get(read.size()).equals(resource))
+            throw deny("unexpected ordered resource");
         if (resource.bytes() <= 0 || resource.bytes() > plan.maxResourceBytes() - resourceBytes)
             throw deny("resource byte budget exceeded");
         return resource;

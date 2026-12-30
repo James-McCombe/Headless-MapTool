@@ -228,6 +228,10 @@ public final class OfflineLibraryActivation {
         presentation = new NativePresentation.Capture(presentations);
     }
 
+    List<OfflineDeferredExecution.Event> deferredEvents() {
+        return deferred == null ? List.of() : deferred.events();
+    }
+
     List<NativePresentation.Captured> presentations() {
         return presentation == null ? List.of() : presentation.snapshot();
     }
@@ -374,11 +378,40 @@ public final class OfflineLibraryActivation {
     }
 
     void activate(String campaignId, OfflineLibraryPreparation.Identity identity) {
+        activate(campaignId, identity, false);
+    }
+
+    /** Internal admission for the single, fully bound qualification of the reviewed framework. */
+    void activateReviewedFramework(String campaignId) {
+        requireEdt();
+        var target = preparation.current();
+        if (target == null || scenario == null || scenario.target() != target
+                || !OfflineLibraryPreparation.REVIEWED_FRAMEWORK.equals(target.identity())
+                || !ScopedInitializationScripts.PF2E_REST_REGISTRATION.assetKey().equals(target.nativeAssetKey())
+                || !ScopedInitializationScripts.PF2E_REST_REGISTRATION.equals(scenario.scripts().registrationOnly())
+                || scenario.datastore() == null || scenario.datastore().resources().size() != 55
+                || scenario.datastore().readOrder().size() != 55
+                || scenario.datastore().maxResourceBytes() != 114_334_336L
+                || scenario.datastore().orderedWrites().size() != 48 || scenario.datastore().maxWrites() != 48
+                || scenario.datastore().maxValueBytes() != 34_000_000
+                || scenario.datastore().maxWriteBytes() > 120_000_000L
+                || scenario.rename() == null || !scenario.rename().zoneId().equals(map.getId())
+                || !scenario.rename().destination().equals("Player Characters")
+                || scenario.macros().size() != 51 || scenario.presentations().size() != 3
+                || scenario.deferred().size() != 4 || scenario.mapReads() == null
+                || !scenario.executionLimit().equals(Duration.ofSeconds(23))
+                || !scenario.cleanupLimit().equals(Duration.ofSeconds(5)))
+            throw new IllegalArgumentException("Reviewed framework requires the complete offline qualification scenario");
+        activate(campaignId, target.identity(), true);
+    }
+
+    private void activate(String campaignId, OfflineLibraryPreparation.Identity identity, boolean reviewedFramework) {
         requireEdt();
         if (admissionSpent || lifecycle.get() != Lifecycle.PREPARED)
             throw new IllegalStateException("Offline activation already attempted or closed");
         var candidate = preparation.current();
-        if (!Boolean.getBoolean("maptool.stageOne") || candidate == null || !preparation.isActivationFixture(candidate)
+        if (!Boolean.getBoolean("maptool.stageOne") || candidate == null
+                || (!reviewedFramework && !preparation.isActivationFixture(candidate))
                 || (scopedScripts != null && scopedScripts.linked() && scenario == null)
                 || (scenario != null && (scenario.target() != candidate || !scenario.zoneId().equals(map.getId())))
                 || !reviewed.equals(identity) || !reviewed.equals(candidate.identity())

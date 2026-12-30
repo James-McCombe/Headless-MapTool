@@ -2131,3 +2131,164 @@ separately authorized PF2e preparation qualification. The user's
 normal 8 GB configuration provides more headroom than this preparation
 used. Combined initialization memory and time remain unmeasured,
 and permanent defaults are unchanged.
+
+## Stage F15.4b Predispatch memory reconciliation
+
+The accepted F15.4 and F15.4a implementation, fixtures and evidence were
+checkpointed as b7e590e8c50d828f8ba095f792ad812b57561242. The exact PF2e
+archive, native asset key, source revision, campaign properties and
+historical campaign hashes were reverified without running MapTool.
+
+The static occurrence audit confirmed 172 linked JavaScript evaluations
+and 134 JavaScript registration identities per phase, together with 57
+stored MTScript definitions. The audited callback and helper trace has
+70 First and 121 Later bridge evaluations. It includes 55 static reads of
+114,334,336 bytes, and 25 First plus 23 Later property writes. Native
+file iteration determines the order within resource groups. Exact
+ordering for the grant must be derived in the same prepared JVM; archive
+directory order is not a substitute. The approved registration-only
+resource still resolves to the exact js.mt.rest_call identity. Invocation,
+REST and external network access remain denied.
+
+The approved initialization limits are a 512 MiB maximum heap and a
+1 GiB process working set. The callback-free 512 MiB preparation failed
+while parsing pz2e_npc.json. Under the separate sizing authorization,
+preparation needed 575.9 MiB of live heap after one controlled collection,
+reached 783.6 MiB of sampled heap use and 1,440 MiB of committed heap, and
+reached 1,072.8 MiB of Windows working set and 1,726.4 MiB of private
+commit. The one-time 8 GiB diagnostic maximum did not establish a minimum
+successful production cap and is not approval to raise the initialization
+budget.
+
+A proposed limit for the single bounded PF2e attempt is a 2 GiB maximum
+heap and a 2 GiB process working-set ceiling, with an ergonomic initial
+heap and no new tuning options. Those values are approximately 2.6 times
+the measured heap-use peak and 1.9 times the measured working-set peak.
+The import data and initialization phases may have different memory
+requirements. The proposed limits require owner authorization and leave
+the existing resource, write, deadline, archive and I/O bounds in force.
+
+The memory gate stopped dispatch. Exact archive activation admission
+remains preparation-only. No combined grant was issued, no new JVM
+started, and the single initialization attempt remains unused. The
+static category inventory remains authoritative for reviewed effect scope.
+The final runtime order and input digests, active model changes and
+presentation completion remain unverified. The reconciliation is in
+`artifacts/stage-f15.4b/predispatch-reconciliation.json`.
+
+## Stage F15.4c First combined offline initialization attempt
+
+The exact reviewed PF2e 0.16.1 archive and campaign properties passed
+native preparation in a fresh offline campaign. The same JVM derived
+the phase-specific contract in native file order. The contract recorded
+55 static reads totaling 114,334,336 bytes and 48 ordered property
+writes (25 First and 23 Later) totaling 107,865,237 compact JSON bytes.
+These counts describe the planned contract. A separate first preflight
+failed before dispatch on the case of the registration digest and exited
+cleanly. The digest comparison now uses the canonical uppercase form.
+
+Grant c9eee095-0e30-4334-8191-27de2148385c was issued for the exact
+prepared library and campaign. It preserved registration-only authority
+for js.mt.rest_call, with dispatch, REST and external network activity
+outside scope. The existing preparation route still rejects activation.
+The run used a 2 GiB maximum heap, ergonomic initial heap and 2 GiB
+Windows working-set ceiling, with 65 seconds to prepare, 23 seconds to
+execute and five seconds for cleanup. It exited with code 1 in 38.794
+seconds. Peak sampled heap use was 1,489,624,576 bytes, peak committed
+heap was 2,139,095,040 bytes, kernel peak working set was 2,073,432,064
+bytes and sampled private commit peaked at 2,503,254,016 bytes. This was
+a partial run and does not establish the memory needed for completion.
+
+The native library registered and entered onFirstInit. The first owned
+deferred updateUI invocation failed in the native parser. onFirstInit
+did not complete successfully and onInit did not run. The retained
+parser stack did not contain the original exception message. A separate
+Instant serialization failure prevented export of the partial native
+snapshot. Full datastore, macro-table, map, resolver and presentation
+postconditions are unverified. The supervisor recorded native disposal
+as DISPOSED, verified the owned JVM had exited and removed its session.
+The guard reported zero monitored network checks and protected writes.
+These counters describe the guarded run and do not establish general
+OS-level containment or transactional rollback.
+
+The reviewed MTScript registrations use @Lib:. MapTool preserves that
+spelling through getMacroLocation() and macroLinkText(), while the
+attempted grant expected @lib:. A focused inert regression reproduced
+rejection before local dispatch with the lowercase grant and verified
+successful local execution and overlay capture with the exact uppercase
+grant. The qualification planner now pins @Lib: in both phases and
+keeps exact matching. The snapshot exporter now writes Instant values
+as ISO-8601 strings. The corrected qualification harness compiled.
+All eight focused inert cases passed across overlay delivery, ordered
+datastore and registration-only enforcement. The single PF2e dispatch
+was consumed. No replay or connected qualification was performed.
+
+Retained diagnostic evidence is under
+`artifacts/stage-f15.4c/verified-qualification`. The initial preflight,
+corrected compilation and inert regressions have separate directories
+under `artifacts/stage-f15.4c`.
+
+## Stage F15.4d Corrected PF2e offline initialization
+
+The corrected grant was exercised once against the same reviewed PF2e
+0.16.1 archive and campaign properties, using the verified standalone
+MapTool 1.18.9 JAR and the existing production class tree
+6AA7E2ED167EDA08D1671E2D91CD882B741FBF1BFD6C98DEEBC83A15031E12C1.
+Both phases pinned the native target loadOverlays@Lib:ca.pz2e. Before
+dispatch, a separate guarded JVM verified ISO-8601 timestamp and
+representative partial datastore export, independent reporting of
+native and exporter errors, and evidence retention after cleanup.
+It did not start a campaign or dispatch initialization. The eight
+focused F15.4c inert regression results were reused.
+
+Grant 4b4d8341-f25b-4c32-82f4-89789d33bc2e covered the exact prepared
+library in campaign 845B8C0BFDC148139F3B244315A49C41. On a fresh
+Grasslands campaign with the reviewed PF2e property and sight
+definitions, native onFirstInit and onInit completed in order.
+The writer and reader counters matched the exact contract: 55 static
+reads totaling 114,334,336 bytes and 48 ordered writes totaling
+107,865,237 bytes. This included all 19 packaged JSON resources.
+All 25 final property names, types and digests matched direct native
+readback, including enabled sources, glossary and themes. The native
+internal:needsInit marker was false.
+
+The linked trace recorded 172 resource evaluations, 134 JavaScript
+registrations and 57 MTScript registrations in each phase, together
+with the reviewed resolver evaluation and invocation sequence. The
+probe verified the exact registration-only REST entry and preservation
+of an unrelated sentinel. It exercised the required resolver calls
+without individually invoking or looking up every registered function.
+REST invocation remained outside the grant.
+
+Grasslands became Player Characters with zone
+3A56DC52553F4877973647305F4288C1 preserved. The expected campaign button
+and all 50 GM buttons matched the reviewed table checks. Remaining
+campaign state matched the baseline after normalizing the authorized
+changes, with no tokens, initiative entries or desktop windows. In
+both phases the parent returned before deferred execution. Each
+loadOverlays link completed locally before its remote-unavailable
+disposition. Native capture exported the Welcome HTML5 frame and one
+Party Characters overlay per phase. All three files matched the
+captured HTML byte for byte. The empty overlay body matches the
+blank campaign. No browser or graphical rendering was needed.
+
+The one-run limits were 4 GiB of Java heap and 4 GiB of Windows working
+set with no explicit initial heap. Peak sampled heap was 2,253,389,824
+bytes used and 2,271,215,616 bytes committed. Peak sampled non-heap and
+direct buffer use were 104,382,784 and 13,868,464 bytes. Peak Windows
+working set was 2,484,654,080 bytes and peak sampled private commit was
+2,598,785,024 bytes. The JVM exited with code 0 in 41.355 seconds.
+The guard reported zero monitored network checks and protected writes
+within its observation scope. Native disposal, owned JVM exit and
+disposable session removal were verified. No permanent memory
+defaults changed.
+
+Evidence is under `artifacts/stage-f15.4d`. F15.4c remains separately
+recorded as partial. Its 55-read and 48-write figures describe its
+planned two-phase grant. F15.4d records the executed totals.
+The offline qualification is ready to inform connected qualification.
+The generic connected production smoke and historical PF2e rehearsal
+are distinct baselines. The connected increment needs an owned server
+and a reviewed production-client scenario for exact library asset
+transfer, registration, callback authority, remote delivery and cleanup.
+No connection was made in this increment.

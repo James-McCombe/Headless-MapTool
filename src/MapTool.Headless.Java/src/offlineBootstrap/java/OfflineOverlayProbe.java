@@ -61,13 +61,17 @@ public final class OfflineOverlayProbe {
             var preparation = new OfflineLibraryPreparation(campaign, data);
             var prepared = preparation.prepareActivationFixture(archive, identity, campaignId);
             require(assetKey.equals(prepared.nativeAssetKey()), "Fixture asset identity differs");
+            boolean uppercaseLocation = Set.of("exact-location", "wrong-location").contains(scenario);
+            String location = uppercaseLocation ? "Lib:" : "lib:";
+            String target = scenario.equals("exact-location") ? "first@" + location + NS : TARGET;
+            String actualTarget = "first@" + location + NS;
             var effects = new ScopedInitializationScripts.Effects(Set.of(), Set.of("public/first.js", "public/init.js"),
-                    Set.of(NS), Map.of(NS + ".update", "init@lib:" + NS), Set.of("js." + NS + ".capture"));
+                    Set.of(NS), Map.of(NS + ".update", "init@" + location + NS), Set.of("js." + NS + ".capture"));
             Set<OfflineDeferredExecution.Request> requests = Set.of(
                     new OfflineDeferredExecution.Call(PHASE, NS + ".update", List.of("parent")),
-                    new OfflineDeferredExecution.Link(PHASE, TARGET, "overlay probe", "all", false));
+                    new OfflineDeferredExecution.Link(PHASE, target, "overlay probe", "all", false));
             var budget = Duration.ofSeconds(20);
-            boolean positive = Set.of("overlay", "defaults").contains(scenario);
+            boolean positive = Set.of("overlay", "defaults", "exact-location").contains(scenario);
             var overlay = scenario.equals("defaults") ? new NativePresentation.OverlayOptions(0, false, null)
                     : new NativePresentation.OverlayOptions(7, true, "reviewed");
             var rule = new NativePresentation.Rule(PHASE, scenario.equals("wrong-macro") ? "first" : "<javascript>",
@@ -107,10 +111,13 @@ public final class OfflineOverlayProbe {
                     var states = events.stream().map(OfflineDeferredExecution.Event::state).toList();
                     var expected = positive
                             ? List.of(QUEUED, PARENT_RETURNED, EXECUTING, EXECUTING, COMPLETED, COMPLETED)
-                            : List.of(QUEUED, PARENT_RETURNED, EXECUTING, EXECUTING, FAILED, FAILED);
+                            : scenario.equals("wrong-location")
+                                ? List.of(QUEUED, PARENT_RETURNED, EXECUTING, REJECTED, FAILED)
+                                : List.of(QUEUED, PARENT_RETURNED, EXECUTING, EXECUTING, FAILED, FAILED);
                     require(states.equals(expected), "Unexpected native execution order " + events);
-                    require(events.stream().filter(event -> event.name().equals(TARGET)
-                            && event.state() == EXECUTING).count() == 1, "Local target must dispatch exactly once");
+                    require(events.stream().filter(event -> event.name().equals(actualTarget)
+                            && event.state() == EXECUTING).count() == (scenario.equals("wrong-location") ? 0 : 1),
+                            "Unexpected local target dispatch count");
                     var captures = activation.presentations();
                     require(captures.size() == (positive || scenario.equals("replay") ? 1 : 0),
                             "Unexpected owned overlay record count");
@@ -121,13 +128,13 @@ public final class OfflineOverlayProbe {
                         require(capture.campaignId().equals(campaignId) && capture.zoneId().equals(zoneId)
                                 && capture.library().equals(NS) && capture.libraryVersion().equals("1.0.0")
                                 && capture.phase().equals(PHASE) && capture.macro().equals("<javascript>")
-                                && capture.macroLocation().equals("lib:" + NS) && capture.tokenId() == null,
+                                && capture.macroLocation().equals(location + NS) && capture.tokenId() == null,
                                 "Incorrect native JavaScript overlay context");
                         System.out.println("CAPTURE " + gson.toJson(capture));
                     }
                     if (positive) {
                         var delivery = (OfflineDeferredExecution.Delivery) events.get(4).result();
-                        require(delivery.nativeLink().equals("macro://" + TARGET + "/none/Impersonated?overlay+probe")
+                        require(delivery.nativeLink().equals("macro://" + actualTarget + "/none/Impersonated?overlay+probe")
                                 && delivery.arguments().equals("overlay probe"), "Incorrect native link or argument");
                         System.out.println("DELIVERY " + gson.toJson(delivery));
                     }
@@ -147,7 +154,7 @@ public final class OfflineOverlayProbe {
                         && !JSScriptEngine.hasAddOnContext("addon:" + NS) && !JSScriptEngine.hasContext(NS)
                         && parser.getFunction(NS + ".update") == null
                         && parser.getFunction("js." + NS + ".capture") == null
-                        && baseline.equals(campaign.toDto()) && events.size() == 6,
+                        && baseline.equals(campaign.toDto()) && events.size() == (scenario.equals("wrong-location") ? 5 : 6),
                         "Native state or capture survived disposal");
             });
             require(IsolatedNetworkGuard.offlineNetworkChecks() == 0 && IsolatedNetworkGuard.offlineProtectedWrites() == 0,

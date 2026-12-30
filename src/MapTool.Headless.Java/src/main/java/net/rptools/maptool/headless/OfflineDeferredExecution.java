@@ -52,6 +52,7 @@ final class OfflineDeferredExecution {
     private final Set<? extends Request> required;
     private final Consumer<Event> observe;
     private final Map<Request, Work> calls = new LinkedHashMap<>();
+    private final java.util.ArrayList<Event> events = new java.util.ArrayList<>();
     private boolean running;
     private boolean linkRunning;
     private boolean nativeDone;
@@ -234,7 +235,11 @@ final class OfflineDeferredExecution {
         emit(call.phase(), call.name(), state, result);
     }
 
+    List<Event> events() { return List.copyOf(events); }
+
     private void emit(String phase, String name, State state, Object result) {
-        if (observe != null) observe.accept(new Event(Instant.now(), phase, name, state, result));
+        var event = new Event(Instant.now(), phase, name, state, result);
+        if (events.size() < 8 * required.size() + 1) events.add(event);
+        if (observe != null) observe.accept(event);
     }
 }
