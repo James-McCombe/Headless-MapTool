@@ -90,7 +90,7 @@ def runtimeJar = tasks.named('jar', Jar) {
     doLast {
         new JarFile(archiveFile.get().asFile).withCloseable { jar ->
             def forbidden = jar.entries().find { entry ->
-                entry.name.endsWith('.jar') || entry.name ==~ /.*\/(AbstractAStarWalker|AStarSquareEuclideanWalker|StageOneTests|IsolatedNetworkGuard|IsolatedPreferencesFactory|StartupCompatibility|CampaignCompatibility)(\$.*)?\.class/
+                entry.name.endsWith('.jar') || entry.name ==~ /.*\/(AbstractAStar(?:HexEuclidean)?Walker|AStar(?:Square|HorizHex|VertHex)EuclideanWalker|StageOneTests|IsolatedNetworkGuard|IsolatedPreferencesFactory|StartupCompatibility|CampaignCompatibility)(\$.*)?\.class/
             }
             if (forbidden) throw new GradleException("Unexpected runtime entry: $forbidden")
         }
@@ -106,7 +106,13 @@ def scenarios = [
     campaignCompatibility: ['CampaignCompatibility', selected],
     macroDiscovery: ['StageOneTests', 'macros'],
     chatCompatibility: ['StageOneTests', 'chat'],
-    selectionCompatibility: ['StageOneTests', 'selection']
+    selectionCompatibility: ['StageOneTests', 'selection'],
+    fogExposureCompatibility: ['NativeFogExposureTests', null],
+    fogHistoryCompatibility: ['NativeGameplayFogTests', null],
+    zoneViewCompatibility: ['NativeZoneViewTests', null],
+    identityCompatibility: ['NativeIdentityTests', null],
+    fogSessionCompatibility: ['NativeFogSessionTests', null],
+    getTokensCompatibility: ['NativeGetTokensTests', null]
 ]
 def probes = scenarios.collect { name, spec ->
     tasks.register(name, JavaExec) {
@@ -114,21 +120,28 @@ def probes = scenarios.collect { name, spec ->
         description = "Run $name against the packaged adapter in a fresh JVM."
         classpath = sourceSets.compatibility.runtimeClasspath
         mainClass = "net.rptools.maptool.headless.${spec[0]}"
-        args spec[1]
+        if (spec[1] != null) args spec[1]
         maxHeapSize = '2g'
         timeout = Duration.ofSeconds(90)
         environment.keySet().removeIf { it.toUpperCase().startsWith('MAPTOOL_') }
         systemProperty 'java.awt.headless', 'true'
         systemProperty 'maptool.stageOne', 'true'
         systemProperty 'polyglot.engine.WarnInterpreterOnly', 'false'
-        if (name in ['startupCompatibility', 'campaignCompatibility']) {
+        if (name in ['startupCompatibility', 'campaignCompatibility', 'fogExposureCompatibility', 'fogHistoryCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility']) {
             systemProperty 'java.security.manager', 'net.rptools.maptool.headless.IsolatedNetworkGuard'
             systemProperty 'isolated.mode', 'offline'
-        } else {
+        }
+        if (!(name in ['startupCompatibility', 'campaignCompatibility'])) {
             systemProperty 'java.util.prefs.PreferencesFactory', 'net.rptools.maptool.headless.IsolatedPreferencesFactory'
+        }
+        if (name in ['fogExposureCompatibility', 'fogHistoryCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility']) {
+            jvmArgs '--add-opens=java.base/java.util=ALL-UNNAMED', '--add-opens=java.desktop/java.awt=ALL-UNNAMED'
         }
         doFirst {
             def session = Files.createTempDirectory(temporaryDir.toPath(), 'session-').toFile()
+            if (name in ['fogExposureCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility']) {
+                jvmArgs "-Xlog:class+init=info:file=class-init.log"
+            }
             workingDir session
             ['data', 'logs', 'tmp'].each { new File(session, it).mkdir() }
             systemProperty 'isolated.root', session
@@ -137,7 +150,18 @@ def probes = scenarios.collect { name, spec ->
             systemProperty 'MAPTOOL_LOGDIR', new File(session, 'logs')
             systemProperty 'java.io.tmpdir', new File(session, 'tmp')
         }
-        doLast { project.delete(workingDir) }
+        doLast {
+            if (name in ['fogExposureCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility']) {
+                def log = new File(workingDir, 'class-init.log')
+                def forbidden = name == 'fogExposureCompatibility' ? 'ZoneView' : null
+                if (log.readLines().any { (forbidden != null && it.contains("Initializing 'net/rptools/maptool/client/ui/zone/${forbidden}'")) ||
+                        it =~ /Initializing 'net\/rptools\/maptool\/client\/ui\/(?:zone\/renderer\/ZoneRenderer'|MapToolFrame'|[^']*OverlayPanel')/ }) {
+                    throw new GradleException("Unexpected graphical or calculation class initialization in ${name}")
+                }
+                logger.lifecycle("PASS ${name} class initialization audit")
+            }
+            project.delete(workingDir)
+        }
     }
 }
 tasks.named('test') { dependsOn probes }

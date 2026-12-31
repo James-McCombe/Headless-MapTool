@@ -2,7 +2,17 @@
 package net.rptools.maptool.headless;
 
 import com.google.gson.JsonObject;
+import java.awt.EventQueue;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import net.rptools.maptool.client.MapTool;
+import net.rptools.maptool.client.events.ZoneActivated;
+import net.rptools.maptool.client.events.ZoneDeactivated;
+import net.rptools.maptool.client.events.ZoneLoaded;
+import net.rptools.maptool.client.events.ZoneLoading;
+import net.rptools.maptool.events.MapToolEventBus;
+import net.rptools.maptool.events.ZoneLoadedListener;
+import net.rptools.maptool.util.ImageManager;
 import net.rptools.maptool.client.MapToolClient;
 import net.rptools.maptool.client.ui.zone.SelectionModel;
 import net.rptools.maptool.model.*;
@@ -12,6 +22,7 @@ final class NativeSelection {
     private Campaign campaign;
     private boolean reconciling;
     private Zone current;
+    private CompletableFuture<Void> registrationLoad;
     private final Map<Zone, SelectionModel> models = new IdentityHashMap<>();
 
     NativeSelection() {
@@ -43,6 +54,62 @@ final class NativeSelection {
             current = zone;
             notifyChange();
         }
+    }
+
+    void activateRegisteredZone(MapToolClient client, Zone zone) {
+        var expectedCampaign = client.getCampaign();
+        var old = current;
+        var bus = new MapToolEventBus().getMainEventBus();
+        var assets = zone.getAllAssetIds();
+        var waiting = new HashSet<>(assets);
+        var loaded = new CompletableFuture<Void>();
+
+        bus.post(new ZoneLoading(zone));
+        ImageManager.flush(assets);
+        switchTo(zone);
+        if (old != null && old != zone) bus.post(new ZoneDeactivated(old));
+        bus.post(new ZoneActivated(zone));
+
+        Runnable finish = () -> {
+            if (!waiting.isEmpty() || loaded.isDone()) return;
+            if (MapTool.getClient() != client || client.getCampaign() != expectedCampaign
+                    || expectedCampaign.getZone(zone.getId()) != zone || current != zone
+                    || !client.getConnection().isAlive()) {
+                loaded.completeExceptionally(new IllegalStateException("Active registered map changed during loading"));
+                return;
+            }
+            try {
+                bus.post(new ZoneLoaded(zone));
+                ZoneLoadedListener.dispatch(zone);
+                loaded.complete(null);
+            } catch (RuntimeException | LinkageError failure) {
+                loaded.completeExceptionally(failure);
+            }
+        };
+
+        for (var asset : assets) {
+            var image = ImageManager.getImage(asset, (img, flags, x, y, width, height) -> {
+                EventQueue.invokeLater(() -> {
+                    waiting.remove(asset);
+                    finish.run();
+                });
+                return false;
+            });
+            if (image != ImageManager.TRANSFERING_IMAGE) waiting.remove(asset);
+        }
+        registrationLoad = loaded;
+        // Like the desktop loaded event, this runs after the registration turn.
+        if (waiting.isEmpty()) EventQueue.invokeLater(finish);
+    }
+
+    CompletableFuture<Void> takeRegistrationLoad() {
+        var load = registrationLoad;
+        registrationLoad = null;
+        return load;
+    }
+
+    SelectionModel existingSelection(Zone zone) {
+        return models.get(zone);
     }
 
     SelectionModel selectionFor(Zone zone) {

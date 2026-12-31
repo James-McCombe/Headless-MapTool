@@ -353,7 +353,7 @@ public final class NativeExecution {
 
     static Initialization activeCallbackInitialization() { return activeCallback.get(); }
 
-    public static boolean applyReviewedTokenProperty(Token token, String property, String value) throws ParserException {
+    public static boolean captureReviewedTokenProperty(Token token, String property, String value) throws ParserException {
         return OfflineReviewedMacro.captureTokenWrite(token, property, value);
     }
 

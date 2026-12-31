@@ -25,12 +25,14 @@ import net.rptools.maptool.model.Token;
 import net.rptools.maptool.model.Zone;
 import net.rptools.maptool.model.drawing.DrawableColorPaint;
 import net.rptools.maptool.model.player.LocalPlayer;
+import net.rptools.maptool.model.player.Player;
 import net.rptools.maptool.model.zones.TokensChanged;
 import net.rptools.maptool.server.proto.Message;
 import net.rptools.maptool.server.proto.TokenDto;
 import net.rptools.maptool.server.proto.TokenPropertyValueDto;
 import net.rptools.maptool.server.proto.TokenUpdateDto;
 import net.rptools.maptool.server.proto.UpdateTokenPropertyMsg;
+import net.rptools.parser.ParserException;
 
 /** Socket-free native setter, model event and encoder evidence on invented objects. */
 public final class SyntheticTokenDeltaTests {
@@ -64,6 +66,10 @@ public final class SyntheticTokenDeltaTests {
         var encoderSink = new CaptureConnection();
         var active = new DisposableClient(PLAYER, activeSink, false);
         var encoder = new DisposableClient("synthetic-delta-encoder", encoderSink, true);
+        var consoleLine = NativeAdapter.class.getDeclaredField("executingNativeLine");
+        consoleLine.setAccessible(true);
+        var opened = active.getConnection().getClass().getDeclaredField("opened");
+        opened.setAccessible(true);
         try {
             MapTool.initializeStageOne(active);
             EventQueue.invokeAndWait(() -> {
@@ -116,6 +122,7 @@ public final class SyntheticTokenDeltaTests {
 
                 guardedDeltas(active, encoder, activeSink, token);
                 orderedDeltas(active, encoder, activeSink);
+                sharedConsoleSender(active, activeSink, consoleLine, opened);
                 check(active.getState() == MapToolClient.State.New && encoder.getState() == MapToolClient.State.New
                         && !active.getConnection().isAlive() && !encoder.getConnection().isAlive()
                         && MapTool.getServer() == null && MapTool.getFrame() == null && Window.getWindows().length == 0,
@@ -125,6 +132,327 @@ public final class SyntheticTokenDeltaTests {
             encoder.close();
             active.close();
         }
+    }
+
+    private static void sharedConsoleSender(DisposableClient client, CaptureConnection sink,
+                                            java.lang.reflect.Field consoleLine, java.lang.reflect.Field opened) {
+        var campaign = new Campaign();
+        var properties = campaign.getCampaignProperties();
+        properties.initDefaultProperties();
+        campaign.replaceCampaignProperties(properties);
+        var current = zone("Console current");
+        var owner = zone("Console owner");
+        var token = token("Console owned token");
+        current.putToken(token("Console unrelated token"));
+        owner.putToken(token);
+        campaign.putZone(current);
+        campaign.putZone(owner);
+        client.setCampaign(campaign);
+        StageOne.campaignReceived();
+        NativeAdapter.selection.reconcile(client);
+        NativeContext.switchMap(current);
+        var role = client.getPlayer().getRole();
+        var observer = new ChangeCapture(owner, token);
+        var bus = new MapToolEventBus().getMainEventBus();
+        bus.register(observer);
+        try {
+            // The production IPC test covers the console entry point. This socket-free test
+            // sets only its execution marker so the transport can fail deterministically.
+            consoleLine.setBoolean(null, true);
+            opened.setBoolean(client.getConnection(), true);
+            client.getPlayer().setRole(Player.Role.PLAYER);
+            client.captureConnected = true;
+            sink.live = true;
+            var baseline = token.toDto();
+            int before = sink.attempts;
+            sink.expected = speechFrame(owner, token, "player voice");
+            check(MapTool.getParser().parseLine(token, "[r: setSpeechName('player voice')]")
+                            .equals("player voice")
+                    && observer.count == 1 && sink.attempts == before + 1 && sink.expected == null
+                    && token.toDto().equals(baseline.toBuilder().setSpeechName("player voice").build()),
+                    "Untrusted player context updates its owned token through the shared sender");
+
+            sink.live = false;
+            consoleRejected(token, "disconnected", "requires an active session");
+            check(observer.count == 1 && sink.attempts == before + 1
+                            && token.getSpeechName().equals("player voice"),
+                    "Disconnected update fails before applying or sending");
+
+            sink.live = true;
+            sink.expected = speechFrame(owner, token, "local before transport failure");
+            sink.onSend = () -> check(observer.count == 2
+                            && token.getSpeechName().equals("local before transport failure"),
+                    "Model application and owner-map event precede the send");
+            sink.failAfterEntry = true;
+            consoleRejected(token, "local before transport failure", "Synthetic transport rejected after entry");
+            check(sink.expected == null && sink.attempts == before + 2 && observer.count == 2
+                            && token.toDto().equals(baseline.toBuilder()
+                                .setSpeechName("local before transport failure").build()),
+                    "Post-apply transport failure leaves the native local change and makes no retry");
+            sink.failAfterEntry = false;
+            sink.onSend = null;
+            ownedTokenSizeFrames(owner, token, sink);
+            drawOrderFrames(client, owner, token, sink);
+            client.getPlayer().setRole(Player.Role.PLAYER);
+            barFrames(owner, token, sink);
+            bulkStateFrames(owner, token, sink);
+            owner.setGrid(new net.rptools.maptool.model.IsometricGrid());
+            flipFrames(owner, token, sink);
+            dimensionFrames(owner, token, sink);
+            propertySchemaFrames(owner, token, sink);
+            layoutFrames(owner, token, sink);
+        } catch (ReflectiveOperationException | ParserException failure) {
+            throw new AssertionError(failure);
+        } finally {
+            sink.expected = null;
+            sink.onSend = null;
+            sink.failAfterEntry = false;
+            sink.live = false;
+            client.captureConnected = false;
+            client.getPlayer().setRole(role);
+            bus.unregister(observer);
+            try {
+                consoleLine.setBoolean(null, false);
+                opened.setBoolean(client.getConnection(), false);
+            } catch (IllegalAccessException failure) {
+                throw new AssertionError(failure);
+            }
+        }
+    }
+
+    private static byte[] speechFrame(Zone owner, Token token, String value) {
+        return updateFrame(owner, token, TokenUpdateDto.setSpeechName, List.of(string(value)));
+    }
+
+    private static byte[] updateFrame(Zone owner, Token token, TokenUpdateDto update,
+                                      List<TokenPropertyValueDto> values) {
+        return Message.newBuilder().setUpdateTokenPropertyMsg(UpdateTokenPropertyMsg.newBuilder()
+                .setZoneGuid(owner.getId().toString()).setTokenGuid(token.getId().toString())
+                .setProperty(update).addAllValues(values)).build().toByteArray();
+    }
+
+    private static void ownedTokenSizeFrames(Zone owner, Token token, CaptureConnection sink)
+            throws ParserException {
+        var grid = owner.getGrid();
+        var huge = grid.getFootprints().stream()
+                .filter(footprint -> "Huge".equals(footprint.getName())).findFirst().orElseThrow();
+        var normal = grid.getDefaultFootprint();
+        var gridValue = TokenPropertyValueDto.newBuilder().setGrid(grid.toDto()).build();
+        int before = sink.attempts;
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setFootprint, List.of(gridValue,
+                TokenPropertyValueDto.newBuilder().setTokenFootPrint(huge.toDto()).build()));
+        check(MapTool.getParser().parseLine(token, "[r: setSize('Huge')]").equals("Huge")
+                        && token.isSnapToScale() && token.getFootprint(grid) == huge
+                        && sink.expected == null && sink.attempts == before + 1,
+                "Owned token named size sends the pinned grid and footprint once");
+
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setSnapToScale, List.of(bool(false)));
+        check(MapTool.getParser().parseLine(token, "[r: setSize('free')]").isEmpty()
+                        && !token.isSnapToScale() && token.getFootprint(grid) == huge
+                        && sink.expected == null && sink.attempts == before + 2,
+                "Owned token free size sends only the native snap-to-scale delta");
+
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setFootprint, List.of(gridValue,
+                TokenPropertyValueDto.newBuilder().setTokenFootPrint(normal.toDto()).build()));
+        check(MapTool.getParser().parseLine(token, "[r: resetSize()]").isEmpty()
+                        && token.isSnapToScale() && token.getFootprint(grid) == normal
+                        && sink.expected == null && sink.attempts == before + 3,
+                "Owned token reset sends the pinned grid and its default footprint once");
+    }
+
+    private static void drawOrderFrames(DisposableClient client, Zone owner, Token token, CaptureConnection sink)
+            throws ParserException {
+        var low = token("Draw order low");
+        low.setZOrder(-18);
+        owner.putToken(low);
+        var high = token("Draw order high");
+        high.setZOrder(18);
+        owner.putToken(high);
+        var original = token.toDto();
+        var lowBefore = low.toDto();
+        var highBefore = high.toDto();
+        var commands = List.of("bringToFront()", "sendToBack()", "setTokenDrawOrder(3)");
+        var orders = List.of(19, -19, 3);
+        var sorted = List.of(List.of(low, high, token), List.of(token, low, high), List.of(low, token, high));
+        int before = sink.attempts;
+        for (int i = 0; i < commands.size(); i++) {
+            int order = orders.get(i);
+            if (i == 2) {
+                try {
+                    MapTool.getParser().parseLine(token, "[r: setTokenDrawOrder(3)]");
+                    throw new AssertionError("Untrusted explicit draw order succeeded");
+                } catch (ParserException failure) {
+                    check(failure.getMessage().contains("permission") && sink.attempts == before + i
+                                    && token.getZOrder() == orders.get(i - 1),
+                            "Native trust guard denies untrusted draw order before applying or sending");
+                }
+                client.getPlayer().setRole(Player.Role.GM);
+            }
+            sink.expected = updateFrame(owner, token, TokenUpdateDto.setZOrder,
+                    List.of(TokenPropertyValueDto.newBuilder().setIntValue(order).build()));
+            check(MapTool.getParser().parseLine(token, "[r: " + commands.get(i) + "]")
+                            .equals(Integer.toString(order))
+                    && sink.expected == null && sink.attempts == before + i + 1
+                    && owner.getTokensFiltered(candidate -> true).equals(sorted.get(i))
+                    && token.toDto().equals(original.toBuilder().setZ(order).build())
+                    && low.toDto().equals(lowBefore) && high.toDto().equals(highBefore),
+                    "Owned token draw order sends one native integer and sorts only its owner map");
+        }
+    }
+
+    private static void barFrames(Zone owner, Token token, CaptureConnection sink) throws ParserException {
+        var before = token.toDto();
+        int sent = sink.attempts;
+        var amount = TokenPropertyValueDto.newBuilder().setDoubleValue(0.375).build();
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setState, List.of(string("Health"), amount));
+        check(MapTool.getParser().parseLine(token, "[r: setBar('Health', 0.375)]").equals("0.375")
+                        && sink.expected == null && sink.attempts == sent + 1
+                        && token.toDto().equals(before.toBuilder().putState("Health",
+                                TokenDto.State.newBuilder().setDoubleValue(0.375).build()).build()),
+                "Owned token bar value uses native numeric setState");
+
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setState, List.of(string("Health"), bool(true)));
+        check(MapTool.getParser().parseLine(token, "[r: setBarVisible('Health', 1)]").equals("1")
+                        && sink.expected == null && sink.attempts == sent + 2
+                        && token.toDto().equals(before.toBuilder().putState("Health",
+                                TokenDto.State.newBuilder().setBoolValue(true).build()).build()),
+                "Owned token show bar uses native Boolean setState");
+
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setState, List.of(string("Health"), bool(false)));
+        check(MapTool.getParser().parseLine(token, "[r: setBarVisible('Health', 0)]").equals("0")
+                        && sink.expected == null && sink.attempts == sent + 3 && token.toDto().equals(before),
+                "Owned token hide bar removes its state and retains unrelated data");
+    }
+
+    private static void bulkStateFrames(Zone owner, Token token, CaptureConnection sink)
+            throws ParserException {
+        token.setState("Health", java.math.BigDecimal.valueOf(0.625));
+        var before = token.toDto();
+        var enabled = before.toBuilder();
+        for (var name : MapTool.getCampaign().getTokenStatesMap().keySet()) {
+            enabled.putState(name, TokenDto.State.newBuilder().setBoolValue(true).build());
+        }
+        check(enabled.containsState("Dead") && enabled.containsState("unchanged"),
+                "The fixture contains a configured state and an unrelated state");
+        int sent = sink.attempts;
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setAllStates, List.of(bool(true)));
+        check(MapTool.getParser().parseLine(token, "[r: setAllStates(1)]").equals("1")
+                        && sink.expected == null && sink.attempts == sent + 1
+                        && token.toDto().equals(enabled.build()),
+                "Owned token bulk state enable sends one native Boolean frame");
+
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setAllStates, List.of(bool(false)));
+        check(MapTool.getParser().parseLine(token, "[r: setState('ALL', 0)]").equals("0")
+                        && sink.expected == null && sink.attempts == sent + 2 && token.toDto().equals(before),
+                "Owned token ALL alias sends the same opcode and preserves unrelated state and bars");
+    }
+
+    private static void flipFrames(Zone owner, Token token, CaptureConnection sink) throws ParserException {
+        var baseline = token.toDto();
+        var commands = List.of("flipTokenX()", "flipTokenY()", "flipTokenIso()");
+        var updates = List.of(TokenUpdateDto.flipX, TokenUpdateDto.flipY, TokenUpdateDto.flipIso);
+        var x = baseline.toBuilder().setIsFlippedX(true).build();
+        var y = x.toBuilder().setIsFlippedY(true).build();
+        var iso = y.toBuilder().setIsFlippedIso(true).build();
+        var expected = List.of(x, y, iso);
+        int sent = sink.attempts;
+        for (int i = 0; i < commands.size(); i++) {
+            sink.expected = updateFrame(owner, token, updates.get(i), List.of());
+            check(MapTool.getParser().parseLine(token, "[r: " + commands.get(i) + "]").equals("1")
+                            && sink.expected == null && sink.attempts == sent + i + 1
+                            && token.toDto().equals(expected.get(i)),
+                    "Owned isometric token toggles one flag through the empty native payload");
+        }
+    }
+
+    private static void dimensionFrames(Zone owner, Token token, CaptureConnection sink)
+            throws ParserException {
+        var grid = new SquareGrid();
+        grid.setSize(50);
+        owner.setGrid(grid);
+        NativeContext.currentZone().getGrid().setSize(100);
+        token.setWidth(30);
+        token.setHeight(20);
+        token.setFootprint(grid, grid.getDefaultFootprint());
+        token.setSnapToScale(true);
+        var original = token.toDto();
+        var bounds = token.getImageBounds(owner);
+        check(bounds.width == 50 && bounds.height == 50, "The owner grid supplies the snapped dimensions");
+        int sent = sink.attempts;
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setScaleXY, List.of(
+                TokenPropertyValueDto.newBuilder().setDoubleValue(2).build(),
+                TokenPropertyValueDto.newBuilder().setDoubleValue(2.5).build()));
+        check(Double.parseDouble(MapTool.getParser().parseLine(token, "[r: setTokenWidth(60)]")) == 60
+                        && sink.expected == null && sink.attempts == sent + 1
+                        && token.toDto().equals(original.toBuilder()
+                                .setSnapToScale(false).setScaleX(2).setScaleY(2.5).build()),
+                "Owned width update sends native scales and preserves the owning grid's height");
+
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setScaleXY, List.of(
+                TokenPropertyValueDto.newBuilder().setDoubleValue(2).build(),
+                TokenPropertyValueDto.newBuilder().setDoubleValue(1.5).build()));
+        check(Double.parseDouble(MapTool.getParser().parseLine(token, "[r: setTokenHeight(30)]")) == 30
+                        && sink.expected == null && sink.attempts == sent + 2
+                        && token.toDto().equals(original.toBuilder()
+                                .setSnapToScale(false).setScaleX(2).setScaleY(1.5).build()),
+                "Owned height update preserves the native free-scale width");
+    }
+
+    private static void propertySchemaFrames(Zone owner, Token token, CaptureConnection sink)
+            throws ParserException {
+        var original = token.toDto();
+        int sent = sink.attempts;
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setPropertyType,
+                List.of(string("Fixture Schema")));
+        check(MapTool.getParser().parseLine(token, "[r: setPropertyType('Fixture Schema')]").isEmpty()
+                        && sink.expected == null && sink.attempts == sent + 1
+                        && token.toDto().equals(original.toBuilder().setPropertyType("Fixture Schema").build()),
+                "Owned token property-type change sends the name and preserves the overrides");
+
+        String lookup = PROPERTY.toUpperCase(Locale.ROOT);
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.resetProperty, List.of(string(lookup)));
+        check(MapTool.getParser().parseLine(token, "[r: resetProperty('" + lookup + "')]").isEmpty()
+                        && sink.expected == null && sink.attempts == sent + 2
+                        && token.toDto().equals(original.toBuilder().setPropertyType("Fixture Schema")
+                                .removeProperties(PROPERTY).build()),
+                "Owned token reset sends the property key and removes only the selected override");
+    }
+
+    private static void layoutFrames(Zone owner, Token token, CaptureConnection sink) throws ParserException {
+        var original = token.toDto();
+        int sent = sink.attempts;
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setShape, List.of(string("TOP_DOWN")));
+        var shaped = original.toBuilder().setTokenShape("TOP_DOWN").build();
+        check(MapTool.getParser().parseLine(token, "[r: setTokenShape('top down')]").equals("TOP_DOWN")
+                        && sink.expected == null && sink.attempts == sent + 1 && token.toDto().equals(shaped),
+                "Owned token shape sends the native enum string");
+
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setLayout, List.of(
+                TokenPropertyValueDto.newBuilder().setDoubleValue(1.25).build(),
+                TokenPropertyValueDto.newBuilder().setIntValue(-7).build(),
+                TokenPropertyValueDto.newBuilder().setIntValue(9).build()));
+        var layout = shaped.toBuilder().setSizeScale(1.25).setAnchorX(-7).setAnchorY(9).build();
+        check(MapTool.getParser().parseLine(token, "[r: setTokenLayoutProps(1.25, -7, 9)]").isEmpty()
+                        && sink.expected == null && sink.attempts == sent + 2 && token.toDto().equals(layout),
+                "Owned token layout sends one native scale and two signed anchor offsets");
+
+        boolean snap = !token.isSnapToGrid();
+        sink.expected = updateFrame(owner, token, TokenUpdateDto.setSnapToGrid, List.of(bool(snap)));
+        check(MapTool.getParser().parseLine(token, "[r: setTokenSnapToGrid(" + (snap ? "1" : "0") + ")]")
+                        .equals(snap ? "1" : "0")
+                        && sink.expected == null && sink.attempts == sent + 3
+                        && token.toDto().equals(layout.toBuilder().setSnapToGrid(snap).build()),
+                "Owned token snap-to-grid sends one native Boolean without moving the token");
+    }
+
+    private static void consoleRejected(Token token, String value, String expected) {
+        try {
+            MapTool.getParser().parseLine(token, "[r: setSpeechName('" + value + "')]");
+        } catch (ParserException rejected) {
+            check(rejected.getMessage().contains(expected), "Unexpected parser error " + rejected.getMessage());
+            return;
+        }
+        throw new AssertionError("Expected native console rejection");
     }
 
     private static Token token(String name) {
@@ -664,6 +992,7 @@ public final class SyntheticTokenDeltaTests {
         private int attempts;
         private boolean failAfterEntry;
         private Runnable onSend;
+        private boolean live;
 
         @Override public void sendMessage(Object channel, byte[] bytes) {
             attempts++;
@@ -676,7 +1005,7 @@ public final class SyntheticTokenDeltaTests {
 
         @Override public void open() { throw new AssertionError("Capture connection cannot open"); }
         @Override public void close() {}
-        @Override public boolean isAlive() { return false; }
+        @Override public boolean isAlive() { return live; }
         @Override public String getId() { return "synthetic-token-delta-sink"; }
         @Override public String getError() { return null; }
         @Override public void addMessageHandler(MessageHandler handler) {}

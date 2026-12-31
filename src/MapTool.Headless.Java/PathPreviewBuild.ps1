@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Shared preparation of the preview-only copies of the two pinned native walkers.
+# Shared preparation of the renamed pinned native walkers.
 function New-PathPreviewSources([string] $Repo, [string] $BuildRelative, [string] $UpstreamJava) {
     $relativeBuild = "$BuildRelative/preview-" + [Guid]::NewGuid().ToString('N')
     $previewBuild = Join-Path $Repo $relativeBuild
@@ -10,10 +10,16 @@ function New-PathPreviewSources([string] $Repo, [string] $BuildRelative, [string
     $expected = [ordered]@{
         "$walkerPackage/AbstractAStarWalker.java" = '9372D7B58350B0DB2E81591F5E2CD66EB285133DC018A3DD0DD00453ED351553'
         "$walkerPackage/AStarSquareEuclideanWalker.java" = '44C6DFA911285F3F7CE8FCE664219BE9562D528753913FF1FA8B43030DD0073F'
+        "$walkerPackage/AbstractAStarHexEuclideanWalker.java" = '22AE64C55B892466CEE37089D437449A6F368B4CAD24AD76D14592F921744D55'
+        "$walkerPackage/AStarHorizHexEuclideanWalker.java" = 'CB97BB57CB5E4DF8DDC9B3BCCF7920897FE74AFC0659C6A974AF75564CDFF483'
+        "$walkerPackage/AStarVertHexEuclideanWalker.java" = '18A59CA460CCD8391423BE28115B809F4B7F994BE2590F8D75E2647EA63E1987'
     }
     $classNames = [ordered]@{
         'AbstractAStarWalker' = 'PreviewAbstractAStarWalker'
         'AStarSquareEuclideanWalker' = 'PreviewAStarSquareEuclideanWalker'
+        'AbstractAStarHexEuclideanWalker' = 'PreviewAbstractAStarHexEuclideanWalker'
+        'AStarHorizHexEuclideanWalker' = 'PreviewAStarHorizHexEuclideanWalker'
+        'AStarVertHexEuclideanWalker' = 'PreviewAStarVertHexEuclideanWalker'
     }
     $utf8 = [Text.UTF8Encoding]::new($false)
     New-Item -ItemType Directory -Path $patched, (Join-Path $generated $walkerPackage) | Out-Null
@@ -75,7 +81,7 @@ function Assert-NoStockWalkerClasses([string] $Classes) {
     $walkerClasses = Join-Path $Classes 'net/rptools/maptool/client/walker/astar'
     if ((Test-Path -LiteralPath $walkerClasses) -and
             (Get-ChildItem -LiteralPath $walkerClasses -File -Filter '*.class' | Where-Object {
-                $_.Name -match '^(AbstractAStarWalker|AStarSquareEuclideanWalker)(\$.*)?\.class$'
+                $_.Name -match '^(AbstractAStar(?:HexEuclidean)?Walker|AStar(?:Square|HorizHex|VertHex)EuclideanWalker)(\$.*)?\.class$'
             })) {
         throw "Stock walker classes would shadow the pinned MapTool JAR in $walkerClasses. Rebuild into a clean classes directory."
     }

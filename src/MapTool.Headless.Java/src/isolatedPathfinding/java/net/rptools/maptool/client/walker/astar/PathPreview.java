@@ -48,7 +48,7 @@ public final class PathPreview {
   static final int MAX_CELL_COORDINATE = 2048;
   private static final int MAX_GRID_OFFSET = 100000;
   static final int MAX_FOOTPRINT_OFFSET = 16;
-  private static final int MAX_FOOTPRINT_CELLS = 64;
+  static final int MAX_FOOTPRINT_CELLS = 64;
   private static final int MAX_TOKENS = 128;
   private static final int MAX_TERRAIN_CELLS = 1024;
   private static final int MAX_WALLS = 128;

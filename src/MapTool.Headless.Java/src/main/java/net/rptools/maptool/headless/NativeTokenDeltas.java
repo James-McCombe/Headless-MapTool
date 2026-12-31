@@ -19,13 +19,37 @@ import net.rptools.maptool.model.Zone;
 import net.rptools.maptool.server.ServerCommand;
 import net.rptools.maptool.server.proto.TokenDto;
 import net.rptools.maptool.server.proto.TokenPropertyValueDto;
+import net.rptools.parser.ParserException;
 
-/** Default-deny boundary for the JS token setters in the headless adapter. */
+/** Native token update preflight and explicitly scoped JS fixture deltas. */
 public final class NativeTokenDeltas {
     private static final int MAX_EFFECTS = 128;
     private static volatile Scope active;
 
     private NativeTokenDeltas() {}
+
+    /** Resolve the live owner for the native sender during an ordinary console line. */
+    public static Zone consoleTokenUpdateZone(MapToolClient client, Token token) {
+        if (!NativeContext.headless() || !NativeAdapter.isExecutingNativeLine()) return null;
+        try {
+            if (MapTool.getClient() != client || client.getState() != MapToolClient.State.Connected
+                    || !client.getConnection().isAlive() || NativeEvents.synchronizing())
+                throw new IllegalStateException("Native token update requires an active session");
+            // Each Headless calculation creates its view from the current model.
+            return NativeContext.requireTokenZone(client.getCampaign(), token);
+        } catch (IllegalStateException denied) {
+            // The pinned expression parser unwraps a ParserException from a command exception.
+            throw new IllegalStateException(new ParserException(denied.getMessage()));
+        }
+    }
+
+    private static List<TokenPropertyValueDto> parameters(Token.Update update, String name, Object value) {
+        var nameDto = TokenPropertyValueDto.newBuilder().setStringValue(name).build();
+        var valueDto = TokenPropertyValueDto.newBuilder();
+        if (update == Token.Update.setProperty) valueDto.setStringValue((String) value);
+        else valueDto.setBoolValue((Boolean) value);
+        return List.of(nameDto, valueDto.build());
+    }
 
     // Implemented only by isolated synthetic clients and the socket-free pursuit fixture.
     interface Fixture {}
@@ -182,11 +206,7 @@ public final class NativeTokenDeltas {
             // Burn the authorization before the model event or sender can reenter.
             scope.inProgress = true;
             evidence.started++;
-            var nameDto = TokenPropertyValueDto.newBuilder().setStringValue(name).build();
-            var valueDto = TokenPropertyValueDto.newBuilder();
-            if (update == Token.Update.setProperty) valueDto.setStringValue((String) value);
-            else valueDto.setBoolValue((Boolean) value);
-            var values = List.of(nameDto, valueDto.build());
+            var values = parameters(update, name, value);
 
             // Use the native local update (including its single model event), then
             // encode one explicitly addressed delta, avoiding renderer lookup.
@@ -326,8 +346,7 @@ public final class NativeTokenDeltas {
 
         void requireAttached(Campaign campaign) {
             if (mapId == null || tokenId == null || !mapId.equals(zone.getId()) || !tokenId.equals(token.getId())
-                    || campaign.getZone(mapId) != zone || zone.getToken(tokenId) != token
-                    || campaign.getZones().stream().anyMatch(other -> other != zone && other.getToken(tokenId) != null))
+                    || NativeContext.requireTokenZone(campaign, token) != zone)
                 throw new IllegalStateException("Token delta target or client is stale, detached or ambiguous");
         }
 

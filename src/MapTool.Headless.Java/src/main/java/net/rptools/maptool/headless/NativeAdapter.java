@@ -15,8 +15,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import net.rptools.clientserver.ConnectionFactory;
 import net.rptools.clientserver.simple.connection.Connection;
 import net.rptools.maptool.client.*;
+import net.rptools.maptool.client.functions.exceptions.AbortFunctionException;
+import net.rptools.maptool.client.functions.exceptions.ReturnFunctionException;
 import net.rptools.maptool.model.*;
 import net.rptools.maptool.model.player.LocalPlayer;
+import net.rptools.parser.ParserException;
 
 /** One native session with a line-delimited JSON control channel. */
 public final class NativeAdapter {
@@ -24,6 +27,7 @@ public final class NativeAdapter {
     private static final Gson observerGson = new GsonBuilder().serializeNulls().create();
     private static PrintWriter protocol;
     private static volatile boolean ready;
+    private static boolean executingNativeLine;
     private static NativeMutationIpc mutation;
     static final NativeSelection selection = new NativeSelection();
     private static final BlockingQueue<String> requests = new LinkedBlockingQueue<>();
@@ -305,6 +309,11 @@ public final class NativeAdapter {
 
     private static Map<String, Object> blankStartupStatus(Map<String, Object> services, String campaignState) {
         var status = new LinkedHashMap<>(services);
+        status.put("state", switch (campaignState) {
+            case "Installed" -> "ApplicationReady";
+            case "Failed", "Cancelled" -> "ApplicationFailed";
+            default -> "ApplicationStarting";
+        });
         status.put("startupProfile", "blank-campaign");
         status.put("campaignState", campaignState);
         return status;
@@ -381,6 +390,8 @@ public final class NativeAdapter {
             });
             return;
         }
+        boolean nativeLine = "execute_native_line".equals(request.operation());
+        var lineReply = new java.util.concurrent.atomic.AtomicReference<Map<?, ?>>();
         EventQueue.invokeAndWait(() -> {
             var campaign = MapTool.getCampaign();
             Object result = null;
@@ -395,6 +406,12 @@ public final class NativeAdapter {
                         case "list_maps" -> listMaps(campaign);
                         case "list_tokens" -> listTokens(campaign, request.parameters());
                         case "get_current_map" -> selection.state();
+                        case "get_tokens_function", "execute_native_line" -> {
+                            if (libraries.registrationBusy()) yield null;
+                            if (MapTool.getClient() == null || !MapTool.getClient().getConnection().isAlive())
+                                yield null;
+                            yield executeNativeLine(request);
+                        }
                         case "list_macros", "inspect_macro", "list_functions", "inspect_function" -> {
                             if (libraries.registrationBusy()) yield null;
                             yield NativeMacroDiscovery.execute(request.operation(), campaign, selection.state(), request.parameters());
@@ -402,8 +419,17 @@ public final class NativeAdapter {
                         default -> null;
                     };
                 }
+            } catch (ParserException failure) {
+                var error = Map.of("id", id, "success", false, "error", Map.of(
+                        "code", "native_function_failed", "message",
+                        Objects.toString(failure.getMessage(), failure.getClass().getSimpleName())));
+                if (nativeLine) lineReply.set(error);
+                else send(error);
+                return;
             } catch (RuntimeException invalid) {
-                send(offlineInvalidRequest(id));
+                var error = offlineInvalidRequest(id);
+                if (nativeLine) lineReply.set(error);
+                else send(error);
                 return;
             }
             if (result == null) {
@@ -411,10 +437,62 @@ public final class NativeAdapter {
                         "code", "unsupported_operation", "message", "Operation unavailable in current application state")));
             } else {
                 var response = Map.of("id", id, "success", true, "result", result);
-                if ("list_tokens".equals(request.operation())) sendObserverStatus(response);
+                if (nativeLine) lineReply.set(response);
+                else if ("list_tokens".equals(request.operation())) sendObserverStatus(response);
                 else send(response);
             }
         });
+        if (nativeLine && lineReply.get() != null) {
+            // Keep the existing owner command outstanding, without blocking native EDT dispatch.
+            var activation = selection.takeRegistrationLoad();
+            if (activation != null) {
+                try {
+                    activation.get();
+                } catch (ExecutionException failure) {
+                    if (Boolean.TRUE.equals(lineReply.get().get("success"))) {
+                        lineReply.set(Map.of("id", id, "success", false, "error", Map.of(
+                                "code", "native_function_failed",
+                                "message", "Native zone was registered locally but activation did not complete")));
+                    }
+                }
+            }
+            send(lineReply.get());
+        }
+    }
+
+    private static Map<String, String> executeNativeLine(OfflineRequest request) throws ParserException {
+        var parameters = request.parameters();
+        String line;
+        if ("get_tokens_function".equals(request.operation())) {
+            if (!parameters.isEmpty()) throw new IllegalArgumentException("Expected no arguments");
+            line = "[r: getTokens()]";
+        } else {
+            if (parameters.size() != 2)
+                throw new IllegalArgumentException("Expected mode and text");
+            var input = requireString(parameters, "text");
+            line = switch (requireString(parameters, "mode")) {
+                case "expression" -> "[r: " + input + "]";
+                case "line" -> input;
+                default -> throw new IllegalArgumentException("Unknown execution mode");
+            };
+        }
+        // Use the same windowless identity lookup as native personal-session dispatch.
+        // parseLine creates the typed-chat frame and owns resolver initialization and cleanup.
+        var zone = NativeContext.currentZone();
+        var token = NativeContext.headlessImpersonatedToken(zone);
+        executingNativeLine = "execute_native_line".equals(request.operation());
+        try {
+            return Map.of("value", MapTool.getParser().parseLine(token, line));
+        } catch (AbortFunctionException | ReturnFunctionException stopped) {
+            // The desktop command boundary also ends silently on an uncaught abort or return.
+            return Map.of("value", "");
+        } finally {
+            executingNativeLine = false;
+        }
+    }
+
+    static boolean isExecutingNativeLine() {
+        return EventQueue.isDispatchThread() && executingNativeLine;
     }
 
     private static int runOffline(OfflineLibraryIpc.Authorization authorization) throws Exception {

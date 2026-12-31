@@ -2,9 +2,11 @@
 package net.rptools.maptool.headless;
 
 import java.util.*;
+import net.rptools.maptool.client.MapTool;
 import net.rptools.maptool.client.MapToolMacroContext;
 import net.rptools.maptool.client.macro.MacroLocation;
 import net.rptools.maptool.client.ui.htmlframe.HTMLContent;
+import net.rptools.maptool.client.ui.htmlframe.HTMLOverlayPanel;
 import net.rptools.maptool.model.TextMessage;
 import net.rptools.maptool.model.Token;
 import net.rptools.maptool.model.library.addon.AddOnLibrary;
@@ -13,6 +15,16 @@ import net.rptools.parser.ParserException;
 /** Observations of native presentation requests within an authorized callback. */
 public final class NativePresentation {
     private NativePresentation() {}
+
+    /** Repaint the active desktop map after native state changes. */
+    public static void refreshCurrentMap() {
+        if (!NativeContext.headless()) MapTool.getFrame().refresh();
+    }
+
+    /** Return the native overlay panel when a desktop presentation exists. */
+    public static HTMLOverlayPanel desktopOverlayPanel() {
+        return NativeContext.headless() ? null : MapTool.getFrame().getOverlayPanel();
+    }
 
     record Observation(String kind, Map<String, Object> details, boolean blocksReadiness) {}
 

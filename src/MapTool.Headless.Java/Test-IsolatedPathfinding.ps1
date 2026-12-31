@@ -122,14 +122,16 @@ $classLog = Join-Path $run 'class-init.log'
 $initializedClasses = @(Get-Content -LiteralPath $classLog | ForEach-Object {
     if ($_ -match "Initializing '([^']+)'") { $Matches[1] }
 })
-$forbiddenClasses = @(
+$applicationClasses = @(
     'net/rptools/maptool/client/MapTool', 'net/rptools/maptool/client/MapToolClient',
     'net/rptools/maptool/server/MapToolServer', 'net/rptools/maptool/client/ui/MapToolFrame',
-    'net/rptools/maptool/client/ui/zone/renderer/ZoneRenderer',
+    'net/rptools/maptool/client/ui/zone/renderer/ZoneRenderer'
+)
+$stockWalkers = @(
     'net/rptools/maptool/client/walker/astar/AbstractAStarWalker',
     'net/rptools/maptool/client/walker/astar/AStarSquareEuclideanWalker'
 )
-foreach ($forbidden in $forbiddenClasses) {
+foreach ($forbidden in ($applicationClasses + $stockWalkers)) {
     if ($initializedClasses -ccontains $forbidden) { throw "Unexpected application class initialization: $forbidden" }
 }
 if ($initializedClasses -cnotcontains 'net/rptools/maptool/client/walker/astar/PreviewAStarSquareEuclideanWalker') {
@@ -140,4 +142,23 @@ if (@($result -split '\r?\n' | Where-Object { $_ -ceq $marker }).Count -ne 1) {
     throw "The isolated pathfinding test did not report success. See $logs"
 }
 Write-Host $result.TrimEnd()
+
+# The measurement comparison deliberately initializes the stock walker in a separate JVM.
+$measurementArgs = $vmArgs -replace '^(-Xlog:class\+init=info:file=)class-init\.log$', '${1}measurement-class-init.log'
+$measurement = Invoke-PrivateJava $java ($measurementArgs + 'coordinate-measurement') 'coordinate-measurement' 90000
+if ($measurement -notmatch '(?m)^PASS coordinate measurement comparison') {
+    throw "The coordinate measurement comparison did not report success. See $logs"
+}
+$measurementTrace = Get-Content -LiteralPath (Join-Path $run 'measurement-class-init.log')
+foreach ($forbidden in $applicationClasses) {
+    if ($measurementTrace -match ("Initializing '" + [regex]::Escape($forbidden) + "'")) {
+        throw "Unexpected application class initialization in measurement comparison: $forbidden"
+    }
+}
+foreach ($expected in $stockWalkers) {
+    if (!($measurementTrace -match ("Initializing '" + [regex]::Escape($expected) + "'"))) {
+        throw "Expected pinned walker initialization in measurement comparison: $expected"
+    }
+}
+Write-Host $measurement.TrimEnd()
 Write-Host "Offline isolated test artifacts: $run"

@@ -10,7 +10,12 @@ MODULE = Path(__file__).resolve().parent
 SUPERVISOR = runpy.run_path(str(MODULE / "Test-NativeOfflineInitializationScripts.py"))
 NS = "org.headless.maprename"
 DESTINATION = "Headless Rename Fixture"
-CASES = ("positive", "by-guid", "blank", "missing-rename-grant", "wrong-campaign", "wrong-zone",
+UNGRANTED = {
+    "offline-visibility": "setMapVisible(0, zoneId)",
+    "offline-display-name": 'setMapDisplayName(zoneId, "Unapproved display")',
+    "offline-vision": 'setMapVision("night")',
+}
+CASES = (*UNGRANTED, "positive", "by-guid", "blank", "missing-rename-grant", "wrong-campaign", "wrong-zone",
          "unapproved-name", "unknown-target", "expired", "replay")
 
 
@@ -27,6 +32,8 @@ def fixture(case):
         '[h: assert(getMapIDs("Grasslands") == "", "Old name still resolves")]\n'
         f'[h: assert(getMapDisplayName(zoneId) == {name}, "GUID lookup returned the old name")]\n'
     )
+    if case in UNGRANTED:
+        first = '[h: zoneId = getMapIDs("Grasslands")]\n' + f'[h: {UNGRANTED[case]}]\n'
     if case == "replay":
         first += f'[h: setMapName(zoneId, {name})]\n'
 

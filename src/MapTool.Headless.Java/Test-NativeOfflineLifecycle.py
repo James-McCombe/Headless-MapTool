@@ -583,9 +583,10 @@ public final class OfflineLifecycleMonitor {
             if (rosterTurn) {
                 client = net.rptools.maptool.client.MapTool.getClient();
                 server = net.rptools.maptool.client.MapTool.getServer();
-                if ("hold-roster".equals(mode)) holdStartup("test_blank_roster_held");
+                if (mode.startsWith("hold-roster")) holdStartup("test_blank_roster_held");
+                if ("hold-roster-abrupt".equals(mode)) Runtime.getRuntime().halt(17);
                 if ("disconnect".equals(mode)) client.getConnection().close();
-                if ("roster-failure".equals(mode)) rejectRoster();
+                if ("roster-failure".equals(mode) || "hold-roster-failure".equals(mode)) rejectRoster();
             }
             if (startupTurn && ("hold".equals(mode) || "interrupt".equals(mode)))
                 holdStartup("test_blank_install_held");
@@ -1921,7 +1922,8 @@ def blank_startup_cases(session):
         frame = protocol.next()
         assert frame["event"] == "application_startup", frame
         status = frame["data"]
-        assert status["state"] == "ApplicationReady" and status["campaignState"] == state, frame
+        expected_state = "ApplicationFailed" if state in ("Failed", "Cancelled") else "ApplicationStarting"
+        assert status["state"] == expected_state and status["campaignState"] == state, frame
         assert status["startupProfile"] == "blank-campaign" and status.get("failureCode") == failure, frame
         assert not status["executionReady"] and not status["connected"] and status["windows"] == 0, frame
         return status
@@ -1952,7 +1954,8 @@ def blank_startup_cases(session):
             player_zone(trace[4], zone_id, False)
             if not eof:
                 assert protocol.next()["event"] == "test_blank_image_completion_held"
-                assert protocol.request("before-decode", "get_status")["result"]["campaignState"] == "Creating"
+                pending = protocol.request("before-decode", "get_status")["result"]
+                assert pending["campaignState"] == "Creating" and pending["state"] == "ApplicationStarting"
                 (stage / "release-startup").touch()
             loaded = protocol.next()
             assert loaded["event"] == "test_blank_zone_loaded", loaded

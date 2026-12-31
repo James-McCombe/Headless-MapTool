@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package net.rptools.maptool.headless;
 
+import java.awt.EventQueue;
 import java.util.List;
 import net.rptools.maptool.client.MapTool;
+import net.rptools.maptool.client.MapToolClient;
+import net.rptools.maptool.client.ui.zone.PlayerView;
 import net.rptools.maptool.client.ui.zone.SelectionModel;
+import net.rptools.maptool.client.ui.zone.ZoneView;
+import net.rptools.maptool.client.ui.zone.ZoneViewModel;
+import net.rptools.maptool.language.I18N;
 import net.rptools.maptool.client.ui.zone.renderer.ZoneRenderer;
 import net.rptools.maptool.model.*;
+import net.rptools.maptool.model.library.LibraryManager;
+import net.rptools.parser.ParserException;
 
 /** Native model access shared by adapted interpreter call sites and desktop renderers. */
 public final class NativeContext {
@@ -64,9 +72,89 @@ public final class NativeContext {
         else MapTool.getFrame().setCurrentZoneRenderer(MapTool.getFrame().getZoneRenderer(zone));
     }
 
+    public static void checkZoneRegistration(Zone zone, boolean activate) {
+        var client = MapTool.getClient();
+        if (!EventQueue.isDispatchThread() || usesOfflineMacroPreferences() || client == null
+                || client.getState() != MapToolClient.State.Connected || client.getConnection() == null
+                || !client.getConnection().isAlive() || NativeEvents.synchronizing()) {
+            throw new IllegalStateException(new ParserException("Native zone registration requires an active session"));
+        }
+        if (client.getCampaign().getZone(zone.getId()) != null) {
+            throw new IllegalStateException(new ParserException("Native zone identity is already registered"));
+        }
+        if (activate) {
+            for (var id : zone.getAllAssetIds()) {
+                var asset = AssetManager.getAsset(id);
+                if (asset == null || asset.getData() == null || asset.getData().length == 0) {
+                    throw new IllegalStateException(new ParserException("Active map asset is unavailable locally"));
+                }
+            }
+        }
+    }
+
+    public static void reconcileRegisteredZones() {
+        LibraryManager.reconcilePassiveTokens();
+        NativeAdapter.selection.reconcile(MapTool.getClient());
+    }
+
+    public static void activateRegisteredZone(Zone zone) {
+        NativeAdapter.selection.activateRegisteredZone(MapTool.getClient(), zone);
+    }
+
     public static SelectionModel selection(Zone zone) {
         if (headless()) return NativeAdapter.selection.selectionFor(zone);
         return MapTool.getFrame().getZoneRenderer(zone).getSelectionModel();
+    }
+
+    public static boolean canViewZone(Zone zone) {
+        var client = MapTool.getClient();
+        return client != null && client.getCampaign() != null
+                && client.getCampaign().getZone(zone.getId()) == zone
+                && (client.getPlayer().isGM() || zone.isVisible());
+    }
+
+    public static PlayerView playerView(Zone zone) {
+        if (!headless()) return MapTool.getFrame().getZoneRenderer(zone).getPlayerView();
+        if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Native model thread required");
+        if (!canViewZone(zone)) throw new IllegalArgumentException("Unknown map");
+        return ZoneViewModel.makePlayerView(zone, MapTool.getPlayer().getEffectiveRole(),
+                NativeAdapter.selection.existingSelection(zone));
+    }
+
+    /** Obtain a calculation-scoped view on the EDT, or the renderer's own desktop view. */
+    public static ZoneView calculationView(Zone zone, String functionName) throws ParserException {
+        if (!headless()) return MapTool.getFrame().getZoneRenderer(zone).getZoneView();
+        requireCalculationZone(zone, functionName);
+        return ZoneView.forCalculation(zone);
+    }
+
+    public static void requireCalculationZone(Zone zone, String functionName) throws ParserException {
+        if (!headless()) return;
+        if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Native model thread required");
+        if (!canViewZone(zone))
+            throw new ParserException(I18N.getText("macro.function.general.noPerm", functionName));
+    }
+
+    public static void requireFogWriteZone(Zone zone, String functionName) throws ParserException {
+        requireCalculationZone(zone, functionName);
+        var client = MapTool.getClient();
+        if (usesOfflineMacroPreferences() || client == null
+                || client.getState() != MapToolClient.State.Connected || client.getConnection() == null
+                || !client.getConnection().isAlive() || NativeEvents.synchronizing()) {
+            throw new ParserException("Native fog update requires an active session");
+        }
+    }
+
+    public static void requireCalculationToken(Zone zone, Token token, String functionName)
+            throws ParserException {
+        if (headless() && zone.getToken(token.getId()) != token) {
+            throw new ParserException(I18N.getText("macro.function.general.unknownToken", functionName, token.getId()));
+        }
+    }
+
+    public static Token headlessImpersonatedToken(Zone zone) {
+        var token = MapTool.getHeadlessImpersonatedToken();
+        return zone != null && token != null && zone.getToken(token.getId()) == token ? token : null;
     }
 
     public static List<Token> selected(Zone zone) {
@@ -94,6 +182,33 @@ public final class NativeContext {
         if (zone == null || zoneById(zone.getId()) != zone)
             throw new IllegalStateException("No current campaign map for initiative");
         return zone.getInitiativeList();
+    }
+
+    /** Obtain the model zone for a native function that needs no graphical state. */
+    public static Zone tokenZone(Token token) throws ParserException {
+        if (!headless()) return token.getZoneRenderer().getZone();
+        try {
+            return requireTokenZone(MapTool.getCampaign(), token);
+        } catch (IllegalStateException failure) {
+            throw new ParserException(failure.getMessage());
+        }
+    }
+
+    /** Resolve the exact token object on one campaign map. A detached token has no owner. */
+    static Zone requireTokenZone(Campaign campaign, Token token) {
+        if (campaign == null || token == null || token.getId() == null)
+            throw new IllegalStateException("Token has no owning campaign map");
+        Zone owner = null;
+        for (var zone : campaign.getZones()) {
+            var candidate = zone.getToken(token.getId());
+            if (candidate == null) continue;
+            if (candidate != token || owner != null)
+                throw new IllegalStateException("Ambiguous or stale token identity");
+            owner = zone;
+        }
+        if (owner == null || campaign.getZone(owner.getId()) != owner)
+            throw new IllegalStateException("Token has no owning campaign map");
+        return owner;
     }
 
     /** Resolve the exact token object on one campaign map and preserve all initiative occurrences. */

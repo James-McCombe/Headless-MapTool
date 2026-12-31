@@ -3,23 +3,32 @@ package net.rptools.maptool.client.walker.astar;
 
 import com.thoughtworks.xstream.XStream;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.geom.Area;
 import java.awt.geom.Line2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.nio.file.Path;
+import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.rptools.maptool.client.ui.zone.vbl.MovementBlockingTopology;
 import net.rptools.maptool.client.walker.WalkerMetric;
 import net.rptools.maptool.model.CellPoint;
 import net.rptools.maptool.model.GUID;
+import net.rptools.maptool.model.HexGridHorizontal;
+import net.rptools.maptool.model.HexGridVertical;
+import net.rptools.maptool.model.IsometricGrid;
 import net.rptools.maptool.model.SquareGrid;
 import net.rptools.maptool.model.Token;
 import net.rptools.maptool.model.Token.TerrainModifierOperation;
 import net.rptools.maptool.model.TokenFootprint;
 import net.rptools.maptool.model.Zone;
+import net.rptools.maptool.model.ZonePoint;
 import net.rptools.maptool.model.topology.Wall;
+import net.rptools.parser.ParserException;
 
 /** Independent synthetic expectations for a single, restricted GM route leg. */
 public final class PathPreviewTests {
@@ -35,6 +44,11 @@ public final class PathPreviewTests {
 
     public static void main(String[] args) throws Exception {
         check(java.awt.GraphicsEnvironment.isHeadless(), "JVM is headless");
+        if (List.of(args).equals(List.of("coordinate-measurement"))) {
+            verifyWalkerClassSources();
+            coordinateMeasurement();
+            return;
+        }
         check(args.length == 0, "this test accepts no arguments");
         verifyWalkerClassSources();
         // The synthetic zones belong exclusively to this ordinary Java thread.
@@ -51,6 +65,167 @@ public final class PathPreviewTests {
         ReachabilityTests.run();
         verifyWalkerClassSources();
         System.out.println("PASS isolated native pathfinding");
+    }
+
+    private static void coordinateMeasurement() throws ReflectiveOperationException, ParserException {
+        Zone clear = zone();
+        clear.getGrid().setOffset(7, -9);
+        var diagonal = new PathPreview.Cell(-2, -2);
+        var pixel = clear.getGrid().convert(new ZonePoint(-68, -84));
+        check(pixel.equals(new CellPoint(diagonal.x(), diagonal.y())), "shifted negative pixel destination");
+        for (var metric : WalkerMetric.values()) {
+            double expected = switch (metric) {
+                case ONE_ONE_ONE -> 10;
+                case ONE_TWO_ONE -> 15;
+                case MANHATTAN, NO_DIAGONALS -> 20;
+            };
+            try (var walker = new PinnedMeasurementSteps(clear, metric)) {
+                double nativeCost = metric == WalkerMetric.NO_DIAGONALS
+                        ? walker.cost(ORIGIN, new PathPreview.Cell(-1, 0), new PathPreview.Cell(-2, 0),
+                                new PathPreview.Cell(-2, -1), diagonal)
+                        : walker.cost(ORIGIN, new PathPreview.Cell(-1, -1), diagonal);
+                close(nativeCost, expected, metric + " pinned unrestricted cost");
+                close(CoordinateMeasurement.distance(clear, Set.of(new CellPoint(0, 0)), pixel,
+                        metric, false), nativeCost, metric + " detached unrestricted cost");
+                metricRoute("clear measurement comparison", clear, ORIGIN, diagonal, metric, nativeCost);
+            }
+        }
+
+        var goal = new PathPreview.Cell(1, 0);
+        for (var type : Zone.TopologyType.values()) {
+            Zone blocked = zone();
+            mask(blocked, type, 65, 15, 20, 20);
+            try (var walker = new PinnedMeasurementSteps(blocked, METRIC)) {
+                double nativeCost = walker.cost(ORIGIN, goal);
+                close(nativeCost, 5, type + " pinned unrestricted cost");
+                close(measure(blocked, new CellPoint(1, 0), true), nativeCost, type + " detached cost");
+                close(measure(blocked, new CellPoint(1, 0), false), nativeCost, type + " policy-off cost");
+            }
+            exhausted(type + " restricted preview", preview(blocked, ORIGIN, goal, MEDIUM, null,
+                    Set.of(), METRIC, true));
+        }
+        Zone terrain = zone();
+        terrainToken(terrain, goal, TerrainModifierOperation.BLOCK, 0);
+        try (var walker = new PinnedMeasurementSteps(terrain, METRIC)) {
+            close(walker.cost(ORIGIN, goal), 5, "blocking terrain pinned unrestricted cost");
+            close(measure(terrain, new CellPoint(1, 0), false), 5, "blocking terrain measurement");
+        }
+        exhausted("blocking terrain restricted preview",
+                preview(terrain, ORIGIN, goal, MEDIUM, null, Set.of(), METRIC, false));
+
+        Zone wall = zone();
+        wall.getWalls().string(new Point2D.Double(-40, 100),
+                builder -> builder.push(new Point2D.Double(200, 100), new Wall.Data()));
+        var acrossWall = new PathPreview.Cell(0, 4);
+        try (var walker = new PinnedMeasurementSteps(wall, METRIC)) {
+            close(walker.cost(ORIGIN, new PathPreview.Cell(0, 1), new PathPreview.Cell(0, 2),
+                    new PathPreview.Cell(0, 3), acrossWall), 20, "wall pinned unrestricted cost");
+        }
+        close(measure(wall, new CellPoint(0, 4), false), 20, "unrestricted wall measurement");
+        verifyDetour(route("wall restricted preview", wall, acrossWall, 30),
+                new Line2D.Double(-40, 100, 200, 100));
+
+        var far = new PathPreview.Cell(2, 0);
+        Zone occupied = zone();
+        Token actor = token(occupied, ORIGIN);
+        actor.setFootprint(occupied.getGrid(), occupied.getGrid().getFootprints().stream()
+                .filter(footprint -> footprint.getName().equals("Large")).findFirst().orElseThrow());
+        check(actor.getOccupiedCells(occupied.getGrid()).size() == 4
+                && actor.getOccupiedCells(occupied.getGrid()).contains(new CellPoint(1, 0)),
+                "native Large footprint contains the nearest occupied cell");
+        try (var walker = new PinnedMeasurementSteps(occupied, METRIC)) {
+            close(walker.cost(goal, far), 5, "pinned distance from nearest occupied cell");
+            close(walker.cost(ORIGIN, goal, far), 10, "pinned distance from the anchor");
+        }
+        var starts = actor.getOccupiedCells(occupied.getGrid());
+        close(CoordinateMeasurement.distance(occupied, starts, new CellPoint(2, 0), METRIC, false),
+                5, "nearest occupied cell on the right");
+        close(CoordinateMeasurement.distance(occupied, starts, new CellPoint(0, 2), METRIC, false),
+                5, "nearest occupied cell below");
+        close(CoordinateMeasurement.distance(occupied, starts, new CellPoint(1, 1), METRIC, false),
+                0, "goal within source footprint");
+        verifyRoute("large footprint preview measures from the anchor",
+                preview(occupied, ORIGIN, far, actor.getFootprint(occupied.getGrid()), actor.getId(),
+                        Set.of(), METRIC, false), ORIGIN, far, 10, METRIC, true);
+        var iso = zone();
+        iso.setGrid(new IsometricGrid());
+        close(measure(iso, new CellPoint(2, 2), false), 15, "isometric square walker");
+        iso.setUnitsPerCell(2.5);
+        for (var rounding : Zone.AStarRoundingOptions.values()) {
+            iso.setAStarRounding(rounding);
+            try (var walker = new PinnedMeasurementSteps(iso, METRIC)) {
+                close(measure(iso, new CellPoint(2, 2), false),
+                        walker.cost(ORIGIN, new PathPreview.Cell(1, 1), new PathPreview.Cell(2, 2)),
+                        "isometric native rounding " + rounding);
+            }
+        }
+        var horizontal = zone();
+        horizontal.setGrid(new HexGridHorizontal());
+        close(measure(horizontal, new CellPoint(-1, -1), false), 5, "horizontal even-row hex neighbor");
+        close(measure(horizontal, new CellPoint(1, -1), false), 10, "horizontal non-neighbor");
+        var vertical = zone();
+        vertical.setGrid(new HexGridVertical());
+        close(measure(vertical, new CellPoint(-1, -1), false), 5, "vertical even-column hex neighbor");
+        close(measure(vertical, new CellPoint(-1, 1), false), 10, "vertical non-neighbor");
+        close(CoordinateMeasurement.distance(clear, Set.of(new CellPoint(-2048, 0)),
+                new CellPoint(-2047, 0), METRIC, false), 5, "inclusive coordinate boundary");
+        try {
+            measure(clear, new CellPoint(2049, 0), false);
+            throw new AssertionError("out-of-bound measurement succeeded");
+        } catch (ParserException expected) {
+            check(expected.getMessage().contains("cell_coordinate"), "coordinate limit surface");
+        }
+        var emptyBounds = zone();
+        emptyBounds.setGrid(new SquareGrid() {
+            @Override
+            public Rectangle getBounds(CellPoint point) {
+                return new Rectangle();
+            }
+        });
+        close(measure(emptyBounds, new CellPoint(1, 0), false), 0, "native exhausted-leg fallback");
+        Thread.currentThread().interrupt();
+        try {
+            measure(clear, new CellPoint(1, 0), false);
+            throw new AssertionError("cancelled measurement succeeded");
+        } catch (ParserException expected) {
+            check(expected.getMessage().contains("CANCELLED") && Thread.currentThread().isInterrupted(),
+                    "measurement cancellation preserves interruption");
+        } finally {
+            Thread.interrupted();
+        }
+        System.out.printf("PASS coordinate measurement comparison (%d matching clear routes, "
+                + "%d blocked previews, 1 wall detour, footprint, isometric, hex, and limits)%n",
+                successfulRoutes - 2, unavailableRoutes);
+    }
+
+    private static double measure(Zone zone, CellPoint goal, boolean vblBlocksMovement)
+            throws ParserException {
+        return CoordinateMeasurement.distance(zone, Set.of(new CellPoint(0, 0)), goal,
+                METRIC, vblBlocksMovement);
+    }
+
+    /** Reads selected shortest leg costs from the actual JAR without invoking desktop preparation. */
+    private static final class PinnedMeasurementSteps extends AStarSquareEuclideanWalker {
+        private PinnedMeasurementSteps(Zone zone, WalkerMetric metric) throws ReflectiveOperationException {
+            super(zone, metric);
+            check(!restrictMovement, "stock measurement walker starts unrestricted");
+            // Supply native prepared topology directly, skipping renderer and player view acquisition.
+            var preparedTopology = AbstractAStarWalker.class.getDeclaredField("preparedTopology");
+            preparedTopology.setAccessible(true);
+            preparedTopology.set(this, new MovementBlockingTopology(
+                    zone.getWalls(), zone.getMasks(EnumSet.allOf(Zone.TopologyType.class), null)));
+        }
+
+        private double cost(PathPreview.Cell start, PathPreview.Cell... steps) {
+            var node = new AStarCellPoint(start.x(), start.y(), false);
+            var bounds = new Rectangle2D.Double(-500, -500, 1000, 1000);
+            for (var step : steps) {
+                node = getNeighbors(node, new HashSet<>(), bounds).stream()
+                        .filter(next -> next.position.equals(new CellPoint(step.x(), step.y())))
+                        .findFirst().orElseThrow();
+            }
+            return node.position.getDistanceTraveled(getZone());
+        }
     }
 
     private static void verifyWalkerClassSources() throws Exception {

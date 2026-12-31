@@ -24,6 +24,7 @@ final class NativeGameplayFogTests {
             require(args.length == 0, "no fixture parameters allowed");
             try (var fixture = NativeGameplayFixture.start()) {
                 EventQueue.invokeAndWait(() -> verifyFogEffects(fixture));
+                EventQueue.invokeAndWait(() -> verifyPlayerHistories(fixture));
             }
             System.out.println("PASS offline native gameplay fog model effects");
             exit = 0;
@@ -31,6 +32,50 @@ final class NativeGameplayFogTests {
             failure.printStackTrace();
         } finally {
             System.exit(exit);
+        }
+    }
+
+    private static void verifyPlayerHistories(NativeGameplayFixture fixture) {
+        var zone = fixture.decoy();
+        zone.clearExposedArea(false);
+        zone.setVisible(true);
+        zone.setHasFog(true);
+        zone.setVisionType(Zone.VisionType.DAY);
+        zone.getGrid().setSize(50);
+        var one = token(zone, "First sight", NativeGameplayFixture.PLAYER, true);
+        var two = token(zone, "Second sight", "other-player", true);
+        var exploredOne = token(zone, "First history", null, false);
+        var exploredTwo = token(zone, "Second history", null, false);
+        var shared = token(zone, "Shared history", null, false);
+        exploredOne.setX(200);
+        exploredTwo.setX(400);
+        shared.setX(600);
+        exploredOne.setVisible(true);
+        exploredTwo.setVisible(true);
+        shared.setVisible(true);
+        var client = MapTool.getClient();
+        var player = client.getPlayer();
+        var initialPolicy = client.getServerPolicy();
+        var policy = new ServerPolicy();
+        policy.setUseStrictTokenManagement(true);
+        policy.setUseIndividualFOW(true);
+        policy.setUseIndividualViews(true);
+        client.setServerPolicy(policy);
+        try {
+            player.setRole(Player.Role.PLAYER);
+            zone.exposeArea(new Area(exploredOne.getFootprintBounds(zone)), Set.of(one.getId()));
+            player.setName("other-player");
+            zone.exposeArea(new Area(exploredTwo.getFootprintBounds(zone)), Set.of(two.getId()));
+            zone.exposeArea(new Area(shared.getFootprintBounds(zone)), Set.of());
+            require(!zone.isTokenVisible(exploredOne) && zone.isTokenVisible(exploredTwo)
+                    && zone.isTokenVisible(shared), "second player sees only own and global history");
+            player.setName(NativeGameplayFixture.PLAYER);
+            require(zone.isTokenVisible(exploredOne) && !zone.isTokenVisible(exploredTwo)
+                    && zone.isTokenVisible(shared), "first player sees only own and global history");
+        } finally {
+            player.setName(NativeGameplayFixture.PLAYER);
+            player.setRole(Player.Role.GM);
+            client.setServerPolicy(initialPolicy);
         }
     }
 
