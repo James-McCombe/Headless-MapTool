@@ -17,6 +17,16 @@ These items carry no implementation or release authorization. The owner chooses 
 | Release verification and B5 | Open. Review publisher-authenticated release metadata, component-specific attribution, licenses and Corresponding Source, fixture rights and sensitive-content checks before publication or redistribution. |
 | Upstream contributions | Evaluate isolated upstream compatibility and minimal upstreamable fixes before substantial additional native overlay work. See [reuse options](docs/REUSE-ASSESSMENT.md) and [upstream review](docs/REUSE-UPSTREAM.md). |
 
+## Near-term native application follow-ups
+
+| Item | Remaining work |
+|---|---|
+| Independent interactive UAT launcher | High priority, next after checkpoint approval. Provide a repeatable independent launch with artifact verification, an isolated campaign, console attachment and graceful cleanup. Test scenarios must be selectable without editing launcher code. |
+| Native campaign archives | Separate frame-dependent save and load callbacks, preserve the protected-write guard, and qualify an explicitly authorized disposable archive round trip. |
+| Fog-enabled controlled route movement | Reuse native initiating-client waypoint exposure, movement vetoes and final reveal in their existing order. Retain the current route restriction pending acceptance. |
+| Independently authenticated Player acceptance | Qualify native policies and readback from actual authenticated Player sessions on an authorized disposable host. |
+| Rendered Desktop comparison | Compare genuine Desktop viewport membership against the scoped Headless behavior. Preserve the distinction between sight, fog history and view membership. |
+
 ## Framework regression
 
 First-class objective, pending implementation. Establish an automated offline

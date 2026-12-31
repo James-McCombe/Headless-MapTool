@@ -394,6 +394,164 @@ with MBL blocking movement. These results establish agreement for the five
 reference cases. See the
 [frozen MVP 1D.4D validation record](../CHANGELOG.md#historical-reference-index) (`CHANGELOG.md#mvp-1d4d-desktop-validation`).
 
+## Gridded coordinate measurement qualification
+
+At this investigation checkpoint, the console's gridded `getDistanceToXY()`
+was guarded. The production preview answers a restricted movement
+question, while pinned coordinate
+measurement runs an unrestricted A* leg from each occupied source cell.
+Both already use native Java models and square-walker rules.
+
+| Concern | Pinned MapTool 1.18.9 | Existing Headless | RPTools PR #6409 |
+| --- | --- | --- | --- |
+| Preparation | `AbstractAStarWalker.calculatePath` obtains the zone renderer, player view, topology and exposed area, and schedules debug-label removal. The constructor indexes terrain and registers for topology events. | `NativePathSnapshot` captures the exact active zone and snapped token, metric, rounding, offsets, walls, masks and terrain on the EDT. The detached walker prepares bounded topology from that snapshot and calculates off the EDT. The request revalidates live inputs before reporting. | `DesktopPathInputs` acquires policy, topology and visibility at the desktop boundary. `CalculationInputs` supplies per-leg restriction, exemptions, topology revision and supplier, exposure, timeout and a diagnostic observer. |
+| Search and grid | `AbstractAStarWalker` uses a priority queue, updates lower-cost parents and reconstructs the route from parent links. Square and isometric grids delegate to the square walker. Both hex orientations have native grid-specific walkers. Square metrics include diagonal parity for `ONE_TWO_ONE`. | Generated, separately named copies of the pinned A* and square walker keep the native square heuristics and neighbor evaluation. Preview adds bounded work, adaptive windows, cancellation and explicit failure statuses. The endpoint is square-only. | Keeps the native search and metric behavior. One calculation entry point receives explicit leg inputs. Waypoint operations obtain a fresh input for each leg and preserve prior route state on preparation failure. |
+| Footprint, obstacles and terrain | Measurement starts each leg at a different source cell, with the default walker footprint and no key token. The `restrictMovement` flag defaults to false, so neighbor evaluation skips walls, MBL, VBL, fog and terrain costs. Restricted desktop movement translates the moving footprint, uses wall and mask intersections, and applies native terrain operations. | Preview always enables restrictions. It translates the actor footprint, excludes the actor's mask, applies terrain exemptions, always checks MBL and enables VBL masks according to server policy. It models an unrestricted GM view for fog. | Keeps restricted and unrestricted callers distinct. The coordinate-distance caller uses `DesktopPathInputs.unrestricted(zone)`. Topology caching includes source, policy and excluded token and is invalidated by geometry changes. Explicitly empty exposure means no exposed cells for independent callers. The desktop adapter preserves the prior unrestricted behavior for an empty exposed area. |
+| Results and movement | `setWaypoints` runs the leg and `getDistance` reads its native rounded cost. Stock failed calculation can return fallback endpoints with zero cost and a cancellation marker. Desktop movement constructs a native `Path` with ordered cells and waypoints. | Preview only returns cells and cost on success. `NativeTokenMovement` checks the planned route and its inputs. `NativeMoveToken` records the previous coordinates, last zone and ordered single-leg `Path` in the token DTO. | Preserves ordered waypoint legs and carries native cost and diagonal parity across legs. The caller can observe considered nodes without a dependency on desktop debug labels. |
+
+The PR's explicit per-leg inputs and separation of presentation from search
+are compatible with the local 1.18.9 architecture. The pinned release already
+has the underlying topology, grid, footprint and path model types. The PR
+changes caller and walker signatures and uses the later
+`ZoneView.getVisibility(view).exposedArea()` API where the pin uses
+`getExposedArea(view)`. Its topology revision contract, waypoint rollback
+and fog representation have broader effects than coordinate measurement
+requires. The existing detached snapshot and bounded preparation already
+serve restricted preview. No PR source, dependency, model schema or
+protocol change is needed for the measurement boundary.
+[RPTools PR #6409 and source diff](https://github.com/RPTools/maptool/pull/6409/files)
+
+Pinned `TokenLocationFunctions.getDistance(Token,int,int,boolean,String,boolean)`
+resolves the source zone, obtains `Token.getOccupiedCells(grid)` and
+converts pixel destinations through the owning grid with
+`Grid.convert(ZonePoint)`. Cell arguments are used directly. An explicit
+metric uses the square walker where the grid supports metrics. Otherwise
+the grid creates its own walker. For square and isometric grids the default
+comes from server policy. Each leg uses `CellPoint.getDistanceTraveled(zone)`
+for the source map's units and rounding, and the function takes the minimum.
+When cell units are requested, stock Desktop divides that result by the
+**current map's** units per cell. An inactive source map with a different
+scale needs an explicit parity case. That last conversion is separate from
+choosing the exact source zone. Topology and terrain may contribute to
+the bounds computed by desktop preparation even though unrestricted
+neighbor evaluation ignores their effects on steps.
+[Pinned call site](https://github.com/RPTools/maptool/blob/0016acbddd8958a588caa0c8faaee862420251e9/src/main/java/net/rptools/maptool/client/functions/TokenLocationFunctions.java)
+
+### Focused comparison
+
+The isolated fixture ran the actual 1.18.9 JAR's unrestricted
+`AStarSquareEuclideanWalker.getNeighbors` and native cell-cost conversion on
+selected shortest legs. It supplied native topology directly for the stock
+walker, and ran the full detached preview on the same synthetic zones.
+Source and JAR bytecode confirm how the MTScript function selects and
+reduces those legs. This fixture does not execute the full desktop macro,
+desktop bounds preparation or the gridded Headless console branch.
+
+| Representative case | Pinned unrestricted leg | Headless restricted preview |
+| --- | --- | --- |
+| Clear two-by-two diagonal, five units per cell, shifted negative pixel destination | 10 for `ONE_ONE_ONE`, 15 for `ONE_TWO_ONE`, 20 for both `MANHATTAN` and `NO_DIAGONALS` | Same costs across all four metrics |
+| Destination in MBL or any of four VBL types | 5 units | Exhausted when the applicable mask blocks movement |
+| Destination with `BLOCK` terrain | 5 units | Exhausted |
+| Wall across a four-cell straight leg | 20 units | 30 units, with steps verified clear of the wall |
+| Large token with the target one cell beyond its nearest occupied cell | 5 units from that cell | 10 units from the anchor |
+
+The new and existing cases run in separate headless JVMs. Class-init traces
+exclude the application, client, server, frame and renderer in both runs.
+The original 64 detached cases passed again, with 46 routes and 18 expected
+unavailable outcomes. The 16 adaptive versus broad-window comparisons and
+the safety and reachability groups passed. These fixtures cover mixed MBL
+and VBL with the policy off, on, then off, stacked terrain, coordinate
+bounds, route continuity and unavailable results. The existing
+[Drann Quays results](#connected-gm-desktop-validation) remain the connected
+movement reference. This increment
+reran the screenshot-derived synthetic cases and did not reopen the
+campaign or replay the earlier numeric capture.
+
+### Integration proposal at the investigation checkpoint
+
+Use the PR's preparation boundary as a design reference and reuse the
+generated pinned square walker for a separate unrestricted leg. Keep the
+macro's native token resolution, per-cell minimum, pixel conversion and
+output conversion. Feed only inputs required to reproduce the pinned
+unrestricted search and bounds. Review bounded failures explicitly before
+deciding how to map native zero-cost fallback versus Headless work limits.
+Keep the restricted movement endpoint and its cache, footprint and history
+contract intact. Leave hex and isometric console measurement guarded until
+each has pinned desktop parity evidence. Before enabling square-grid
+measurement, compare the full pinned and Headless macros on isolated maps,
+including a distinct active-map scale, policy and explicit metric, same-cell,
+negative and pixel destinations, rounding, overlays and bounded failures.
+
+The current native `getDistance()` closed-form branch, `getTokens()` range
+filtering and gridless or `NO_GRID` `getDistanceToXY()` remain independent of
+this proposal. The existing movement preview, reachability, and bounded
+single-leg `move_token` already benefit from the detached walker. Native
+ruler or additional waypoint callers would require their own parity
+qualification.
+
+## Unrestricted coordinate measurement integration
+
+The native MTScript function keeps its original argument parsing, source
+token resolution and return formatting. The Headless branch resolves the
+exact owning zone, expands the native occupied cells and converts pixel
+destinations with that zone's grid. It passes the independent start cells
+to `CoordinateMeasurement`, which reuses the pinned walker's
+`setWaypoints` and `getDistance` per leg. The walker retains its default
+footprint and unrestricted neighbor evaluation, and the measurement takes
+the minimum of the converted leg costs.
+
+Square and isometric maps use the generated pinned square walker.
+Each hex orientation uses its corresponding pinned walker and neighbor
+table, generated through the same provenance-checked build. The
+installed MapTool JAR continues to supply the stock walkers. Square and
+isometric maps use the explicit metric when supplied, local preferences
+on a personal or detached map, and server policy in a connected session.
+The pin ignores the metric argument for hex grids. Source map units and
+rounding apply to each leg. Cell-unit output divides by the current
+map's scale, even when an existing token context belongs to another map.
+
+The measurement prepares the native wall, mask and terrain inputs for
+the stock search envelope. MBL and policy-selected VBL participate in
+that preparation. Movement restrictions are disabled on the leg, so
+these inputs do not block moves or adjust step costs. Measurement uses
+the stock search envelope directly. The adaptive restricted-preview
+window is suited to a different query and could change tie-breaking on
+hex legs. The shared budget limits an expression to 20,000 expansions,
+five seconds of cooperative execution and 64 starting cells within
+the existing inclusive ±2,048 cell limit. Native exhaustion retains
+zero distance. Work limits, cancellation and timeout produce a parser
+error, so a partially measured footprint does not yield a misleading
+minimum. Native topology preparation can complete an individual
+geometry call before the next cooperative check.
+
+The isolated regression exercises the actual pinned neighbor costs
+and the production Headless measurement on all four square metrics,
+MBL and all VBL mask types, blocking terrain, a wall detour and a large
+footprint. Additional cases verify isometric and both hex walkers,
+rounding, coordinate bounds, cancellation and the exhausted-leg
+fallback. The production console fixture exercises the same macro
+through the owner and Java adapter. The different-scale expression
+starts with native token context, selects another map and retrieves a
+cell-unit result from the original token. This preserves the native
+map-scoped explicit token lookup. Class initialization checks verify
+that the frame and renderer are absent from both test paths. The console
+returned 10, 15, 20 and 20 map units on the square fixture, 15 on
+isometric and 5 on each hex orientation. The different-scale case
+returned 1.5 using 15 source map units and 10 units per cell on the
+current map. The Java child acknowledged shutdown and exited with code 0.
+Local evidence is in
+`artifacts/native-coordinate-measurement-662bd9372cb643eb93792fc0037ca520`
+and `artifacts/isolated-pathfinding/52d4c308c16241f29ae4777cfa332d36`.
+
+The original movement preview and movement history paths retain their
+existing contracts. The 64 detached routes, 16 adaptive comparisons,
+safety, reachability, preview IPC and token movement regressions remain
+the coverage for those operations. Existing Drann Quays results remain
+[historical movement evidence](#connected-gm-desktop-validation).
+The original campaign was not reopened for this increment. A full
+stock Desktop macro run and player-view fog-envelope parity remain
+outside the observed comparison.
+
 ## Remaining limits
 
 The restricted GM preview excludes fog. It requires native A* and a snapped,

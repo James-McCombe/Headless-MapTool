@@ -1,0 +1,819 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Headless MapTool native function index",
+  "$defs": {
+    "release": {
+      "type": "object",
+      "properties": {
+        "mapToolVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceRevision": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{40}$"
+        },
+        "productionJarSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$"
+        }
+      },
+      "required": [
+        "mapToolVersion",
+        "sourceRevision",
+        "productionJarSha256"
+      ],
+      "additionalProperties": false
+    },
+    "registration": {
+      "type": "object",
+      "properties": {
+        "javaClass": {
+          "type": "string",
+          "minLength": 1
+        },
+        "jarEntry": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "enum": [
+            "maptool",
+            "dicelib",
+            "parser_default"
+          ]
+        },
+        "registrationEntryPoint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "registeredAliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "effectiveAliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "deterministic": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "argumentPolicy": {
+          "type": "object",
+          "properties": {
+            "minimum": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "maximum": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "unboundedMaximum": {
+              "type": "boolean"
+            },
+            "scope": {
+              "enum": [
+                "registration_object"
+              ]
+            },
+            "rawMaximum": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": -1
+            }
+          },
+          "required": [
+            "minimum",
+            "maximum",
+            "unboundedMaximum",
+            "scope",
+            "rawMaximum"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "javaClass",
+        "jarEntry",
+        "source",
+        "type",
+        "registrationEntryPoint",
+        "registeredAliases",
+        "effectiveAliases",
+        "deterministic",
+        "argumentPolicy"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "type": "object",
+      "properties": {
+        "syntax": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "return": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "syntax",
+        "arguments",
+        "return"
+      ],
+      "additionalProperties": false
+    },
+    "documentation": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "enum": [
+            "captured",
+            "missing",
+            "unavailable",
+            "unsupported_title",
+            "not_requested"
+          ]
+        },
+        "capturedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revision": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "revisionTimestamp": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revisionUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "snapshot": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mediaType": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "redirectFrom": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parsingStatus": {
+          "enum": [
+            "template",
+            "headings",
+            "raw_only",
+            "unavailable"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "syntax": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parameters": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "returns": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "examples": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notesAndWarnings": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "versionChanges": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "introducedVersionClaim": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "title",
+        "status",
+        "capturedAt",
+        "revision",
+        "revisionTimestamp",
+        "revisionUrl",
+        "snapshot",
+        "sha256",
+        "mediaType",
+        "redirectFrom",
+        "categories",
+        "error",
+        "parsingStatus",
+        "description",
+        "syntax",
+        "parameters",
+        "returns",
+        "examples",
+        "notesAndWarnings",
+        "versionChanges",
+        "introducedVersionClaim"
+      ],
+      "additionalProperties": false
+    },
+    "validation": {
+      "type": "object",
+      "properties": {
+        "test": {
+          "type": "string",
+          "minLength": 1
+        },
+        "case": {
+          "type": "string",
+          "minLength": 1
+        },
+        "forms": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "enum": [
+            "passed",
+            "failed",
+            "blocked",
+            "skipped"
+          ]
+        },
+        "evidenceKind": {
+          "enum": [
+            "reused_runtime",
+            "runtime",
+            "source_only"
+          ]
+        }
+      },
+      "required": [
+        "test",
+        "case",
+        "forms",
+        "result",
+        "evidenceKind"
+      ],
+      "additionalProperties": false
+    },
+    "fixture": {
+      "type": "object",
+      "properties": {
+        "mapToolVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceRevision": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{40}$"
+        },
+        "productionJarSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$"
+        },
+        "fixture": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fixtureVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headlessArtifactSha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "artifact": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "mapToolVersion",
+        "sourceRevision",
+        "productionJarSha256",
+        "fixture",
+        "fixtureVersion",
+        "headlessArtifactSha256",
+        "evidence",
+        "artifact"
+      ],
+      "additionalProperties": false
+    },
+    "function": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "canonicalName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verifiedSynonyms": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "kind": {
+          "enum": [
+            "identifier",
+            "operator"
+          ]
+        },
+        "batch": {
+          "type": "string",
+          "pattern": "^(?:[A-Z]|#)$"
+        },
+        "registrationIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "effectiveRegistrationId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "category": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nativeSignatures": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/signature"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "documentation": {
+          "$ref": "#/$defs/documentation"
+        },
+        "introducedVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "introducedVersionEvidence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "firstValidatedVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lastValidatedVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "validationHistory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/validation"
+          }
+        },
+        "headless": {
+          "type": "object",
+          "properties": {
+            "classification": {
+              "enum": [
+                "unverified",
+                "works_natively",
+                "qualified_headless",
+                "enabled_by_shared_fix",
+                "partial",
+                "requires_context",
+                "requires_setup",
+                "requires_graphical_presentation",
+                "known_failure",
+                "deferred"
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "graphicalDependencies": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "executionContext": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "potentialSideEffects": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "classification",
+            "reason",
+            "graphicalDependencies",
+            "executionContext",
+            "potentialSideEffects"
+          ],
+          "additionalProperties": false
+        },
+        "sharedDependencies": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "name",
+        "canonicalName",
+        "verifiedSynonyms",
+        "kind",
+        "batch",
+        "registrationIds",
+        "effectiveRegistrationId",
+        "category",
+        "nativeSignatures",
+        "documentation",
+        "introducedVersion",
+        "introducedVersionEvidence",
+        "firstValidatedVersion",
+        "lastValidatedVersion",
+        "validationHistory",
+        "headless"
+      ],
+      "additionalProperties": false
+    },
+    "comparison": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "capturedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "captured",
+            "incomplete"
+          ]
+        },
+        "categoryPages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "directNameMatches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "additionalRedirectTargets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "categoryOnlyByName": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "registryOnlyByName": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "url",
+        "capturedAt",
+        "status",
+        "categoryPages",
+        "directNameMatches",
+        "additionalRedirectTargets",
+        "categoryOnlyByName",
+        "registryOnlyByName"
+      ],
+      "additionalProperties": true
+    }
+  },
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "release": {
+      "$ref": "#/$defs/release"
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "effectiveLookupNames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "identifierNames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "operatorNames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "registrationObjects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "implementationClasses": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "semanticFunctionCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "historicalMapToolAliases": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "historicalMapToolClasses": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mapToolAliases": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "historicalMapToolClassMatch": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "effectiveLookupNames",
+        "identifierNames",
+        "operatorNames",
+        "registrationObjects",
+        "implementationClasses",
+        "semanticFunctionCount",
+        "historicalMapToolAliases",
+        "historicalMapToolClasses",
+        "mapToolAliases",
+        "historicalMapToolClassMatch"
+      ],
+      "additionalProperties": false
+    },
+    "dynamicSources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entryPoint": {
+            "type": "string",
+            "minLength": 1
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "context": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "type",
+          "entryPoint",
+          "count",
+          "context"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "registrations": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/registration"
+      }
+    },
+    "functions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/function"
+      }
+    },
+    "testFixtures": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/fixture"
+      }
+    },
+    "wikiComparison": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/comparison"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "release",
+    "counts",
+    "dynamicSources",
+    "registrations",
+    "functions",
+    "testFixtures",
+    "wikiComparison"
+  ],
+  "additionalProperties": false
+}

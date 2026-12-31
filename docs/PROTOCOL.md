@@ -53,8 +53,10 @@ bundled texture validation and EDT installation as `create_campaign`.
 
 The opt-in profile emits `application_startup` events after native
 services initialize. Their data includes `startupProfile: blank-campaign`
-and `campaignState`. The sequence is `Pending`, `Creating`, then the
-existing `campaign_initialized` event, then `ready` with
+and `campaignState`. `Pending`, `Creating` and `Stopping` carry
+`state: ApplicationStarting`. `Failed` and `Cancelled` carry
+`state: ApplicationFailed`. On success the existing `campaign_initialized`
+event precedes `ready` with
 `campaignState: Installed`, `mapLoadState: Loaded` and
 `personalSessionState: Established`. A `player_connected` event reports
 the native local GM when its roster entry is applied. The final startup
@@ -97,10 +99,149 @@ running, cleanup releases it only after the EDT returns. The supervisor
 still owns any hard process deadline. Read process exit separately from
 the shutdown acknowledgement.
 
-With `--mode application` alone the services-only protocol above
-applies. The same RuntimeOwner readiness check accepts the opt-in profile
-after Java has published `ready`. Overall desktop-equivalent readiness
-remains a separate milestone.
+With `--mode application` alone the services-only protocol above applies.
+[RuntimeOwner](../../Maptool%20MCP/src/MapTool.RuntimeOwner/README.md)
+accepts controllers during startup and answers status from the latest
+startup phase. It admits campaign commands after Java's existing `ready`
+event, which establishes the appropriate readiness boundary for the
+selected profile.
+
+The application IPC operation `execute_native_line` accepts two string
+parameters, `mode` and `text`, and requires a live local session. In
+`expression` mode Java wraps the input in a native `[r: ...]`. In `line`
+mode Java passes the text to MapTool's `parseLine` as supplied. The
+application EDT runs the same native typed-chat parser used by desktop
+chat. The reply's `value` is the processed string, including an empty
+string for hidden-only output or an uncaught abort or return. Parser
+failures return `native_function_failed` with the native message.
+Explicit native messages and state effects still use their native paths.
+The concurrent runtime owner requires an operate session for this IPC.
+Within a native console line, the shared token update sender uses the
+live authenticated MapTool client and resolves the unique owning map
+of the exact token. The native sender applies the update locally and
+sends the existing map- and token-addressed delta. Functions retain
+their native argument, trust and permission checks. Updates that
+require unavailable sight support or light-cache invalidation fail
+before the model changes. A successful response reports local
+execution. The protocol supplies no separate server acknowledgment.
+[Shared update validation](STARTUP-RECONCILIATION.md#shared-native-token-update-transmission)
+
+MTScript `getTokenWidth()` and `getTokenHeight()` return the width and
+height, respectively, of the native token image bounds in zone pixels.
+The functions use exact token membership to find the owning map in
+Headless. For a token on an inactive map, supply the token and map
+arguments, for example `getTokenWidth(tokenId, mapName)`.
+
+`setTokenWidth()` and `setTokenHeight()` share MapTool's native XY
+scaling. Each uses the owning map's current bounds for the dimension
+the caller did not specify. The update disables snap-to-scale and
+retains snap-to-grid. [Dimension write validation](STARTUP-RECONCILIATION.md#native-token-width-and-height-updates)
+
+`getSize()`, `setSize()`, and `resetSize()` use the exact token's
+owning grid. Named sizes use the native footprint catalog. `free` and
+`native` disable snap-to-scale. Reset applies the owning grid's
+default footprint. Writes use the shared native token sender.
+
+`bringToFront()` and `sendToBack()` use the exact token's owning
+map to determine the new draw order. `setTokenDrawOrder()` supplies
+the native integer directly. All three apply the existing native
+`setZOrder` update and re-sort the owning map.
+
+`setBar()` and `setBarVisible()` use the native campaign bar catalog
+and the shared token-state update. A numeric value is stored as the
+bar's state. Showing the bar stores Boolean true. Hiding it removes
+the entry. [Token bar validation](STARTUP-RECONCILIATION.md#native-token-bar-updates)
+
+`setAllStates()` and `setState('ALL', …)` send one native bulk-state
+update for the target token. They set or clear the campaign-defined
+states while preserving bars and other entries outside that catalog.
+[Bulk-state validation](STARTUP-RECONCILIATION.md#native-bulk-token-states)
+
+`flipTokenX()`, `flipTokenY()`, and `flipTokenIso()` send one native
+toggle for the corresponding flag on the target token. The result
+reports the new flag value. [Flip validation](STARTUP-RECONCILIATION.md#native-token-flip-updates)
+
+`setPropertyType()` changes the token's property type while preserving
+raw overrides. `resetProperty()` removes the named raw override.
+Native evaluated reads can then use the configured default.
+[Property update validation](STARTUP-RECONCILIATION.md#native-token-property-type-and-reset)
+
+`setTokenShape()`, `setTokenLayoutProps()`, and
+`setTokenSnapToGrid()` use native token layout updates. Empty layout
+arguments retain the stored field. Setting snap-to-grid preserves
+the token's coordinates.
+[Layout validation](STARTUP-RECONCILIATION.md#native-token-layout-updates)
+
+`getTokenX()` and `getTokenY()` use the owning map's native image
+bounds for pixel coordinates and its grid conversion for cell coordinates.
+`getSize()` returns the owning grid's native footprint name or the
+existing empty result for a free-size token. `getTokenMap()` and
+`getTokenMapIDs()` enumerate the native maps containing the identifier.
+Occupied-cell details remain available through the existing native
+footprint query, with its existing limits and availability statuses.
+
+`getInitiativeList()` and `initiativeSize()` read the current map.
+The list retains native entry filtering, ordering, current index, and
+round. `getInitiativeHold()` uses the token's exact owning map and
+reads the first matching entry, as in desktop MapTool. The existing
+readers for the current initiative and per-token state remain available.
+
+The nine native drawing getters registered by `DrawingGetterFunctions`
+require a map name or GUID and a drawing GUID. For example,
+`getDrawingInfo(mapName, drawingId)` reads the drawing on that map
+regardless of the current selection. An empty or missing map argument
+does not select the active map. Native drawing lookup and return types
+are preserved, including the `Pen` returned by `getDrawingProperties()`.
+The setters and miscellaneous drawing functions use the same explicit
+map lookup. They retain native macro trust checks and Java drawing
+messages. Pen edits are local until `refreshDrawing(map, drawingId)`
+transmits them. `setDrawingOpacity()` sends the update itself.
+`setDrawingName()` updates the local drawing. The pinned server applies
+only the pen on drawing updates, so a rename is carried to the server
+when the drawing is redrawn by a native Undo/Draw operation.
+
+Native MTScript `setMapName`, `setMapDisplayName`, `setMapVisible`, and
+`setMapVision` use the existing Java map model and server messages.
+The name and display name setters address a map by name or GUID.
+Visibility accepts an explicit map and otherwise uses the current zone.
+Vision mode always addresses the current zone and accepts Off, Day, or
+Night. These settings retain native trust checks. Map selector button
+visibility remains a desktop operation.
+[Map metadata validation](STARTUP-RECONCILIATION.md#shared-native-map-metadata)
+
+Native MTScript `createMap(name[, config])` and `copyMap(source, name)`
+register maps through Java's `MapTool.addZone`. The source accepts an
+explicit native map name or GUID. Both normally add an inactive map.
+A sole empty Grasslands map is removed and the new map is activated
+after being sent to the server. Forced activation uses locally available
+assets and the native load events; the owner keeps the original request
+outstanding through load completion. Copying retains the native second
+send. A send failure can leave a local registration, which is reported
+with its map GUID. [Zone registration evidence](NATIVE-ZONE-REGISTRATION.md#implemented-windowless-registration)
+
+`get_tokens_function` remains a parameterless query for the fixed native
+`[r: getTokens()]` line. The attached console presents it as
+`getTokens()`, including for observe sessions. Native `getTokens`
+range and area conditions use the owning map's native token geometry.
+An explicit source token belongs to the filter map. When the source is
+omitted, the console uses the token in the MTScript execution context
+and reports the native missing-impersonation error if there is none.
+Range limits are inclusive. Area offsets are relative to the source
+anchor and use occupied cells on pathing grids and pixel bounds on
+gridless maps. The area `metric` field has no effect in the pinned parser.
+Renderer visibility and the separate impersonation filters retain
+their existing Headless limits.
+
+`getDistance()` measures two tokens on the same native map using the
+pinned grid metric and footprint rules. For square, isometric, and hex
+grids, `getDistanceToXY()` runs an unrestricted native A* leg from each
+occupied cell of the source token. It uses the minimum native rounded
+distance in the source map's units. A request for cell units divides by
+the currently selected map's units per cell, as Desktop does. The
+existing native center-distance branch applies on gridless maps and
+with `NO_GRID`. The Headless search has a shared budget across all legs
+and reports a native parser error if that budget is exceeded.
+[Measurement details](NATIVE-PATHFINDING.md#unrestricted-coordinate-measurement-integration)
 
 ### Campaign library preparation in application mode
 

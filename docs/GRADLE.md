@@ -17,8 +17,8 @@ and [notice](../gradle/wrapper/NOTICE) accompany them.
    app directory, or falls back to a repository JAR.
 2. Supply the [RPTools source ZIP at the pinned revision](https://github.com/RPTools/maptool/archive/0016acbddd8958a588caa0c8faaee862420251e9.zip)
    or a directory with `src/main/java` beneath it. A sparse tree or ZIP
-   containing just the 54 original files named by the [overlay](../src/MapTool.Headless.Java/native-stage-one.patch)
-   and two [walkers](../src/MapTool.Headless.Java/src/isolatedPathfinding/walker.patch)
+   containing just the 79 original files named by the [overlay](../src/MapTool.Headless.Java/native-stage-one.patch)
+   and the five pinned [walker sources](../src/MapTool.Headless.Java/src/isolatedPathfinding/walker.patch)
    is sufficient. ZIPs may have one enclosing directory. Neither upstream
    Gradle nor a MapTool checkout is required. Only selected entries are
    read. Normalized original source bytes are verified before patching.

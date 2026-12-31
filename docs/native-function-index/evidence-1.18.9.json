@@ -1,0 +1,5178 @@
+{
+  "getTokens": {
+    "nativeSignatures": [
+      {
+        "syntax": "getTokens()",
+        "arguments": [],
+        "return": "Delimited token GUID string; may be empty."
+      },
+      {
+        "syntax": "getTokens(delimiter)",
+        "arguments": [
+          "delimiter"
+        ],
+        "return": "Delimited token GUID string, or JSON array text for delimiter json."
+      },
+      {
+        "syntax": "getTokens(delimiter, conditions)",
+        "arguments": [
+          "delimiter",
+          "conditions"
+        ],
+        "return": "Delimited token GUID string, or JSON array for delimiter json."
+      }
+    ],
+    "context": "Trusted native macro. Conditions include setStates, unsetStates, npc, pc, propertyType, owned, selected, impersonated, current, visible, layer, mapName, range, area and light. Defaults and nested field details are recorded in the HM-03.6 parameter matrix.",
+    "sideEffects": "Reads native token state.",
+    "knownGraphicalDependencies": "Nonempty visible requires real Desktop viewport membership. Empty candidates short-circuit. Calculated sight and stored exposure use their own native operations.",
+    "sharedDependencies": [
+      "FindTokenFunctions.getTokenList()",
+      "TokenLightFunctions.hasLightSource()",
+      "NativeContext.selected()",
+      "ZoneViewModel.updateVisibleTokens()",
+      "ZoneRenderer.getVisibleTokens()",
+      "MapTool.getHeadlessImpersonatedToken()",
+      "NativeContext.headlessImpersonatedToken()",
+      "FindTokenFunctions.getFilterSource()",
+      "TokenLocationFunctions.getDistance()",
+      "TokenLocationFunctions.isTokenAtXY()",
+      "NativeContext.tokenZone()",
+      "Zone.getTokensFiltered()"
+    ],
+    "reason": "Native selection and impersonation cases are validated. Full visible-condition acceptance requires an actual viewport. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context. Fog mutation acceptance verifies the dedicated exposure aliases without adding an exposed condition. HM-03.6 qualifies the non-viewport contract and records the native Wiki differences, including the name-only light lookup and condition defaults. Rendered Desktop and authenticated Player acceptance are open. See docs/HM-03.md#hm-036-native-gettokens-integration-acceptance.",
+    "classification": "partial"
+  },
+  "setPropertyType": {
+    "nativeSignatures": [
+      {
+        "syntax": "setPropertyType(type)",
+        "arguments": [
+          "type"
+        ],
+        "return": "Empty string."
+      },
+      {
+        "syntax": "setPropertyType(type, tokenId)",
+        "arguments": [
+          "type",
+          "tokenId"
+        ],
+        "return": "Empty string."
+      },
+      {
+        "syntax": "setPropertyType(type, tokenId, mapName)",
+        "arguments": [
+          "type",
+          "tokenId",
+          "mapName"
+        ],
+        "return": "Empty string."
+      }
+    ],
+    "context": "Native token resolution with trust checks for explicit targets.",
+    "sideEffects": "Changes the native token property schema and sends the token update. Existing property overrides are preserved in the tested path."
+  },
+  "drawing": {
+    "context": "Trusted native macro and explicit map name or GUID. Drawing-ID arguments must refer to that map.",
+    "reads": {
+      "getDrawingLayer": [
+        "drawingId",
+        "Layer name"
+      ],
+      "getDrawingOpacity": [
+        "drawingId",
+        "Numeric opacity"
+      ],
+      "getDrawingProperties": [
+        "drawingId",
+        "Native Pen"
+      ],
+      "getPenColor": [
+        "drawingId",
+        "Paint string"
+      ],
+      "getFillColor": [
+        "drawingId",
+        "Paint string"
+      ],
+      "getDrawingEraser": [
+        "drawingId",
+        "Numeric boolean"
+      ],
+      "getPenWidth": [
+        "drawingId",
+        "Numeric pen width"
+      ],
+      "getLineCap": [
+        "drawingId",
+        "Numeric boolean"
+      ],
+      "getDrawingInfo": [
+        "drawingId",
+        "JSON object"
+      ],
+      "findDrawings": [
+        "drawingName[, delimiter]",
+        "Delimited drawing IDs or JSON array"
+      ],
+      "movedOverDrawing": [
+        "drawingId, path",
+        "JSON array of crossing segment endpoints"
+      ]
+    },
+    "writes": {
+      "setDrawingLayer": [
+        "drawingId, layer",
+        "Layer name",
+        "Changes layer locally and resends the drawing."
+      ],
+      "setDrawingOpacity": [
+        "drawingId, opacity",
+        "Empty string",
+        "Changes pen opacity and sends a drawing update."
+      ],
+      "setDrawingProperties": [
+        "drawingId, pen",
+        "Empty string",
+        "Copies a native Pen from the parser context into the local drawing."
+      ],
+      "setPenColor": [
+        "drawingId, paint",
+        "Empty string",
+        "Changes the local foreground paint and mode."
+      ],
+      "setFillColor": [
+        "drawingId, paint",
+        "Empty string",
+        "Changes the local background paint and mode."
+      ],
+      "setDrawingEraser": [
+        "drawingId, eraser",
+        "Empty string",
+        "Changes the local eraser flag."
+      ],
+      "setPenWidth": [
+        "drawingId, width",
+        "Empty string",
+        "Changes the local pen width."
+      ],
+      "setLineCap": [
+        "drawingId, squareCap",
+        "Empty string",
+        "Changes the local pen cap flag."
+      ],
+      "setDrawingName": [
+        "drawingId, name",
+        "Empty string",
+        "Changes the local name. A subsequent native redraw transmits the name."
+      ],
+      "refreshDrawing": [
+        "drawingId",
+        "Empty string",
+        "Transmits the pen. The pinned server applies the pen only."
+      ],
+      "bringDrawingToFront": [
+        "drawingId",
+        "Empty string",
+        "Reorders locally and sends native Undo/Draw messages."
+      ],
+      "sendDrawingToBack": [
+        "drawingId",
+        "Empty string",
+        "Reorders locally and resends the map's drawings."
+      ],
+      "removeDrawing": [
+        "drawingId",
+        "Empty string",
+        "Sends native Undo to remove the addressed drawing."
+      ]
+    },
+    "desktopPresentation": [
+      "setDrawingLayer",
+      "setDrawingOpacity",
+      "setDrawingName",
+      "refreshDrawing",
+      "bringDrawingToFront",
+      "sendDrawingToBack"
+    ]
+  },
+  "verifiedSynonyms": {
+    "abs": [
+      "absolutevalue"
+    ]
+  },
+  "validation": {
+    "native-application-info": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --application-info",
+      "fixtureVersion": "sha256:711C6A29E657F4B3390B7361E9477AA806495CD65F65CEE446B7F64BB30169BE",
+      "headlessArtifactSha256": "447EA0E8A2DA20ABF881526296D0325E65A1C9A57712E165D797DCB9C5C72626",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#native-application-and-overlay-readbacks",
+      "artifact": "artifacts/native-application-info-39ab250deab94a859744ce253bb5ccaa/application-info.json",
+      "aliases": [
+        "getInfo",
+        "isOverlayRegistered",
+        "isOverlayVisible",
+        "isOverlayLocked",
+        "getOverlayProperties",
+        "setOverlayVisible",
+        "isFrameVisible",
+        "setCurrentMap"
+      ],
+      "forms": {
+        "getInfo": [
+          "map and zone on visible and hidden maps",
+          "client metadata and inactive map library and image inventories",
+          "public visible-map fields and trusted-only client fields",
+          "native hidden-map and invalid-type rejection",
+          "existing campaign, server, functions and debug branches"
+        ],
+        "isOverlayRegistered": [
+          "absent name reports 0"
+        ],
+        "isOverlayVisible": [
+          "absent overlay reports 0"
+        ],
+        "isOverlayLocked": [
+          "absent overlay reports 0"
+        ],
+        "getOverlayProperties": [
+          "empty string for absent name",
+          "empty JSON array for wildcard",
+          "reserved name rejected"
+        ],
+        "setOverlayVisible": [
+          "expected rejection because there is no desktop overlay to change"
+        ],
+        "isFrameVisible": [
+          "existing absent frame reports 0"
+        ],
+        "setCurrentMap": [
+          "existing active map selection changes the native information returned"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-application-info-map-regression": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --map-metadata",
+      "fixtureVersion": "sha256:711C6A29E657F4B3390B7361E9477AA806495CD65F65CEE446B7F64BB30169BE",
+      "headlessArtifactSha256": "447EA0E8A2DA20ABF881526296D0325E65A1C9A57712E165D797DCB9C5C72626",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#native-application-and-overlay-readbacks",
+      "artifact": "artifacts/native-map-metadata-info-regression-4e38602ddf9d4fcda25c6962183166b4/map-metadata.json",
+      "aliases": [
+        "setMapName",
+        "setMapDisplayName",
+        "setMapVisible",
+        "setMapVision",
+        "getMapVisible",
+        "getMapDisplayName",
+        "getMapName",
+        "getCurrentMapID",
+        "getMapVision",
+        "getVisibleMapIDs",
+        "setCurrentMap",
+        "setMapSelectButton"
+      ],
+      "forms": {
+        "setMapName": [
+          "existing map metadata regression"
+        ],
+        "setMapDisplayName": [
+          "explicit GUID",
+          "same-display-name no-op"
+        ],
+        "setMapVisible": [
+          "explicit inactive map",
+          "omitted current map"
+        ],
+        "setMapVision": [
+          "night",
+          "off",
+          "day",
+          "invalid mode rejected"
+        ],
+        "getMapVisible": [
+          "existing map metadata regression"
+        ],
+        "getMapDisplayName": [
+          "existing map metadata regression"
+        ],
+        "getMapName": [
+          "existing map metadata regression"
+        ],
+        "getCurrentMapID": [
+          "existing map metadata regression"
+        ],
+        "getMapVision": [
+          "existing map metadata regression"
+        ],
+        "getVisibleMapIDs": [
+          "existing map metadata regression"
+        ],
+        "setCurrentMap": [
+          "existing map metadata regression"
+        ],
+        "setMapSelectButton": [
+          "Headless graphical interaction rejected"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-mtscript-token-motion": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --token-movement",
+      "fixtureVersion": "sha256:2AFBF9270627BAF5B25B0521FF2DAAC3AABA561894F0B77AE55F3DD3FD74FB2C",
+      "headlessArtifactSha256": "B9A08FB8F84878DA95066909ADE5372C84353451E81E6226961CE3592420E8F0",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#native-mtscript-token-position-updates",
+      "artifact": "artifacts/native-token-movement-182868063d6846bb91271e11ee7e4ecd/token-movement.json",
+      "aliases": [
+        "moveToken",
+        "getLastPath",
+        "switchToken",
+        "setCurrentMap"
+      ],
+      "forms": {
+        "moveToken": [
+          "cell movement on square, horizontal hex and isometric grids",
+          "multi-cell square footprint and inactive owning map",
+          "default gridless pixel and explicit grid-aligned pixel movement",
+          "native setXY at sender, personal server and in-memory peer",
+          "existing history and previous coordinate semantics",
+          "trusted GM, rejected untrusted Player, invalid input and ambiguous ownership",
+          "controlled failure after local position application and before the send"
+        ],
+        "getLastPath": [
+          "prior path remains readable after a native setXY update"
+        ],
+        "switchToken": [
+          "native resolver token survives a change of active map"
+        ],
+        "setCurrentMap": [
+          "changes active map without changing ownership of the macro token"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-mtscript-motion-lifecycle-regression": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --token-lifecycle",
+      "fixtureVersion": "sha256:2AFBF9270627BAF5B25B0521FF2DAAC3AABA561894F0B77AE55F3DD3FD74FB2C",
+      "headlessArtifactSha256": "B9A08FB8F84878DA95066909ADE5372C84353451E81E6226961CE3592420E8F0",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#native-mtscript-token-position-updates",
+      "artifact": "artifacts/native-token-lifecycle-move-regression-8c5ade8424614f50b7b6285e3340cf9c/token-lifecycle.json",
+      "aliases": [
+        "createToken",
+        "createTokens",
+        "copyToken",
+        "removeToken"
+      ],
+      "forms": {
+        "createToken": [
+          "native image asset and cell placement on the active map",
+          "untrusted macro denied"
+        ],
+        "createTokens": [
+          "two items with pixel and cell placement",
+          "later invalid item leaves first item in both models",
+          "untrusted macro denied"
+        ],
+        "copyToken": [
+          "single copy from inactive map GUID and two copies from inactive map name",
+          "native properties, image, destination coordinates and distinct exposure key",
+          "ambiguous GUID and untrusted macro denied"
+        ],
+        "removeToken": [
+          "exact inactive owning map with same-name active map token preserved",
+          "unknown token, ambiguous GUID and untrusted macro denied"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-mtscript-motion-history-regression": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --movement-history",
+      "fixtureVersion": "sha256:2AFBF9270627BAF5B25B0521FF2DAAC3AABA561894F0B77AE55F3DD3FD74FB2C",
+      "headlessArtifactSha256": "B9A08FB8F84878DA95066909ADE5372C84353451E81E6226961CE3592420E8F0",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#native-mtscript-token-position-updates",
+      "artifact": "artifacts/native-movement-history-move-regression-fc651a58530c43239eb8768487f11e15/movement-history.json",
+      "aliases": [
+        "getLastPath",
+        "movedOverToken",
+        "movedOverPoints",
+        "getMoveCount",
+        "switchToken",
+        "setCurrentMap",
+        "getCurrentMapID"
+      ],
+      "forms": {
+        "getLastPath": [
+          "pixel and cell coordinates with a native cancellation flag",
+          "unsnapped and empty path",
+          "inactive owning map and ambiguous GUID rejection",
+          "missing token context and invalid argument"
+        ],
+        "movedOverToken": [
+          "recorded and explicit paths",
+          "native pixel segment endpoints for unsnapped intersection",
+          "same-name target resolved on the inactive owning map",
+          "unknown target and untrusted macro rejected"
+        ],
+        "movedOverPoints": [
+          "recorded and explicit paths",
+          "untrusted macro rejected"
+        ],
+        "getMoveCount": [
+          "zero, one and two arguments",
+          "snapped metrics, native recorded terrain and fractions",
+          "unsnapped distance and absent movement",
+          "inactive owning map"
+        ],
+        "switchToken": [
+          "existing trusted same-line token context retained after switching the active map"
+        ],
+        "setCurrentMap": [
+          "same-line switch from History map to Grasslands and native model read"
+        ],
+        "getCurrentMapID": [
+          "map ID read succeeds after the batch. The fixture separately verifies active Grasslands."
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-token-lifecycle": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --token-lifecycle",
+      "fixtureVersion": "sha256:BFBD284A05774752FD04754AE1F480F891DB43692438A366A27A5EB8379FA35E",
+      "headlessArtifactSha256": "6C38E3FB7F2396CFE1D49525B4346269D16CAB926801B0B3A7BED65AC952B785",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#native-token-creation-copying-and-removal",
+      "artifact": "artifacts/native-token-lifecycle-27a90d63aecc4be9a947e4aed766c1a6/token-lifecycle.json",
+      "aliases": [
+        "createToken",
+        "createTokens",
+        "copyToken",
+        "removeToken",
+        "moveToken"
+      ],
+      "forms": {
+        "createToken": [
+          "native image asset and cell placement on the active map",
+          "untrusted macro denied"
+        ],
+        "createTokens": [
+          "two items with pixel and cell placement",
+          "later invalid item leaves first item in both models",
+          "untrusted macro denied"
+        ],
+        "copyToken": [
+          "single copy from inactive map GUID and two copies from inactive map name",
+          "native properties, image, destination coordinates and distinct exposure key",
+          "ambiguous GUID and untrusted macro denied"
+        ],
+        "removeToken": [
+          "exact inactive owning map with same-name active map token preserved",
+          "unknown token, ambiguous GUID and untrusted macro denied"
+        ],
+        "moveToken": [
+          "expected failure before mutation for both cell and pixel input"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-drawing-presentation": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --drawing-presentation",
+      "fixtureVersion": "sha256:C51EB94DF7F53E31E3FB78FE382FA17D9B1CE6DE011A8866D19D0F1F65ED5990",
+      "headlessArtifactSha256": "30E23886810AE0F129BC431993E0F19A23AC3915BB50B0739D9591FF343B681B",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#native-shape-publication-and-label-state",
+      "artifact": "artifacts/native-drawing-presentation-ac8f779d58a74ce89d69270bf585584a/drawing-presentation.json",
+      "aliases": [
+        "shape.draw",
+        "showTextLabels",
+        "hideTextLabels",
+        "getTextLabelStatus",
+        "shape.create",
+        "shape.list",
+        "getDrawingLayer"
+      ],
+      "forms": {
+        "shape.draw": [
+          "inactive map by name with default pen",
+          "inactive map by GUID with explicit pen and delimiter",
+          "server and client IDs, shape bounds, layer and pen agree",
+          "invalid shape and map leave state unchanged"
+        ],
+        "showTextLabels": [
+          "native label state set in a fixture Player context"
+        ],
+        "hideTextLabels": [
+          "native label state set in the local GM context"
+        ],
+        "getTextLabelStatus": [
+          "native show and hide state read and original flag restored"
+        ],
+        "shape.create": [
+          "cached rectangle and ellipse"
+        ],
+        "shape.list": [
+          "native cached shape names as JSON"
+        ],
+        "getDrawingLayer": [
+          "native drawing readback on the inactive map"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-drawing-presentation-regression": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --drawing-batch",
+      "fixtureVersion": "sha256:C51EB94DF7F53E31E3FB78FE382FA17D9B1CE6DE011A8866D19D0F1F65ED5990",
+      "headlessArtifactSha256": "30E23886810AE0F129BC431993E0F19A23AC3915BB50B0739D9591FF343B681B",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#native-shape-publication-and-label-state",
+      "artifact": "artifacts/native-drawing-regression-ab2ff4f703764c0a9ad2e979d94c3edf/drawing-batch.json",
+      "aliases": [
+        "getDrawingLayer",
+        "getDrawingOpacity",
+        "getDrawingProperties",
+        "getPenColor",
+        "getFillColor",
+        "getDrawingEraser",
+        "getPenWidth",
+        "getLineCap",
+        "getDrawingInfo",
+        "findDrawings",
+        "movedOverDrawing",
+        "setDrawingLayer",
+        "setDrawingOpacity",
+        "setDrawingProperties",
+        "setPenColor",
+        "setFillColor",
+        "setDrawingEraser",
+        "setPenWidth",
+        "setLineCap",
+        "setDrawingName",
+        "refreshDrawing",
+        "bringDrawingToFront",
+        "sendDrawingToBack",
+        "removeDrawing"
+      ],
+      "evidenceKind": "runtime"
+    },
+    "drawing-batch": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --drawing-batch",
+      "fixtureVersion": "sha256:BD5AE807FE1D6713DCD62A0755111463D1F5BD387B420AB763274A3BF5D7BBE5",
+      "headlessArtifactSha256": "BFB5D4F2FD879592AE37214F88FFE2857E90873C004E3B1D668A838821A54A10",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#shared-native-drawing-dependencies",
+      "artifact": "artifacts/native-drawing-batch-51f0192665fc4c908a045efb116796de/drawing-batch.json"
+    },
+    "token-layout-regression": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --get-tokens",
+      "fixtureVersion": null,
+      "headlessArtifactSha256": "87F2748ED7FB36A961DDF095131A7AD1ECBADDF736F7A0A7266AF38CFE18E980",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#native-token-layout-updates",
+      "artifact": "artifacts/native-token-layout-d9d73c64b46e41a9acbabdfdbcb0b0f0/native-get-tokens.json",
+      "aliases": [
+        "setProperty",
+        "setPropertyType",
+        "resetProperty",
+        "setSpeechName",
+        "setGMName",
+        "setState",
+        "setAllStates",
+        "setBar",
+        "setBarVisible",
+        "setSize",
+        "resetSize",
+        "setTokenWidth",
+        "setTokenHeight",
+        "bringToFront",
+        "sendToBack",
+        "setTokenDrawOrder",
+        "flipTokenX",
+        "flipTokenY",
+        "flipTokenIso",
+        "setTokenShape",
+        "setTokenLayoutProps",
+        "setTokenSnapToGrid"
+      ],
+      "forms": {
+        "setState": [
+          "single state",
+          "ALL selector"
+        ]
+      }
+    },
+    "console-getTokens": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --get-tokens",
+      "fixtureVersion": null,
+      "headlessArtifactSha256": "67B413F0E0D638452D2D8B68E00B31AB8C12132E63F0625A030E33DC67D285F9",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#native-console-line-execution",
+      "artifact": null,
+      "aliases": [
+        "getTokens"
+      ]
+    },
+    "map-metadata-batch": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --map-metadata",
+      "fixtureVersion": "sha256:491A8C7E177E88D63705F3B23A78BBC37BBCF42C75E72F1A62988BBC772AA25C",
+      "headlessArtifactSha256": "DF3E3EC6FCA1888CB555F4A7BE390288D17AD6FE7B7F1AD90615A5D533A309DA",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#shared-native-map-metadata",
+      "artifact": "artifacts/native-map-metadata-3c0fe11a051b490aa0cbeab30ac52a15/map-metadata.json",
+      "aliases": [
+        "setMapName",
+        "setMapDisplayName",
+        "setMapVisible",
+        "setMapVision",
+        "getMapVisible",
+        "getMapDisplayName",
+        "getMapName",
+        "getCurrentMapID",
+        "getMapVision",
+        "getVisibleMapIDs",
+        "setCurrentMap",
+        "setMapSelectButton"
+      ],
+      "forms": {
+        "setMapVisible": [
+          "explicit inactive map",
+          "omitted current map"
+        ],
+        "setMapVision": [
+          "night",
+          "off",
+          "day",
+          "invalid mode rejected"
+        ],
+        "setMapDisplayName": [
+          "explicit GUID",
+          "same-display-name no-op"
+        ],
+        "setMapSelectButton": [
+          "Headless graphical interaction rejected"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "offline-map-rename-regression": {
+      "fixture": "Test-NativeOfflineMapRename.py",
+      "fixtureVersion": "sha256:79EF6BF5C7DB5C5D976BF2B3E823873E073183C3C4D8B842848B71844F39FD2E",
+      "headlessArtifactSha256": "DF3E3EC6FCA1888CB555F4A7BE390288D17AD6FE7B7F1AD90615A5D533A309DA",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#shared-native-map-metadata",
+      "artifact": "artifacts/native-map-rename-regression-0ba7c2a33ddc4216a1641f10b5b35cb2",
+      "aliases": [
+        "setMapName",
+        "setMapVisible",
+        "setMapDisplayName",
+        "setMapVision"
+      ],
+      "forms": {
+        "setMapName": [
+          "by-guid",
+          "missing-rename-grant"
+        ],
+        "setMapVisible": [
+          "offline visibility rejected before mutation"
+        ],
+        "setMapDisplayName": [
+          "offline display-name write rejected before mutation"
+        ],
+        "setMapVision": [
+          "offline vision write rejected"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-movement-history": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --movement-history",
+      "fixtureVersion": "sha256:A4D0CD5D458DED9AF9C394D0F30AB290067A9EFACF58FBE02518D3454FF00317",
+      "headlessArtifactSha256": "B455279567565E2F5BED5AAA52D4905EFCFD1A569E807154FB6DD453F0488CE8",
+      "evidence": "docs/STARTUP-RECONCILIATION.md#shared-native-movement-history",
+      "artifact": "artifacts/native-movement-history-039f9e099f2547c78899084be87e4bcd/movement-history.json",
+      "aliases": [
+        "getLastPath",
+        "movedOverToken",
+        "movedOverPoints",
+        "getMoveCount",
+        "switchToken",
+        "setCurrentMap",
+        "getCurrentMapID"
+      ],
+      "forms": {
+        "getLastPath": [
+          "pixel and cell coordinates with a native cancellation flag",
+          "unsnapped and empty path",
+          "inactive owning map and ambiguous GUID rejection",
+          "missing token context and invalid argument"
+        ],
+        "movedOverToken": [
+          "recorded and explicit paths",
+          "native pixel segment endpoints for unsnapped intersection",
+          "same-name target resolved on the inactive owning map",
+          "unknown target and untrusted macro rejected"
+        ],
+        "movedOverPoints": [
+          "recorded and explicit paths",
+          "untrusted macro rejected"
+        ],
+        "getMoveCount": [
+          "zero, one and two arguments",
+          "snapped metrics, native recorded terrain and fractions",
+          "unsnapped distance and absent movement",
+          "inactive owning map"
+        ],
+        "switchToken": [
+          "existing trusted same-line token context retained after switching the active map"
+        ],
+        "setCurrentMap": [
+          "same-line switch from History map to Grasslands and native model read"
+        ],
+        "getCurrentMapID": [
+          "map ID read succeeds after the batch. The fixture separately verifies active Grasslands."
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-zone-registration": {
+      "fixture": "MapTool.NativeSupervisor.Tests/startup.py --zone-registration",
+      "fixtureVersion": "sha256:F45DEEAC771BF0856619D0BE7108DC0A83074C8324AB2224A091696F20AD2F47",
+      "headlessArtifactSha256": "8237ED93B03669FCB2AEF7838DBB47AE5DC5B2898829574D37DAA49A00E719A3",
+      "evidence": "docs/NATIVE-ZONE-REGISTRATION.md#implemented-windowless-registration",
+      "artifact": "artifacts/native-zone-registration-7ea8d83f71d944c0b26c0658674e13cb/zone-registration.json",
+      "aliases": [
+        "createMap",
+        "copyMap"
+      ],
+      "forms": {
+        "createMap": [
+          "sole-empty-Grasslands activation",
+          "configured inactive map",
+          "missing active asset and untrusted commands rejected"
+        ],
+        "copyMap": [
+          "inactive source by GUID",
+          "native fog and copied light",
+          "initiative remapped in the zone snapshot without a preceding initiative packet",
+          "two server puts",
+          "unknown source and untrusted commands rejected"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-1-fog-exposure": {
+      "fixture": "Gradle fogExposureCompatibility / NativeFogExposureTests",
+      "fixtureVersion": "sha256:E2EA94BF6E042D2762C0B0D6024462BC4F6937949ED152001E1C400BC03043B2",
+      "headlessArtifactSha256": "0F8E4F31E5D6A5B5D6D7D10C55E31B3B5AD6A7A7F5E6DC5EE9F48CA358B6509E",
+      "evidence": "docs/HM-03.md#hm-031-native-perspective-and-exposure-readback",
+      "artifact": "artifacts/hm03-1-validation.log",
+      "aliases": [
+        "getExposedTokens",
+        "getExposedTokenNames",
+        "selectTokens"
+      ],
+      "forms": {
+        "getExposedTokens": [
+          "default delimiter",
+          "custom delimiter",
+          "JSON",
+          "GM and Player native contexts",
+          "hidden map denied"
+        ],
+        "getExposedTokenNames": [
+          "default delimiter",
+          "custom delimiter",
+          "JSON",
+          "GM and Player native contexts",
+          "hidden map denied"
+        ],
+        "selectTokens": [
+          "delimited replacement under individual fog",
+          "ineligible append rejected"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-2-zoneview": {
+      "fixture": "Gradle zoneViewCompatibility / NativeZoneViewTests",
+      "fixtureVersion": "sha256:21E46F7963270CC9DB6CFE035C6F547D9B806707C12BDBA391F8F2AAB69E93E0",
+      "headlessArtifactSha256": "1F667F9183D40BCE95BB39F704691AEB760C82C421CB39D9E78FCD13B6E5CA3A",
+      "evidence": "docs/HM-03.md#hm-032-native-zoneview-calculation-access",
+      "artifact": "artifacts/hm03-2-validation.log",
+      "aliases": [
+        "canSeeToken",
+        "isVisible",
+        "getIllumination"
+      ],
+      "forms": {
+        "canSeeToken": [
+          "implicit viewer",
+          "explicit viewer",
+          "explicit inactive map",
+          "ordered corner/center samples",
+          "VBL and owner-only rejection"
+        ],
+        "isVisible": [
+          "implicit viewer",
+          "trusted explicit viewer",
+          "VBL",
+          "native short and long sight",
+          "current map identity"
+        ],
+        "getIllumination": [
+          "current map",
+          "inactive map",
+          "JSON null",
+          "empty array",
+          "explicit token array",
+          "overlapping light and darkness",
+          "Player perspective"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-2-runtime-owner": {
+      "fixture": "RuntimeOwner console on a guarded disposable personal GM runtime",
+      "fixtureVersion": "sha256:AE18E2BE3C9288CA7829264692D6E40FDCC7481E66BB0D2C8FD273F59BE91672",
+      "headlessArtifactSha256": "1F667F9183D40BCE95BB39F704691AEB760C82C421CB39D9E78FCD13B6E5CA3A",
+      "evidence": "docs/HM-03.md#hm-032-native-zoneview-calculation-access",
+      "artifact": "artifacts/hm03-2-owner-final/console.log",
+      "aliases": [
+        "canSeeToken",
+        "isVisible",
+        "getIllumination"
+      ],
+      "forms": {
+        "isVisible": [
+          "explicit sightless viewer returns 0"
+        ],
+        "canSeeToken": [
+          "sightless viewer returns empty array"
+        ],
+        "getIllumination": [
+          "current map without assigned light returns 0"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-3-owner": {
+      "fixture": "RuntimeOwner console isolated personal campaign",
+      "fixtureVersion": "sha256:6B21A11120D8EA0B36B5E21E1564B7AB0D5CDADD43E8313C05EF87294A76B6FF",
+      "headlessArtifactSha256": "98C26510BBDF97FED01A56CEDC79F908861A1D0CDECDB1948135F0ED10A641EB",
+      "evidence": "docs/HM-03.md#hm-033-native-cache-invalidation",
+      "artifact": "artifacts/hm03-3-owner-pass/console.log",
+      "aliases": [
+        "setHasSight",
+        "setSightType",
+        "setLight",
+        "clearLights",
+        "moveToken",
+        "setMapVision",
+        "isVisible",
+        "canSeeToken"
+      ],
+      "forms": {
+        "setHasSight": [
+          "false removes sight",
+          "true restores sight"
+        ],
+        "setSightType": [
+          "native short range definition read back"
+        ],
+        "setLight": [
+          "D20 assignment",
+          "inactive map removal and reassignment"
+        ],
+        "clearLights": [
+          "inactive map clearing read back"
+        ],
+        "moveToken": [
+          "lit cell move and new native sight"
+        ],
+        "setMapVision": [
+          "DAY followed by NIGHT"
+        ],
+        "isVisible": [
+          "sight toggle and NIGHT fresh reads"
+        ],
+        "canSeeToken": [
+          "lit position and inactive-map assignment changes"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-3-native-events": {
+      "fixture": "Gradle zoneViewCompatibility / NativeZoneViewTests",
+      "fixtureVersion": "sha256:D75870A20DC4FA838C68F22C73152A5B7D7C425EF0FF316F5228AD9CADB74ECD",
+      "headlessArtifactSha256": "98C26510BBDF97FED01A56CEDC79F908861A1D0CDECDB1948135F0ED10A641EB",
+      "evidence": "docs/HM-03.md#hm-033-native-cache-invalidation",
+      "artifact": "artifacts/hm03-3-validation.log",
+      "aliases": [
+        "isVisible",
+        "canSeeToken",
+        "getIllumination",
+        "setSightType"
+      ],
+      "forms": {
+        "isVisible": [
+          "packaged parser regression"
+        ],
+        "canSeeToken": [
+          "inactive vision mode, native wall add and remove, short and long sight"
+        ],
+        "getIllumination": [
+          "inactive light definition removal and replacement under same ID"
+        ],
+        "setSightType": [
+          "inbound native token delta updates sight range"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-4-owner": {
+      "fixture": "RuntimeOwner native console with isolated GM",
+      "fixtureVersion": "sha256:31206F06989F83C218726C2AF9334B58C362FE4E2E3F3C73B7AC8A765BB6262C",
+      "headlessArtifactSha256": "2BAE1567FBA25C8C8876D6C5ED5AC2C72E455259F689D9470EA7447902AF04DF",
+      "evidence": "docs/HM-03.md#hm-034-native-viewport-and-impersonation-context",
+      "artifact": "artifacts/hm03-4-owner-final/console.log",
+      "aliases": [
+        "impersonate",
+        "hasImpersonated",
+        "getImpersonatedName",
+        "getTokens",
+        "getTokenNames",
+        "switchToken"
+      ],
+      "forms": {
+        "impersonate": [
+          "named token and clear"
+        ],
+        "hasImpersonated": [
+          "present, inactive and cleared"
+        ],
+        "getImpersonatedName": [
+          "current and global forms"
+        ],
+        "getTokens": [
+          "impersonated JSON IDs",
+          "visible explicitly rejected"
+        ],
+        "getTokenNames": [
+          "active and inactive impersonated match"
+        ],
+        "switchToken": [
+          "line-local resolver, global identity unchanged"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-4-native": {
+      "fixture": "Gradle identityCompatibility / NativeIdentityTests",
+      "fixtureVersion": "sha256:B4A47F824787C52ECADA18CA1C6AF3BC46A65E23FE1AC2FB79AB4420E4301B47",
+      "headlessArtifactSha256": "2BAE1567FBA25C8C8876D6C5ED5AC2C72E455259F689D9470EA7447902AF04DF",
+      "evidence": "docs/HM-03.md#hm-034-native-viewport-and-impersonation-context",
+      "artifact": "artifacts/hm03-4-validation.log",
+      "aliases": [
+        "impersonate",
+        "hasImpersonated",
+        "getImpersonated",
+        "getImpersonatedName",
+        "getTokenNames",
+        "getVisibleTokens",
+        "getVisibleTokenNames"
+      ],
+      "forms": {
+        "impersonate": [
+          "trusted explicit, owned implicit, clear, untrusted denial"
+        ],
+        "hasImpersonated": [
+          "GM, isolated Player, no resolver"
+        ],
+        "getImpersonated": [
+          "native GUID for current identity"
+        ],
+        "getImpersonatedName": [
+          "global name and stale token cleared"
+        ],
+        "getTokenNames": [
+          "identity, current, selected, map, state, ownership, layer, property type, range and area"
+        ],
+        "getVisibleTokens": [
+          "unavailable without viewport"
+        ],
+        "getVisibleTokenNames": [
+          "unavailable without viewport"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-5-owner": {
+      "fixture": "RuntimeOwner existing console with isolated GM",
+      "fixtureVersion": "sha256:D3A80D27A46366BB76A402C386E2035A1438392661147B5ADE6F665F5BC853A7",
+      "headlessArtifactSha256": "F7B598178E143694F10C3145DC47CA5A0BACD1F9A8F88844C01A3BE569B80334",
+      "evidence": "docs/HM-03.md#hm-035-native-fog-writes-and-exposure",
+      "artifact": "artifacts/hm03-5-owner-final/console.log",
+      "aliases": [
+        "exposeFOW",
+        "exposePCOnlyArea",
+        "exposeAllOwnedArea",
+        "restoreFoW",
+        "toggleFoW",
+        "exposeFogAtWaypoints",
+        "moveToken",
+        "copyMap",
+        "getExposedTokenNames"
+      ],
+      "forms": {
+        "exposeFOW": [
+          "token list and JSON arguments add history"
+        ],
+        "exposePCOnlyArea": [
+          "native console dispatch"
+        ],
+        "exposeAllOwnedArea": [
+          "native console dispatch"
+        ],
+        "restoreFoW": [
+          "source cleared while copied map retains exploration"
+        ],
+        "toggleFoW": [
+          "native console dispatch"
+        ],
+        "exposeFogAtWaypoints": [
+          "native console dispatch"
+        ],
+        "moveToken": [
+          "coordinate mutation leaves exploration history unchanged"
+        ],
+        "copyMap": [
+          "copied global history survives source restoration"
+        ],
+        "getExposedTokenNames": [
+          "empty, additive history, retention after sight loss and independent copy"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-5-personal": {
+      "fixture": "Gradle fogSessionCompatibility / NativeFogSessionTests",
+      "fixtureVersion": "sha256:4D59EBB4FEF4437249DD95D1D5D290B9F58EFE4256D92AAEFF150865135CBBE2",
+      "headlessArtifactSha256": "F7B598178E143694F10C3145DC47CA5A0BACD1F9A8F88844C01A3BE569B80334",
+      "evidence": "docs/HM-03.md#hm-035-native-fog-writes-and-exposure",
+      "artifact": "artifacts/hm03-5-validation.log",
+      "aliases": [
+        "exposeFOW",
+        "exposePCOnlyArea",
+        "restoreFoW"
+      ],
+      "forms": {
+        "exposeFOW": [
+          "personal server exposure append and history isolation"
+        ],
+        "exposePCOnlyArea": [
+          "ordered global clear, exposure-key metadata updates, per-PC reveal, preserved NPC history"
+        ],
+        "restoreFoW": [
+          "matching client and server extent removal"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-5a-policy": {
+      "fixture": "Guarded NativeFogSessionTests against the existing packaged runtime",
+      "fixtureVersion": "sha256:DBBEE5E8A10B95920C46528C214A4E00EA23485A51324A23F7130CB4E5CA0897",
+      "headlessArtifactSha256": "F7B598178E143694F10C3145DC47CA5A0BACD1F9A8F88844C01A3BE569B80334",
+      "evidence": "docs/HM-03.md#hm-035a-native-server-exposure-policy-and-campaign-persistence",
+      "artifact": "artifacts/hm03-5a-policy/run.log",
+      "aliases": [
+        "exposeFOW",
+        "moveToken"
+      ],
+      "forms": {
+        "exposeFOW": [
+          "GM unowned NPC; Player owned PC with reveal enabled; Player denial with reveal disabled or strict ownership mismatch; one native message per successful explicit reveal"
+        ],
+        "moveToken": [
+          "grid-coordinate move with auto reveal enabled; one native setXY and no exposure or history change"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-5b-policy": {
+      "fixture": "Gradle fogSessionCompatibility / NativeFogSessionTests",
+      "fixtureVersion": "sha256:C1C3D1016E6629A2C778BD8BCE3B47ED688D14BC37AC2A6447F6139BF3893EE8",
+      "headlessArtifactSha256": "4938C78C011F3C9A3FE9E9D5FC02EB402778D9DE6C5BE448D0A54EE017329689",
+      "evidence": "docs/HM-03.md#hm-035b-native-policy-handler-and-fog-route-disposition",
+      "artifact": "artifacts/hm03-5b/fog-policy-audit/run.log",
+      "aliases": [
+        "setMoveLock",
+        "exposeFOW",
+        "moveToken",
+        "exposePCOnlyArea",
+        "restoreFoW"
+      ],
+      "forms": {
+        "setMoveLock": [
+          "setMoveLock(1) through native Java console boundary; policy message and client/server lock state"
+        ],
+        "exposeFOW": [
+          "native server policy update followed by GM and simulated Player permission, ownership, and history checks"
+        ],
+        "moveToken": [
+          "native grid-coordinate move with server and client auto reveal enabled; one setXY and preserved histories"
+        ],
+        "exposePCOnlyArea": [
+          "personal server ordered native reset and PC reveal with preserved NPC history"
+        ],
+        "restoreFoW": [
+          "personal-server global and individual history clear"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-6-parameters": {
+      "fixture": "NativeGetTokensTests, isolated native parser against the packaged adapter",
+      "fixtureVersion": "sha256:2EFC8D3E3FF84A101EA6630C6C7F83CC42F9C8F55F369DED9148733C57B06F4C",
+      "headlessArtifactSha256": "4938C78C011F3C9A3FE9E9D5FC02EB402778D9DE6C5BE448D0A54EE017329689",
+      "evidence": "docs/HM-03.md#hm-036-native-gettokens-integration-acceptance",
+      "artifact": "artifacts/hm03-6-parameters/run.log",
+      "aliases": [
+        "getTokens",
+        "getTokenNames"
+      ],
+      "forms": {
+        "getTokens": [
+          "signatures: no arguments, delimiter, delimiter with conditions; ordered GUID/name values, comma/custom/empty delimiters, exact lowercase json, empty/single/multiple, malformed/arity/trust",
+          "setStates/unsetStates: scalar or array; Boolean, decimal zero/nonzero, missing, case-sensitive; combined with pc/npc",
+          "pc/npc/selected/impersonated/current/visible: shared Boolean conversion; selection, persistent identity and line-local resolver kept distinct; empty viewport candidate short-circuits and nonempty viewport reports unavailable",
+          "owned: self/1, notself/0, others, any, none, single, multiple, byall, notbyall, named arrays; empty/invalid modes and isolated GM/Player",
+          "propertyType: exact scalar/array; layer: TOKEN/GM/HIDDEN/OBJECT/BACKGROUND, conditions default TOKEN+GM; mapName: exact name defaulting to current, missing/GUID/hidden map coverage",
+          "range: token name/ID or identity/resolver; distancePerCell true; from/upto inclusive integer bounds; metric supports four WalkerMetric values and NO_GRID; source excluded; footprint and grid branches",
+          "area: token name/ID or identity/resolver; offsets array of relative x/y; metric parsed and unused; extra keys ignored; occupied-cell and gridless image bounds",
+          "light: scalar true/false/1/0 or object value (true), name/category (wildcard); named/category tests, hidden emitter, assignments; pinned wildcard searches first campaign category",
+          "exposed and other unknown keys ignored; combinations cover states/classification, ownership/propertyType, map/layer, selection/identity, range/area, range/light and ownership/range/layer"
+        ],
+        "getTokenNames": [
+          "signatures: no arguments, delimiter, delimiter with conditions; ordered GUID/name values, comma/custom/empty delimiters, exact lowercase json, empty/single/multiple, malformed/arity/trust",
+          "setStates/unsetStates: scalar or array; Boolean, decimal zero/nonzero, missing, case-sensitive; combined with pc/npc",
+          "pc/npc/selected/impersonated/current/visible: shared Boolean conversion; selection, persistent identity and line-local resolver kept distinct; empty viewport candidate short-circuits and nonempty viewport reports unavailable",
+          "owned: self/1, notself/0, others, any, none, single, multiple, byall, notbyall, named arrays; empty/invalid modes and isolated GM/Player",
+          "propertyType: exact scalar/array; layer: TOKEN/GM/HIDDEN/OBJECT/BACKGROUND, conditions default TOKEN+GM; mapName: exact name defaulting to current, missing/GUID/hidden map coverage",
+          "range: token name/ID or identity/resolver; distancePerCell true; from/upto inclusive integer bounds; metric supports four WalkerMetric values and NO_GRID; source excluded; footprint and grid branches",
+          "area: token name/ID or identity/resolver; offsets array of relative x/y; metric parsed and unused; extra keys ignored; occupied-cell and gridless image bounds",
+          "light: scalar true/false/1/0 or object value (true), name/category (wildcard); named/category tests, hidden emitter, assignments; pinned wildcard searches first campaign category",
+          "exposed and other unknown keys ignored; combinations cover states/classification, ownership/propertyType, map/layer, selection/identity, range/area, range/light and ownership/range/layer"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "hm-03-6-owner": {
+      "fixture": "RuntimeOwner console, disposable native personal GM session",
+      "fixtureVersion": "sha256:F03A5AD9310ECE8EB5F99AB53FD000014B798033DAC4C6B032BF6EB7135649BC",
+      "headlessArtifactSha256": "4938C78C011F3C9A3FE9E9D5FC02EB402778D9DE6C5BE448D0A54EE017329689",
+      "evidence": "docs/HM-03.md#hm-036-native-gettokens-integration-acceptance",
+      "artifact": "artifacts/hm03-6-owner-run/console.log",
+      "aliases": [
+        "getTokens",
+        "getTokenNames"
+      ],
+      "forms": {
+        "getTokens": [
+          "JSON GUIDs and empty visible short circuit"
+        ],
+        "getTokenNames": [
+          "JSON names, inclusive range, two area offsets, identity/current intersection and ignored exposed"
+        ]
+      },
+      "evidenceKind": "runtime"
+    }
+  },
+  "functions": {
+    "getInfo": {
+      "nativeSignatures": [
+        {
+          "syntax": "getInfo(type)",
+          "arguments": [
+            "type"
+          ],
+          "return": "A native JSON object for the requested information type."
+        }
+      ],
+      "context": "Native campaign and client context. Individual information types apply their existing trust checks.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "FunctionUtil.getZoneFromParam()",
+        "NativeContext.zones()",
+        "NativePresentation.desktopOverlayPanel()",
+        "MapToolSysInfoProvider.getSysInfoJSON()",
+        "Zone.getVisionType()",
+        "Zone.hasFog()",
+        "Campaign.getLightSources()",
+        "Campaign.getSightTypes()"
+      ],
+      "classification": "partial",
+      "reason": "Map, zone, client, campaign, server, functions and debug forms passed. The debug fixture uses field checks from GetInfoFunctionTest.debugInfo. See docs/STARTUP-RECONCILIATION.md#native-application-and-overlay-readbacks. HM-03 source review only. LightSyntaxTest, AuraSyntaxTest and newer SyntaxLocaleIndependenceTest cover definitions only. NativeVisionTests cover stored facts. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Desktop owns full-screen state and live frame, dialog and overlay objects. The theme form reads Swing defaults and remains unverified."
+    },
+    "isOverlayRegistered": {
+      "nativeSignatures": [
+        {
+          "syntax": "isOverlayRegistered(name)",
+          "arguments": [
+            "name"
+          ],
+          "return": "Numeric 1 when registered or 0 when absent."
+        }
+      ],
+      "context": "Native query of a named overlay. Internal names are reserved. Controlled offline callbacks retain their rules.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "NativePresentation.desktopOverlayPanel()",
+        "HTMLOverlayPanel.getOverlay()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified on the windowless production console. See docs/STARTUP-RECONCILIATION.md#native-application-and-overlay-readbacks.",
+      "knownGraphicalDependencies": "A desktop overlay panel is required for actual overlay objects."
+    },
+    "isOverlayVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "isOverlayVisible(name)",
+          "arguments": [
+            "name"
+          ],
+          "return": "Numeric 1 when visible or 0 when absent or hidden."
+        }
+      ],
+      "context": "Native query of a named overlay. Internal names are reserved. Controlled offline callbacks retain their rules.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "NativePresentation.desktopOverlayPanel()",
+        "HTMLOverlayPanel.getOverlay()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified on the windowless production console. See docs/STARTUP-RECONCILIATION.md#native-application-and-overlay-readbacks.",
+      "knownGraphicalDependencies": "A desktop overlay panel is required for actual overlay objects."
+    },
+    "isOverlayLocked": {
+      "nativeSignatures": [
+        {
+          "syntax": "isOverlayLocked(name)",
+          "arguments": [
+            "name"
+          ],
+          "return": "Numeric 1 when locked or 0 when absent or unlocked."
+        }
+      ],
+      "context": "Native query of a named overlay. Internal names are reserved. Controlled offline callbacks retain their rules.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "NativePresentation.desktopOverlayPanel()",
+        "HTMLOverlayPanel.getOverlay()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified on the windowless production console. See docs/STARTUP-RECONCILIATION.md#native-application-and-overlay-readbacks.",
+      "knownGraphicalDependencies": "A desktop overlay panel is required for actual overlay objects."
+    },
+    "getOverlayProperties": {
+      "nativeSignatures": [
+        {
+          "syntax": "getOverlayProperties(name)",
+          "arguments": [
+            "name"
+          ],
+          "return": "Native JSON object, wildcard JSON array, or an empty string for an absent name."
+        }
+      ],
+      "context": "Native query of a named overlay. Internal names are reserved. Controlled offline callbacks retain their rules.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "NativePresentation.desktopOverlayPanel()",
+        "HTMLOverlayPanel.getOverlay()",
+        "HTMLOverlayPanel.getOverlays()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified on the windowless production console. See docs/STARTUP-RECONCILIATION.md#native-application-and-overlay-readbacks.",
+      "knownGraphicalDependencies": "A desktop overlay panel is required for actual overlay objects."
+    },
+    "isFrameVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "isFrameVisible(name)",
+          "arguments": [
+            "name"
+          ],
+          "return": "Numeric 1 when visible or 0 otherwise."
+        }
+      ],
+      "context": "Ordinary native macro. Internal names are reserved.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "HTMLFrameFactory.isVisible()"
+      ],
+      "classification": "qualified_headless",
+      "reason": "Existing missing-frame read passed. See docs/STARTUP-RECONCILIATION.md#native-application-and-overlay-readbacks.",
+      "knownGraphicalDependencies": "Live frame visibility requires a desktop frame."
+    },
+    "setOverlayVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "setOverlayVisible(name, visible)",
+          "arguments": [
+            "name",
+            "visible"
+          ],
+          "return": "Empty string on the desktop path."
+        }
+      ],
+      "context": "A native desktop overlay with an allowed name.",
+      "sideEffects": "Changes visibility of an existing native overlay on the desktop.",
+      "sharedDependencies": [
+        "HTMLOverlayPanel.getOverlay()",
+        "HTMLOverlayManager.setVisible()"
+      ],
+      "classification": "requires_graphical_presentation",
+      "reason": "The existing Headless rejection passed as a boundary check. See docs/STARTUP-RECONCILIATION.md#native-application-and-overlay-readbacks.",
+      "knownGraphicalDependencies": "Changing the state requires a desktop overlay."
+    },
+    "getVisibleTokens": {
+      "nativeSignatures": [
+        {
+          "syntax": "getVisibleTokens()",
+          "arguments": [],
+          "return": "Delimited token IDs or a JSON array."
+        },
+        {
+          "syntax": "getVisibleTokens(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": "Delimited token IDs or a JSON array."
+        }
+      ],
+      "context": "The active native map and the effective player view.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "FindTokenFunctions.getTokenList()",
+        "ZoneRenderer.getVisibleTokens()",
+        "ZoneViewModel.updateVisibleTokens()"
+      ],
+      "classification": "requires_graphical_presentation",
+      "reason": "Requires real desktop viewport or transform. Newer ScaleZoom and ZoneViewModelMarker JUnit scenarios are reference only. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "knownGraphicalDependencies": "Visible membership requires the real viewport."
+    },
+    "getVisibleTokenNames": {
+      "nativeSignatures": [
+        {
+          "syntax": "getVisibleTokenNames()",
+          "arguments": [],
+          "return": "Delimited token names or a JSON array."
+        },
+        {
+          "syntax": "getVisibleTokenNames(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": "Delimited token names or a JSON array."
+        }
+      ],
+      "context": "The active native map and the effective player view.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "FindTokenFunctions.getTokenList()",
+        "ZoneRenderer.getVisibleTokens()",
+        "ZoneViewModel.updateVisibleTokens()"
+      ],
+      "classification": "requires_graphical_presentation",
+      "reason": "Requires real desktop viewport or transform. Newer ScaleZoom and ZoneViewModelMarker JUnit scenarios are reference only. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "knownGraphicalDependencies": "Visible membership requires the real viewport."
+    },
+    "getExposedTokens": {
+      "nativeSignatures": [
+        {
+          "syntax": "getExposedTokens()",
+          "arguments": [],
+          "return": "Delimited token IDs or a JSON array."
+        },
+        {
+          "syntax": "getExposedTokens(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": "Delimited token IDs or a JSON array."
+        }
+      ],
+      "context": "The active native map and the effective player view.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "FindTokenFunctions.getTokenList()",
+        "Zone.isTokenVisible()",
+        "ZoneViewModel.makePlayerView()",
+        "NativeContext.playerView()",
+        "ServerPolicy.isUseIndividualFOW()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified in the isolated packaged-runtime fog fixture. Uses native per-zone selection and history. See docs/HM-03.md#hm-031-native-perspective-and-exposure-readback. HM-03.5 regression evidence is recorded in docs/HM-03.md#hm-035-native-fog-writes-and-exposure. HM-03.5A traces shared and individual policy. Full archive-backed readback remains unverified. See docs/HM-03.md#hm-035a-native-server-exposure-policy-and-campaign-persistence.",
+      "knownGraphicalDependencies": "Desktop retains the renderer view for individual fog. Headless uses the shared native view constructor, without a renderer or a ZoneView."
+    },
+    "getExposedTokenNames": {
+      "nativeSignatures": [
+        {
+          "syntax": "getExposedTokenNames()",
+          "arguments": [],
+          "return": "Delimited token names or a JSON array."
+        },
+        {
+          "syntax": "getExposedTokenNames(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": "Delimited token names or a JSON array."
+        }
+      ],
+      "context": "The active native map and the effective player view.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "FindTokenFunctions.getTokenList()",
+        "Zone.isTokenVisible()",
+        "ZoneViewModel.makePlayerView()",
+        "NativeContext.playerView()",
+        "ServerPolicy.isUseIndividualFOW()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified in the isolated packaged-runtime fog fixture. Uses native per-zone selection and history. See docs/HM-03.md#hm-031-native-perspective-and-exposure-readback. HM-03.5 regression evidence is recorded in docs/HM-03.md#hm-035-native-fog-writes-and-exposure. HM-03.5A traces shared and individual policy. Full archive-backed readback remains unverified. See docs/HM-03.md#hm-035a-native-server-exposure-policy-and-campaign-persistence.",
+      "knownGraphicalDependencies": "Desktop retains the renderer view for individual fog. Headless uses the shared native view constructor, without a renderer or a ZoneView."
+    },
+    "getTokenNames": {
+      "nativeSignatures": [
+        {
+          "syntax": "getTokenNames()",
+          "arguments": [],
+          "return": "Delimited token names or a JSON array."
+        },
+        {
+          "syntax": "getTokenNames(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": "Delimited token names or a JSON array."
+        },
+        {
+          "syntax": "getTokenNames(delimiter, conditions)",
+          "arguments": [
+            "delimiter",
+            "conditions"
+          ],
+          "return": "Delimited token names or a JSON array."
+        }
+      ],
+      "context": "Trusted native macro. Conditions include setStates, unsetStates, npc, pc, propertyType, owned, selected, impersonated, current, visible, layer, mapName, range, area and light. Defaults and nested field details are recorded in the HM-03.6 parameter matrix.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "FindTokenFunctions.getTokenList()",
+        "TokenLightFunctions.hasLightSource()",
+        "NativeContext.selected()",
+        "ZoneViewModel.updateVisibleTokens()",
+        "ZoneRenderer.getVisibleTokens()",
+        "MapTool.getHeadlessImpersonatedToken()",
+        "NativeContext.headlessImpersonatedToken()",
+        "FindTokenFunctions.getFilterSource()",
+        "TokenLocationFunctions.getDistance()",
+        "TokenLocationFunctions.isTokenAtXY()",
+        "NativeContext.tokenZone()",
+        "Zone.getTokensFiltered()"
+      ],
+      "classification": "partial",
+      "reason": "Native selection and impersonation cases are validated. Full visible-condition acceptance requires an actual viewport. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context. HM-03.6 qualifies the non-viewport contract and records the native Wiki differences, including the name-only light lookup and condition defaults. Rendered Desktop and authenticated Player acceptance are open. See docs/HM-03.md#hm-036-native-gettokens-integration-acceptance.",
+      "knownGraphicalDependencies": "Nonempty visible requires real Desktop viewport membership. Empty candidates short-circuit. Calculated sight and stored exposure use their own native operations."
+    },
+    "canSeeToken": {
+      "nativeSignatures": [
+        {
+          "syntax": "canSeeToken(target)",
+          "arguments": [
+            "target"
+          ],
+          "return": "Native JSON array of visible target samples."
+        },
+        {
+          "syntax": "canSeeToken(target, viewer)",
+          "arguments": [
+            "target",
+            "viewer"
+          ],
+          "return": "Native JSON array of visible target samples."
+        },
+        {
+          "syntax": "canSeeToken(target, viewer, map)",
+          "arguments": [
+            "target",
+            "viewer",
+            "map"
+          ],
+          "return": "Native JSON array of visible target samples."
+        }
+      ],
+      "context": "Effective native player view and resolved target map.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "TokenSightFunctions.childEvaluate()",
+        "ZoneView.getVisibleArea()",
+        "ZoneRenderer.getPlayerView()",
+        "ZoneViewModel.makePlayerView()",
+        "ZoneView.getIllumination(PlayerView)",
+        "FogUtil.calculateVisibility()",
+        "NativeContext.calculationView()",
+        "ZoneView.forCalculation()",
+        "NativeContext.playerView()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the packaged parser and RuntimeOwner. See docs/HM-03.md#hm-032-native-zoneview-calculation-access. Uses existing NativeVisionTests geometry scenarios. Pinned LightSyntaxTest, AuraSyntaxTest and WallTopologyConverterTest provide definition and persistence reference only. HM-03.3 qualifies fresh reads of changed native state. See docs/HM-03.md#hm-033-native-cache-invalidation.",
+      "knownGraphicalDependencies": "Desktop uses the renderer-owned view. Headless owns one unsubscribed native view per synchronous calculation."
+    },
+    "isVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "isVisible(x, y)",
+          "arguments": [
+            "x",
+            "y"
+          ],
+          "return": "Numeric 1 or 0."
+        },
+        {
+          "syntax": "isVisible(x, y, viewer)",
+          "arguments": [
+            "x",
+            "y",
+            "viewer"
+          ],
+          "return": "Numeric 1 or 0."
+        }
+      ],
+      "context": "Effective native player view and resolved target map.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "isVisibleFunction.childEvaluate()",
+        "ZoneView.getVisibleArea()",
+        "ZoneViewModel.makePlayerView()",
+        "ZoneView.getIllumination(PlayerView)",
+        "FogUtil.calculateVisibility()",
+        "NativeContext.calculationView()",
+        "ZoneView.forCalculation()",
+        "NativeContext.playerView()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the packaged parser and RuntimeOwner. See docs/HM-03.md#hm-032-native-zoneview-calculation-access. Uses existing NativeVisionTests geometry scenarios. Pinned LightSyntaxTest, AuraSyntaxTest and WallTopologyConverterTest provide definition and persistence reference only. HM-03.3 qualifies fresh reads of changed native state. See docs/HM-03.md#hm-033-native-cache-invalidation.",
+      "knownGraphicalDependencies": "Desktop uses the renderer-owned view. Headless owns one unsubscribed native view per synchronous calculation."
+    },
+    "getIllumination": {
+      "nativeSignatures": [
+        {
+          "syntax": "getIllumination(x, y)",
+          "arguments": [
+            "x",
+            "y"
+          ],
+          "return": "Signed native illumination value."
+        },
+        {
+          "syntax": "getIllumination(x, y, map)",
+          "arguments": [
+            "x",
+            "y",
+            "map"
+          ],
+          "return": "Signed native illumination value."
+        },
+        {
+          "syntax": "getIllumination(x, y, map, viewTokens)",
+          "arguments": [
+            "x",
+            "y",
+            "map",
+            "viewTokens"
+          ],
+          "return": "Signed native illumination value."
+        }
+      ],
+      "context": "Effective native player view and resolved target map.",
+      "sideEffects": "Reads existing native state.",
+      "sharedDependencies": [
+        "IlluminationFunctions.getPlayerView()",
+        "ZoneView.getDisjointObscuredLumensLevels()",
+        "ZoneViewModel.makePlayerView()",
+        "ZoneView.getIllumination(PlayerView)",
+        "FogUtil.calculateVisibility()",
+        "NativeContext.calculationView()",
+        "ZoneView.forCalculation()",
+        "NativeContext.playerView()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the packaged parser and RuntimeOwner. See docs/HM-03.md#hm-032-native-zoneview-calculation-access. Uses existing NativeVisionTests geometry scenarios. Pinned LightSyntaxTest, AuraSyntaxTest and WallTopologyConverterTest provide definition and persistence reference only. HM-03.3 qualifies fresh reads of changed native state. See docs/HM-03.md#hm-033-native-cache-invalidation.",
+      "knownGraphicalDependencies": "Desktop uses the renderer-owned view. Headless owns one unsubscribed native view per synchronous calculation."
+    },
+    "createToken": {
+      "nativeSignatures": [
+        {
+          "syntax": "createToken(properties)",
+          "arguments": [
+            "properties"
+          ],
+          "return": "Native token GUID."
+        }
+      ],
+      "context": "Trusted native macro in a campaign.",
+      "sideEffects": "Creates one native token on the active map.",
+      "sharedDependencies": [
+        "FunctionUtil.getZoneFromParam()",
+        "TokenCopyDeleteFunctions.setTokenValues()",
+        "TokenLocationFunctions.getZonePoint(Zone, ...)",
+        "ServerCommandClientImpl.putToken()",
+        "ZoneView.onTokensAdded()",
+        "ZoneView.onTokensRemoved()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#native-token-creation-copying-and-removal. HM-03 source review only. Native lifecycle evidence excludes calculated visibility. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Desktop retains its native renderer-based map lookup."
+    },
+    "createTokens": {
+      "nativeSignatures": [
+        {
+          "syntax": "createTokens(propertiesArray)",
+          "arguments": [
+            "propertiesArray"
+          ],
+          "return": "Native JSON array of token GUIDs."
+        }
+      ],
+      "context": "Trusted native macro in a campaign.",
+      "sideEffects": "Creates tokens on the active map in array order. Earlier items can persist if a later item fails.",
+      "sharedDependencies": [
+        "FunctionUtil.getZoneFromParam()",
+        "TokenCopyDeleteFunctions.setTokenValues()",
+        "TokenLocationFunctions.getZonePoint(Zone, ...)",
+        "ServerCommandClientImpl.putToken()",
+        "ZoneView.onTokensAdded()",
+        "ZoneView.onTokensRemoved()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#native-token-creation-copying-and-removal. HM-03 source review only. Native lifecycle evidence excludes calculated visibility. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Desktop retains its native renderer-based map lookup."
+    },
+    "copyToken": {
+      "nativeSignatures": [
+        {
+          "syntax": "copyToken(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": "Native token GUID for one copy, otherwise a JSON array of GUIDs."
+        },
+        {
+          "syntax": "copyToken(token, count)",
+          "arguments": [
+            "token",
+            "count"
+          ],
+          "return": "Native token GUID for one copy, otherwise a JSON array of GUIDs."
+        },
+        {
+          "syntax": "copyToken(token, count, sourceMap)",
+          "arguments": [
+            "token",
+            "count",
+            "sourceMap"
+          ],
+          "return": "Native token GUID for one copy, otherwise a JSON array of GUIDs."
+        },
+        {
+          "syntax": "copyToken(token, count, sourceMap, updates)",
+          "arguments": [
+            "token",
+            "count",
+            "sourceMap",
+            "updates"
+          ],
+          "return": "Native token GUID for one copy, otherwise a JSON array of GUIDs."
+        }
+      ],
+      "context": "Trusted native macro in a campaign.",
+      "sideEffects": "Copies the source token to the active destination map.",
+      "sharedDependencies": [
+        "NativeContext.tokenZone()",
+        "Token(Token)",
+        "FunctionUtil.getZoneFromParam()",
+        "TokenCopyDeleteFunctions.setTokenValues()",
+        "TokenLocationFunctions.getZonePoint(Zone, ...)",
+        "ServerCommandClientImpl.putToken()",
+        "ZoneView.onTokensAdded()",
+        "ZoneView.onTokensRemoved()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#native-token-creation-copying-and-removal. HM-03 source review only. Native lifecycle evidence excludes calculated visibility. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Desktop retains its native renderer-based map lookup."
+    },
+    "removeToken": {
+      "nativeSignatures": [
+        {
+          "syntax": "removeToken(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": "Native deletion description."
+        },
+        {
+          "syntax": "removeToken(token, map)",
+          "arguments": [
+            "token",
+            "map"
+          ],
+          "return": "Native deletion description."
+        }
+      ],
+      "context": "Trusted native macro in a campaign.",
+      "sideEffects": "Removes the token from its owning map and sends the native removal message.",
+      "sharedDependencies": [
+        "NativeContext.tokenZone()",
+        "ServerCommandClientImpl.removeToken()",
+        "ZoneView.onTokensAdded()",
+        "ZoneView.onTokensRemoved()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#native-token-creation-copying-and-removal. HM-03 source review only. Native lifecycle evidence excludes calculated visibility. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Desktop retains its native renderer-based map lookup."
+    },
+    "moveToken": {
+      "nativeSignatures": [
+        {
+          "syntax": "moveToken(x, y)",
+          "arguments": [
+            "x",
+            "y"
+          ],
+          "return": "Empty string."
+        },
+        {
+          "syntax": "moveToken(x, y, useDistance)",
+          "arguments": [
+            "x",
+            "y",
+            "useDistance"
+          ],
+          "return": "Empty string."
+        },
+        {
+          "syntax": "moveToken(x, y, useDistance, token)",
+          "arguments": [
+            "x",
+            "y",
+            "useDistance",
+            "token"
+          ],
+          "return": "Empty string."
+        }
+      ],
+      "context": "Trusted native macro with a resolvable target token.",
+      "sideEffects": "Updates native token position and previous coordinates and sends the existing setXY property message. Retains the existing path.",
+      "sharedDependencies": [
+        "NativeContext.tokenZone()",
+        "TokenLocationFunctions.getZonePoint(Zone, ...)",
+        "TokenLocationFunctions.getTokenPixelLocationOffset()",
+        "Token.getImageBounds(Zone)",
+        "ServerCommandClientImpl.updateTokenProperty()",
+        "Token.updateProperty()",
+        "Token.requiresLightRefresh()",
+        "NativeTokenDeltas.consoleTokenUpdateZone()",
+        "ZoneView.forCalculation()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Cell and pixel placement passed in the production console. Earlier renderer failures are retained as historical evidence. See docs/STARTUP-RECONCILIATION.md#native-mtscript-token-position-updates. HM-03 source review only. Unlit movement only. See docs/HM-03.md#test-reuse. HM-03.5 regression evidence is recorded in docs/HM-03.md#hm-035-native-fog-writes-and-exposure. HM-03.5A confirms the native coordinate update preserves fog history with Auto Reveal enabled. Desktop pointer movement invokes a separate gesture callback. See docs/HM-03.md#hm-035a-native-server-exposure-policy-and-campaign-persistence. HM-03.5B confirms direct coordinate movement still sends only setXY with active native auto-reveal policy. Fog-enabled controlled routing remains gated. See docs/HM-03.md#hm-035b-native-policy-handler-and-fog-route-disposition.",
+      "knownGraphicalDependencies": "Desktop retains its original map resolution. Interactive drag and camera behavior remain separate."
+    },
+    "shape.draw": {
+      "nativeSignatures": [
+        {
+          "syntax": "shape.draw(shape, map)",
+          "arguments": [
+            "shape",
+            "map"
+          ],
+          "return": "Native drawing GUID, or false for out-of-range or zero-sized shape bounds."
+        },
+        {
+          "syntax": "shape.draw(shape, map, pen)",
+          "arguments": [
+            "shape",
+            "map",
+            "pen"
+          ],
+          "return": "Native drawing GUID, or false for out-of-range or zero-sized shape bounds."
+        },
+        {
+          "syntax": "shape.draw(shape, map, pen, delimiter)",
+          "arguments": [
+            "shape",
+            "map",
+            "pen",
+            "delimiter"
+          ],
+          "return": "Native drawing GUID, or false for out-of-range or zero-sized shape bounds."
+        }
+      ],
+      "context": "A cached native shape and explicitly named campaign map. Uses the existing console admission and native drawing command.",
+      "sideEffects": "Publishes the shape and pen to the addressed map. The native server broadcasts the draw message before applying the drawing.",
+      "sharedDependencies": [
+        "FunctionUtil.getZoneFromParam()",
+        "FunctionUtil.experimentalWarning()",
+        "ServerCommandClientImpl.draw()",
+        "NativePresentation.refreshCurrentMap()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#native-shape-publication-and-label-state.",
+      "knownGraphicalDependencies": "Desktop repaint and the experimental warning decoration require desktop presentation."
+    },
+    "shape.create": {
+      "nativeSignatures": [
+        {
+          "syntax": "shape.create(name, layer, antialiasing, type, shapeArguments)",
+          "arguments": [
+            "name",
+            "layer",
+            "antialiasing",
+            "type",
+            "shapeArguments"
+          ],
+          "return": "Name of the cached native shape."
+        },
+        {
+          "syntax": "shape.create(name, layer, antialiasing, type, shapeArguments, optionalDelimiterOrTransforms)",
+          "arguments": [
+            "name",
+            "layer",
+            "antialiasing",
+            "type",
+            "shapeArguments",
+            "optionalDelimiterOrTransforms"
+          ],
+          "return": "Name of the cached native shape."
+        },
+        {
+          "syntax": "shape.create(name, layer, antialiasing, type, shapeArguments, delimiterOrTransforms, transformsOrDelimiter)",
+          "arguments": [
+            "name",
+            "layer",
+            "antialiasing",
+            "type",
+            "shapeArguments",
+            "delimiterOrTransforms",
+            "transformsOrDelimiter"
+          ],
+          "return": "Name of the cached native shape."
+        },
+        {
+          "syntax": "shape.create(name, layer, antialiasing, type, shapeArguments, shapeDelimiter, transforms, transformDelimiter)",
+          "arguments": [
+            "name",
+            "layer",
+            "antialiasing",
+            "type",
+            "shapeArguments",
+            "shapeDelimiter",
+            "transforms",
+            "transformDelimiter"
+          ],
+          "return": "Name of the cached native shape."
+        }
+      ],
+      "context": "Native shape cache.",
+      "sideEffects": "Creates or replaces a cache entry.",
+      "sharedDependencies": [
+        "ShapeFunctions.createShape()",
+        "ShapeDrawable"
+      ],
+      "classification": "qualified_headless",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#native-shape-publication-and-label-state."
+    },
+    "shape.list": {
+      "nativeSignatures": [
+        {
+          "syntax": "shape.list()",
+          "arguments": [],
+          "return": "Delimited native shape names, or a JSON array."
+        },
+        {
+          "syntax": "shape.list(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": "Delimited native shape names, or a JSON array."
+        }
+      ],
+      "context": "Native shape cache.",
+      "sideEffects": "Reads the shape cache.",
+      "sharedDependencies": [
+        "ShapeFunctions.shapeList()",
+        "FunctionUtil.delimitedResult()"
+      ],
+      "classification": "qualified_headless",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#native-shape-publication-and-label-state."
+    },
+    "getTextLabelStatus": {
+      "nativeSignatures": [
+        {
+          "syntax": "getTextLabelStatus()",
+          "arguments": [],
+          "return": "Native show or hide string."
+        }
+      ],
+      "context": "Local application state.",
+      "sideEffects": "Reads the native label flag.",
+      "sharedDependencies": [
+        "AppState.getShowTextLabels()"
+      ],
+      "classification": "qualified_headless",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#native-shape-publication-and-label-state."
+    },
+    "showTextLabels": {
+      "nativeSignatures": [
+        {
+          "syntax": "showTextLabels()",
+          "arguments": [],
+          "return": "Empty string."
+        }
+      ],
+      "context": "Local application state.",
+      "sideEffects": "Sets the local native display flag to show.",
+      "sharedDependencies": [
+        "AppState.setShowTextLabels()",
+        "NativePresentation.refreshCurrentMap()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#native-shape-publication-and-label-state.",
+      "knownGraphicalDependencies": "Drawing labels on a viewport requires the desktop renderer. The native flag is available to the console."
+    },
+    "hideTextLabels": {
+      "nativeSignatures": [
+        {
+          "syntax": "hideTextLabels()",
+          "arguments": [],
+          "return": "Empty string."
+        }
+      ],
+      "context": "Local application state.",
+      "sideEffects": "Sets the local native display flag to hide.",
+      "sharedDependencies": [
+        "AppState.setShowTextLabels()",
+        "NativePresentation.refreshCurrentMap()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#native-shape-publication-and-label-state.",
+      "knownGraphicalDependencies": "Drawing labels on a viewport requires the desktop renderer. The native flag is available to the console."
+    },
+    "getLastPath": {
+      "nativeSignatures": [
+        {
+          "syntax": "getLastPath()",
+          "arguments": [],
+          "return": "Native JSON array of points. A cancelled step can have fail=1."
+        },
+        {
+          "syntax": "getLastPath(usePixels)",
+          "arguments": [
+            "usePixels"
+          ],
+          "return": "Native JSON array of points. A cancelled step can have fail=1."
+        }
+      ],
+      "context": "Native token in macro context.",
+      "sideEffects": "Reads existing movement history and native map geometry.",
+      "sharedDependencies": [
+        "NativeContext.tokenZone()",
+        "Token.getLastPath()",
+        "TokenMoveFunctions.getLastPathList()",
+        "Grid.convert()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#shared-native-movement-history.",
+      "knownGraphicalDependencies": "Desktop uses the active renderer to obtain its zone. Headless uses the token's exact native owning zone."
+    },
+    "movedOverToken": {
+      "nativeSignatures": [
+        {
+          "syntax": "movedOverToken(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": "Native JSON array of crossing points or endpoints of intersecting unsnapped segments."
+        },
+        {
+          "syntax": "movedOverToken(token, path)",
+          "arguments": [
+            "token",
+            "path"
+          ],
+          "return": "Native JSON array of crossing points or endpoints of intersecting unsnapped segments."
+        }
+      ],
+      "context": "Trusted native macro with a token in context.",
+      "sideEffects": "Reads existing movement history and native map geometry.",
+      "sharedDependencies": [
+        "NativeContext.tokenZone()",
+        "Token.getLastPath()",
+        "Zone.resolveToken()",
+        "TokenMoveFunctions.getLastPathList()",
+        "TokenMoveFunctions.crossedToken()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#shared-native-movement-history.",
+      "knownGraphicalDependencies": "Desktop uses the active renderer to obtain its zone. Headless uses the token's exact native owning zone."
+    },
+    "movedOverPoints": {
+      "nativeSignatures": [
+        {
+          "syntax": "movedOverPoints(points)",
+          "arguments": [
+            "points"
+          ],
+          "return": "Native JSON array of path points that intersect the supplied polygon."
+        },
+        {
+          "syntax": "movedOverPoints(points, path)",
+          "arguments": [
+            "points",
+            "path"
+          ],
+          "return": "Native JSON array of path points that intersect the supplied polygon."
+        }
+      ],
+      "context": "Trusted native macro with a token in context.",
+      "sideEffects": "Reads existing movement history and native map geometry.",
+      "sharedDependencies": [
+        "NativeContext.tokenZone()",
+        "Token.getLastPath()",
+        "TokenMoveFunctions.getLastPathList()",
+        "TokenMoveFunctions.crossedPoints()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#shared-native-movement-history.",
+      "knownGraphicalDependencies": "Desktop uses the active renderer to obtain its zone. Headless uses the token's exact native owning zone."
+    },
+    "getMoveCount": {
+      "nativeSignatures": [
+        {
+          "syntax": "getMoveCount()",
+          "arguments": [],
+          "return": "Native distance string, or numeric 0 or 1 in fraction-only mode."
+        },
+        {
+          "syntax": "getMoveCount(fractionOnly)",
+          "arguments": [
+            "fractionOnly"
+          ],
+          "return": "Native distance string, or numeric 0 or 1 in fraction-only mode."
+        },
+        {
+          "syntax": "getMoveCount(fractionOnly, useTerrainModifiers)",
+          "arguments": [
+            "fractionOnly",
+            "useTerrainModifiers"
+          ],
+          "return": "Native distance string, or numeric 0 or 1 in fraction-only mode."
+        }
+      ],
+      "context": "Native token in macro context.",
+      "sideEffects": "Reads existing movement history and native map geometry.",
+      "sharedDependencies": [
+        "NativeContext.tokenZone()",
+        "Token.getLastPath()",
+        "Zone.getGrid()",
+        "CellPoint.getDistanceTraveled()",
+        "TokenMoveFunctions.calculateGridDistance()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified through the production Headless console. See docs/STARTUP-RECONCILIATION.md#shared-native-movement-history.",
+      "knownGraphicalDependencies": "Desktop retains its existing walker calls. Headless reads the native distance from recorded path and grid data without constructing a walker."
+    },
+    "switchToken": {
+      "nativeSignatures": [
+        {
+          "syntax": "switchToken(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": "Empty string."
+        }
+      ],
+      "context": "Trusted native macro. Looks up a token on the current native map.",
+      "sideEffects": "Changes the token in the current macro resolver.",
+      "sharedDependencies": [
+        "NativeContext.currentZone()",
+        "Zone.resolveToken()",
+        "MapToolVariableResolver.setTokenIncontext()"
+      ],
+      "classification": "qualified_headless",
+      "reason": "Existing native implementation verified as a control. See docs/STARTUP-RECONCILIATION.md#shared-native-movement-history. RuntimeOwner confirms the resolver token is separate from global command identity."
+    },
+    "setMapName": {
+      "nativeSignatures": [
+        {
+          "syntax": "setMapName(map, newName)",
+          "arguments": [
+            "map",
+            "newName"
+          ],
+          "return": "Native map name."
+        }
+      ],
+      "context": "Trusted native macro in a connected session. Map arguments accept the native map name or GUID.",
+      "sideEffects": "Renames the addressed zone and sends RenameZoneMsg. The separate offline grant branch retains its own authorization.",
+      "sharedDependencies": [
+        "FunctionUtil.getZoneFromParam()",
+        "MapFunctions.updateMapPresentation()",
+        "MapFunctions.mapUpdateSender()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified in the production map metadata console batch with a separate personal server.",
+      "knownGraphicalDependencies": "Refreshes the desktop current map if it was renamed."
+    },
+    "setMapDisplayName": {
+      "nativeSignatures": [
+        {
+          "syntax": "setMapDisplayName(map, newDisplayName)",
+          "arguments": [
+            "map",
+            "newDisplayName"
+          ],
+          "return": "Effective display name."
+        }
+      ],
+      "context": "Trusted native macro in a connected session. Map arguments accept the native map name or GUID.",
+      "sideEffects": "Changes the native player alias and sends ChangeZoneDisplayNameMsg only if the requested display name differs.",
+      "sharedDependencies": [
+        "FunctionUtil.getZoneFromParam()",
+        "MapFunctions.updateMapPresentation()",
+        "MapFunctions.mapUpdateSender()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified in the production map metadata console batch with a separate personal server.",
+      "knownGraphicalDependencies": "Refreshes the desktop current map if its display name changed."
+    },
+    "setMapVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "setMapVisible(visible)",
+          "arguments": [
+            "visible"
+          ],
+          "return": "Numeric boolean."
+        },
+        {
+          "syntax": "setMapVisible(visible, map)",
+          "arguments": [
+            "visible",
+            "map"
+          ],
+          "return": "Numeric boolean."
+        }
+      ],
+      "context": "Trusted native macro in a connected session. Map arguments accept the native map name or GUID.",
+      "sideEffects": "Changes native map visibility and sends SetZoneVisibilityMsg. The omitted map uses the current native zone.",
+      "sharedDependencies": [
+        "FunctionUtil.getZoneFromParam()",
+        "MapFunctions.updateMapPresentation()",
+        "MapFunctions.mapUpdateSender()",
+        "Zone.isVisible()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified in the production map metadata console batch with a separate personal server. HM-03 source review only. Native map metadata batch has limited alias coverage. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Flushes the desktop minimap and repaints the desktop frame."
+    },
+    "setMapVision": {
+      "nativeSignatures": [
+        {
+          "syntax": "setMapVision(mode)",
+          "arguments": [
+            "mode"
+          ],
+          "return": "Empty string."
+        }
+      ],
+      "context": "Trusted native macro in a connected session. Map arguments accept the native map name or GUID.",
+      "sideEffects": "Sends SetVisionTypeMsg for the current zone. The native message updates the client and server OFF, DAY, or NIGHT enum.",
+      "sharedDependencies": [
+        "FunctionUtil.getZoneFromParam()",
+        "NativeContext.currentZone()",
+        "MapFunctions.mapUpdateSender()",
+        "Zone.setVisionType()",
+        "ServerCommandClientImpl.setVisionType()",
+        "ZoneView.forCalculation()",
+        "ZoneView.flush()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified in the production map metadata console batch with a separate personal server. HM-03 source review only. Native map metadata batch. See docs/STARTUP-RECONCILIATION.md. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": null
+    },
+    "getMapVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "getMapVisible()",
+          "arguments": [],
+          "return": "Numeric boolean."
+        },
+        {
+          "syntax": "getMapVisible(map)",
+          "arguments": [
+            "map"
+          ],
+          "return": "Numeric boolean."
+        }
+      ],
+      "context": "Native campaign model.",
+      "sideEffects": "Reads a zone visibility flag.",
+      "sharedDependencies": [
+        "FunctionUtil.getZoneFromParam()",
+        "Zone.isVisible()"
+      ],
+      "reason": "Qualified forms only. See the linked test cases. HM-03 source review only. Native map metadata batch has limited alias coverage. See docs/HM-03.md#test-reuse."
+    },
+    "getMapDisplayName": {
+      "nativeSignatures": [
+        {
+          "syntax": "getMapDisplayName()",
+          "arguments": [],
+          "return": "Effective display name."
+        },
+        {
+          "syntax": "getMapDisplayName(map)",
+          "arguments": [
+            "map"
+          ],
+          "return": "Effective display name."
+        }
+      ],
+      "context": "Native campaign model. Requires a trusted macro.",
+      "sideEffects": "Reads the native player alias or map name.",
+      "sharedDependencies": [
+        "FunctionUtil.getZoneFromParam()"
+      ]
+    },
+    "getMapName": {
+      "nativeSignatures": [
+        {
+          "syntax": "getMapName(guidOrDisplayName)",
+          "arguments": [
+            "guidOrDisplayName"
+          ],
+          "return": "Native map name."
+        }
+      ],
+      "context": "Native campaign model. Requires a trusted macro.",
+      "sideEffects": "Reads native map identity. The fallback matches a display name.",
+      "sharedDependencies": [
+        "NativeContext.zoneById()",
+        "NativeContext.zones()"
+      ]
+    },
+    "getCurrentMapID": {
+      "nativeSignatures": [
+        {
+          "syntax": "getCurrentMapID()",
+          "arguments": [],
+          "return": "Current map GUID string."
+        }
+      ],
+      "context": "Native campaign model.",
+      "sideEffects": "Reads current zone identity.",
+      "sharedDependencies": [
+        "NativeContext.currentZone()"
+      ]
+    },
+    "getMapVision": {
+      "nativeSignatures": [
+        {
+          "syntax": "getMapVision()",
+          "arguments": [],
+          "return": "Localized vision-mode string."
+        }
+      ],
+      "context": "Native campaign model.",
+      "sideEffects": "Reads the current native vision mode.",
+      "sharedDependencies": [
+        "NativeContext.currentZone()",
+        "Zone.getVisionType()"
+      ],
+      "reason": "Qualified forms only. See the linked test cases. HM-03 source review only. Native map metadata batch. See docs/STARTUP-RECONCILIATION.md. See docs/HM-03.md#test-reuse."
+    },
+    "getVisibleMapIDs": {
+      "nativeSignatures": [
+        {
+          "syntax": "getVisibleMapIDs()",
+          "arguments": [],
+          "return": "Delimited visible map GUIDs or a JSON array."
+        },
+        {
+          "syntax": "getVisibleMapIDs(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": "Delimited visible map GUIDs or a JSON array."
+        }
+      ],
+      "context": "Native campaign model.",
+      "sideEffects": "Lists visible native zone identities.",
+      "sharedDependencies": [
+        "NativeContext.zones()",
+        "Zone.isVisible()"
+      ],
+      "reason": "Qualified forms only. See the linked test cases. HM-03 source review only. Native map metadata batch has limited alias coverage. See docs/HM-03.md#test-reuse."
+    },
+    "setCurrentMap": {
+      "nativeSignatures": [
+        {
+          "syntax": "setCurrentMap(map)",
+          "arguments": [
+            "map"
+          ],
+          "return": "The supplied map name or GUID string."
+        }
+      ],
+      "context": "Trusted native macro in a connected session. Map arguments accept the native map name or GUID.",
+      "sideEffects": "Switches the native current zone.",
+      "sharedDependencies": [
+        "FunctionUtil.getZoneFromParam()",
+        "NativeContext.switchMap()",
+        "NativeContext.currentZone()",
+        "ZoneViewModel.makePlayerView()"
+      ],
+      "reason": "Qualified forms only. See the linked test cases. HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setMapSelectButton": {
+      "nativeSignatures": [
+        {
+          "syntax": "setMapSelectButton(visible)",
+          "arguments": [
+            "visible"
+          ],
+          "return": "Numeric boolean on desktop. Headless reports unsupported."
+        }
+      ],
+      "context": "Trusted native macro with the desktop map selector.",
+      "sideEffects": "Changes the desktop map selector visibility.",
+      "sharedDependencies": [
+        "MapToolFrame toolbar / full-screen map selector"
+      ],
+      "classification": "requires_graphical_presentation",
+      "reason": "The production Headless console returned its existing unsupported-interaction error.",
+      "knownGraphicalDependencies": "Real desktop toolbar and full-screen selector widgets."
+    },
+    "copyMap": {
+      "nativeSignatures": [
+        {
+          "syntax": "copyMap(sourceMap, newName)",
+          "arguments": [
+            "sourceMap",
+            "newName"
+          ],
+          "return": "New map name."
+        }
+      ],
+      "context": "Trusted native macro. Source is an existing map by exact native name or GUID. Future Headless qualification requires an active native session and campaign.",
+      "sideEffects": "Copies native zone content with a fresh map GUID, registers and transmits the copy, and sends the same new GUID again. Native token and exposure associations follow Zone copy semantics.",
+      "sharedDependencies": [
+        "MapFunctions.childEvaluate()",
+        "FunctionUtil.getZoneFromParam()",
+        "Zone(Zone, false)",
+        "Zone.exposeArea(Area, Token)",
+        "Campaign.putZone()",
+        "MapTool.addZone()",
+        "MapTool.removeZone()",
+        "ServerCommandClientImpl.putZone()",
+        "PlayerZoneListener",
+        "Zone(Zone, boolean)",
+        "Zone.exposeArea(Area, Token)"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified in the production native zone registration batch. See docs/NATIVE-ZONE-REGISTRATION.md#implemented-windowless-registration. HM-03 source review only. Newer ZoneCopyTest has different history keys. See docs/HM-03.md#test-reuse. HM-03.5 regression evidence is recorded in docs/HM-03.md#hm-035-native-fog-writes-and-exposure.",
+      "knownGraphicalDependencies": "Desktop still constructs and manages its renderer. The qualified native registration and local-asset activation path uses no renderer."
+    },
+    "createMap": {
+      "nativeSignatures": [
+        {
+          "syntax": "createMap(name)",
+          "arguments": [
+            "name"
+          ],
+          "return": "New native map GUID."
+        },
+        {
+          "syntax": "createMap(name, config)",
+          "arguments": [
+            "name",
+            "config"
+          ],
+          "return": "New native map GUID."
+        }
+      ],
+      "context": "Trusted native macro. Future Headless qualification requires an active native session and campaign.",
+      "sideEffects": "Constructs and configures a native zone, associates optional assets, registers and transmits it, and replaces and activates the sole empty Grasslands map when applicable.",
+      "sharedDependencies": [
+        "MapFunctions.childEvaluate()",
+        "ZoneFactory.createZone()",
+        "Campaign.putZone()",
+        "MapTool.addZone()",
+        "MapTool.removeZone()",
+        "ServerCommandClientImpl.putZone()",
+        "FunctionUtil.getAssetKeyFromString()",
+        "PlayerZoneListener",
+        "Zone.setVisionType()",
+        "Zone.setHasFog()",
+        "Zone.setLightingStyle()"
+      ],
+      "classification": "enabled_by_shared_fix",
+      "reason": "Qualified in the production native zone registration batch. See docs/NATIVE-ZONE-REGISTRATION.md#implemented-windowless-registration. HM-03 source review only. Newer ZoneCopyTest has different history keys. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Desktop still constructs and manages its renderer. The qualified native registration and local-asset activation path uses no renderer."
+    },
+    "getTokenName": {
+      "nativeSignatures": [
+        {
+          "syntax": "getTokenName()",
+          "arguments": [],
+          "return": "Token names, delimited or JSON."
+        },
+        {
+          "syntax": "getTokenName(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": "Token names, delimited or JSON."
+        },
+        {
+          "syntax": "getTokenName(delimiter, conditions)",
+          "arguments": [
+            "delimiter",
+            "conditions"
+          ],
+          "return": "Token names, delimited or JSON."
+        }
+      ],
+      "sharedDependencies": [
+        "FindTokenFunctions.getTokenList()",
+        "TokenLightFunctions.hasLightSource()",
+        "NativeContext.selected()",
+        "ZoneViewModel.updateVisibleTokens()",
+        "ZoneRenderer.getVisibleTokens()",
+        "MapTool.getHeadlessImpersonatedToken()",
+        "NativeContext.headlessImpersonatedToken()"
+      ],
+      "context": "Current or explicitly resolved campaign zone under native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. LightSyntaxTest, AuraSyntaxTest and newer SyntaxLocaleIndependenceTest cover definitions only. NativeVisionTests cover stored facts. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "visible needs TOKEN viewport membership. Impersonation uses desktop identity panels. exposed is not a conditions key."
+    },
+    "getSelected": {
+      "nativeSignatures": [
+        {
+          "syntax": "getSelected()",
+          "arguments": [],
+          "return": "IDs or names."
+        },
+        {
+          "syntax": "getSelected(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": "IDs or names."
+        }
+      ],
+      "sharedDependencies": [
+        "NativeContext.selected()",
+        "SelectionModel"
+      ],
+      "context": "Current zone selection.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "getSelectedNames": {
+      "nativeSignatures": [
+        {
+          "syntax": "getSelectedNames()",
+          "arguments": [],
+          "return": "IDs or names."
+        },
+        {
+          "syntax": "getSelectedNames(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": "IDs or names."
+        }
+      ],
+      "sharedDependencies": [
+        "NativeContext.selected()",
+        "SelectionModel"
+      ],
+      "context": "Current zone selection.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "selectTokens": {
+      "nativeSignatures": [
+        {
+          "syntax": "selectTokens()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "selectTokens(tokens)",
+          "arguments": [
+            "tokens"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "selectTokens(tokens, append)",
+          "arguments": [
+            "tokens",
+            "append"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "selectTokens(tokens, append, delimiter)",
+          "arguments": [
+            "tokens",
+            "append",
+            "delimiter"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "NativeContext.selection()",
+        "SelectionModel",
+        "SelectionModel.isSelectable()",
+        "Zone.isTokenVisible()",
+        "NativeContext.playerView()",
+        "ZoneViewModel.makePlayerView()"
+      ],
+      "context": "Trusted current zone selection.",
+      "sideEffects": "Changes selection and therefore prospective sight sources.",
+      "reason": "Qualified in the isolated packaged-runtime fog fixture. Uses native per-zone selection and history. See docs/HM-03.md#hm-031-native-perspective-and-exposure-readback.",
+      "classification": "enabled_by_shared_fix",
+      "knownGraphicalDependencies": "Desktop retains the renderer view for individual fog. Headless uses the shared native view constructor, without a renderer or a ZoneView."
+    },
+    "deselectTokens": {
+      "nativeSignatures": [
+        {
+          "syntax": "deselectTokens()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "deselectTokens(tokens)",
+          "arguments": [
+            "tokens"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "deselectTokens(tokens, delimiter)",
+          "arguments": [
+            "tokens",
+            "delimiter"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "NativeContext.selection()",
+        "SelectionModel"
+      ],
+      "context": "Trusted current zone selection.",
+      "sideEffects": "Changes selection and therefore prospective sight sources.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "getImpersonated": {
+      "nativeSignatures": [
+        {
+          "syntax": "getImpersonated()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getImpersonated(global)",
+          "arguments": [
+            "global"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "FindTokenFunctions.getTokenList()",
+        "MapToolFrame.getCommandPanel()",
+        "MapToolFrame.getImpersonatePanel()",
+        "MapTool.getHeadlessImpersonatedToken()",
+        "NativeContext.headlessImpersonatedToken()"
+      ],
+      "context": "Current or global identity. Headless list path has no impersonation.",
+      "sideEffects": "Reads native state.",
+      "reason": "Qualified focused native MTScript identity cases. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "knownGraphicalDependencies": "Desktop temporary slash-command contexts remain separate. Headless supports global native token identity.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "getImpersonatedName": {
+      "nativeSignatures": [
+        {
+          "syntax": "getImpersonatedName()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getImpersonatedName(global)",
+          "arguments": [
+            "global"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "FindTokenFunctions.getTokenList()",
+        "MapToolFrame.getCommandPanel()",
+        "MapToolFrame.getImpersonatePanel()",
+        "MapTool.getHeadlessImpersonatedToken()",
+        "NativeContext.headlessImpersonatedToken()"
+      ],
+      "context": "Current or global identity. Headless list path has no impersonation.",
+      "sideEffects": "Reads native state.",
+      "reason": "Qualified focused native MTScript identity cases. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "knownGraphicalDependencies": "Desktop temporary slash-command contexts remain separate. Headless supports global native token identity.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "hasImpersonated": {
+      "nativeSignatures": [
+        {
+          "syntax": "hasImpersonated()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "hasImpersonated(global)",
+          "arguments": [
+            "global"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCommandPanel()",
+        "MapTool.getHeadlessImpersonatedToken()",
+        "NativeContext.headlessImpersonatedToken()"
+      ],
+      "context": "Native identity scope.",
+      "sideEffects": "Reads native state.",
+      "reason": "Qualified focused native MTScript identity cases. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "knownGraphicalDependencies": "Desktop temporary slash-command contexts remain separate. Headless supports global native token identity.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "impersonate": {
+      "nativeSignatures": [
+        {
+          "syntax": "impersonate()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "impersonate(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCommandPanel()",
+        "MapTool.getHeadlessImpersonatedToken()",
+        "NativeContext.headlessImpersonatedToken()",
+        "MapTool.setHeadlessImpersonation()"
+      ],
+      "context": "Native identity scope.",
+      "sideEffects": "Sets or clears global identity.",
+      "reason": "Qualified focused native MTScript identity cases. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "knownGraphicalDependencies": "Desktop temporary slash-command contexts remain separate. Headless supports global native token identity.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "currentToken": {
+      "nativeSignatures": [
+        {
+          "syntax": "currentToken()",
+          "arguments": [],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolVariableResolver.getTokenInContext()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "hasSight": {
+      "nativeSignatures": [
+        {
+          "syntax": "hasSight()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "hasSight(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "hasSight(token, map)",
+          "arguments": [
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "Token.getHasSight()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. PCVisionTransformTest covers migration only. See docs/HM-03.md#test-reuse."
+    },
+    "getSightType": {
+      "nativeSignatures": [
+        {
+          "syntax": "getSightType()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getSightType(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getSightType(token, map)",
+          "arguments": [
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "Token.getSightType()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. PCVisionTransformTest covers migration only. See docs/HM-03.md#test-reuse."
+    },
+    "setHasSight": {
+      "nativeSignatures": [
+        {
+          "syntax": "setHasSight(value)",
+          "arguments": [
+            "value"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setHasSight(value, token)",
+          "arguments": [
+            "value",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setHasSight(value, token, map)",
+          "arguments": [
+            "value",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "NativeTokenDeltas.consoleTokenUpdateZone()",
+        "Token.updateProperty()",
+        "Token.requiresLightRefresh()",
+        "ZoneView.forCalculation()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "Native update passed through RuntimeOwner and the existing parser. See docs/HM-03.md#hm-033-native-cache-invalidation.",
+      "knownGraphicalDependencies": "The original desktop light refresh remains renderer-owned. The Headless console reads current state through a calculation-scoped ZoneView.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "setSightType": {
+      "nativeSignatures": [
+        {
+          "syntax": "setSightType(value)",
+          "arguments": [
+            "value"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setSightType(value, token)",
+          "arguments": [
+            "value",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setSightType(value, token, map)",
+          "arguments": [
+            "value",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "NativeTokenDeltas.consoleTokenUpdateZone()",
+        "Token.updateProperty()",
+        "Token.requiresLightRefresh()",
+        "ZoneView.forCalculation()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "Native update passed through RuntimeOwner and the existing parser. See docs/HM-03.md#hm-033-native-cache-invalidation.",
+      "knownGraphicalDependencies": "The original desktop light refresh remains renderer-owned. The Headless console reads current state through a calculation-scoped ZoneView.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "clearLights": {
+      "nativeSignatures": [
+        {
+          "syntax": "clearLights()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "clearLights(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "clearLights(token, map)",
+          "arguments": [
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "Token.requiresLightRefresh()",
+        "NativeTokenDeltas.consoleTokenUpdateZone()",
+        "Campaign.getLightSources()",
+        "Token.updateProperty()",
+        "ZoneView.forCalculation()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "Native update passed through RuntimeOwner and the existing parser. See docs/HM-03.md#hm-033-native-cache-invalidation.",
+      "knownGraphicalDependencies": "The original desktop light refresh remains renderer-owned. The Headless console reads current state through a calculation-scoped ZoneView.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "getLights": {
+      "nativeSignatures": [
+        {
+          "syntax": "getLights()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getLights(category)",
+          "arguments": [
+            "category"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getLights(category, delimiter)",
+          "arguments": [
+            "category",
+            "delimiter"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getLights(category, delimiter, token)",
+          "arguments": [
+            "category",
+            "delimiter",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getLights(category, delimiter, token, map)",
+          "arguments": [
+            "category",
+            "delimiter",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "TokenLightFunctions.getLights()",
+        "Campaign.getLightSources()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. LightSyntaxTest, AuraSyntaxTest and newer SyntaxLocaleIndependenceTest cover definitions only. NativeVisionTests cover stored facts. See docs/HM-03.md#test-reuse."
+    },
+    "setLight": {
+      "nativeSignatures": [
+        {
+          "syntax": "setLight(category, name, value)",
+          "arguments": [
+            "category",
+            "name",
+            "value"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setLight(category, name, value, token)",
+          "arguments": [
+            "category",
+            "name",
+            "value",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setLight(category, name, value, token, map)",
+          "arguments": [
+            "category",
+            "name",
+            "value",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "Token.requiresLightRefresh()",
+        "NativeTokenDeltas.consoleTokenUpdateZone()",
+        "Campaign.getLightSources()",
+        "ServerCommandClientImpl.toggleLightSourceOnToken()",
+        "Token.updateProperty()",
+        "ZoneView.forCalculation()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "Native update passed through RuntimeOwner and the existing parser. See docs/HM-03.md#hm-033-native-cache-invalidation.",
+      "knownGraphicalDependencies": "The original desktop light refresh remains renderer-owned. The Headless console reads current state through a calculation-scoped ZoneView.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "hasLightSource": {
+      "nativeSignatures": [
+        {
+          "syntax": "hasLightSource()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "hasLightSource(category)",
+          "arguments": [
+            "category"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "hasLightSource(category, name)",
+          "arguments": [
+            "category",
+            "name"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "hasLightSource(category, name, token)",
+          "arguments": [
+            "category",
+            "name",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "hasLightSource(category, name, token, map)",
+          "arguments": [
+            "category",
+            "name",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "TokenLightFunctions.hasLightSource()",
+        "Campaign.getLightSources()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. LightSyntaxTest, AuraSyntaxTest and newer SyntaxLocaleIndependenceTest cover definitions only. NativeVisionTests cover stored facts. See docs/HM-03.md#test-reuse."
+    },
+    "getVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "getVisible()",
+          "arguments": [],
+          "return": "Numeric flag."
+        },
+        {
+          "syntax": "getVisible(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": "Numeric flag."
+        }
+      ],
+      "sharedDependencies": [
+        "TokenVisibleFunction.childEvaluate()",
+        "AppUtil.playerOwns()",
+        "Token.isVisible()"
+      ],
+      "context": "Current zone and native macro trust.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "setVisible(value)",
+          "arguments": [
+            "value"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setVisible(value, token)",
+          "arguments": [
+            "value",
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "TokenVisibleFunction.childEvaluate()",
+        "Token.updateProperty()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "getOwnerOnlyVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "getOwnerOnlyVisible()",
+          "arguments": [],
+          "return": "Numeric flag."
+        },
+        {
+          "syntax": "getOwnerOnlyVisible(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": "Numeric flag."
+        }
+      ],
+      "sharedDependencies": [
+        "TokenVisibleFunction.childEvaluate()",
+        "Token.isVisibleOnlyToOwner()"
+      ],
+      "context": "Current zone and native macro trust.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setOwnerOnlyVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "setOwnerOnlyVisible(value)",
+          "arguments": [
+            "value"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setOwnerOnlyVisible(value, token)",
+          "arguments": [
+            "value",
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "TokenVisibleFunction.childEvaluate()",
+        "Token.updateProperty()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "getAlwaysVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "getAlwaysVisible()",
+          "arguments": [],
+          "return": "Numeric flag."
+        },
+        {
+          "syntax": "getAlwaysVisible(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": "Numeric flag."
+        }
+      ],
+      "sharedDependencies": [
+        "TokenVisibleFunction.childEvaluate()",
+        "AppUtil.playerOwns()",
+        "Token.isAlwaysVisible()"
+      ],
+      "context": "Current zone and native macro trust.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setAlwaysVisible": {
+      "nativeSignatures": [
+        {
+          "syntax": "setAlwaysVisible(value)",
+          "arguments": [
+            "value"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setAlwaysVisible(value, token)",
+          "arguments": [
+            "value",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setAlwaysVisible(value, token, map)",
+          "arguments": [
+            "value",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "TokenVisibleFunction.childEvaluate()",
+        "Token.updateProperty()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "getOwners": {
+      "nativeSignatures": [
+        {
+          "syntax": "getOwners()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getOwners(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getOwners(delimiter, token)",
+          "arguments": [
+            "delimiter",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getOwners(delimiter, token, map)",
+          "arguments": [
+            "delimiter",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "Token.getOwners()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "isOwnedByAll": {
+      "nativeSignatures": [
+        {
+          "syntax": "isOwnedByAll()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "isOwnedByAll(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "isOwnedByAll(token, map)",
+          "arguments": [
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "Token.isOwnedByAll()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "isOwner": {
+      "nativeSignatures": [
+        {
+          "syntax": "isOwner()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "isOwner(player)",
+          "arguments": [
+            "player"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "isOwner(player, token)",
+          "arguments": [
+            "player",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "isOwner(player, token, map)",
+          "arguments": [
+            "player",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "Token.isOwner()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "getOwned": {
+      "nativeSignatures": [
+        {
+          "syntax": "getOwned()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getOwned(player)",
+          "arguments": [
+            "player"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getOwned(player, delimiter)",
+          "arguments": [
+            "player",
+            "delimiter"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getOwned(player, delimiter, map)",
+          "arguments": [
+            "player",
+            "delimiter",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "Token.isOwner()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "getOwnedNames": {
+      "nativeSignatures": [
+        {
+          "syntax": "getOwnedNames()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getOwnedNames(player)",
+          "arguments": [
+            "player"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getOwnedNames(player, delimiter)",
+          "arguments": [
+            "player",
+            "delimiter"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getOwnedNames(player, delimiter, map)",
+          "arguments": [
+            "player",
+            "delimiter",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "Token.isOwner()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "getZoom": {
+      "nativeSignatures": [
+        {
+          "syntax": "getZoom()",
+          "arguments": [],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "ZoneRenderer.getScale()"
+      ],
+      "context": "Local view and current map. A forced view can affect peers.",
+      "sideEffects": "Reads native state.",
+      "reason": "Requires real desktop viewport or transform. Newer ScaleZoom and ZoneViewModelMarker JUnit scenarios are reference only. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries.",
+      "classification": "requires_graphical_presentation"
+    },
+    "setZoom": {
+      "nativeSignatures": [
+        {
+          "syntax": "setZoom(scale)",
+          "arguments": [
+            "scale"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "ZoomFunctions.childEvaluate()"
+      ],
+      "context": "Local view and current map. A forced view can affect peers.",
+      "sideEffects": "Changes local presentation or requests a forced view.",
+      "reason": "Requires real desktop viewport or transform. Newer ScaleZoom and ZoneViewModelMarker JUnit scenarios are reference only. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries.",
+      "classification": "requires_graphical_presentation"
+    },
+    "getViewCenter": {
+      "nativeSignatures": [
+        {
+          "syntax": "getViewCenter()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getViewCenter(pixels)",
+          "arguments": [
+            "pixels"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getViewCenter(pixels, delimiter)",
+          "arguments": [
+            "pixels",
+            "delimiter"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "ZoomFunctions.childEvaluate()"
+      ],
+      "context": "Local view and current map. A forced view can affect peers.",
+      "sideEffects": "Reads native state.",
+      "reason": "Requires real desktop viewport or transform. Newer ScaleZoom and ZoneViewModelMarker JUnit scenarios are reference only. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries.",
+      "classification": "requires_graphical_presentation"
+    },
+    "getViewArea": {
+      "nativeSignatures": [
+        {
+          "syntax": "getViewArea()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getViewArea(pixels)",
+          "arguments": [
+            "pixels"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getViewArea(pixels, delimiter)",
+          "arguments": [
+            "pixels",
+            "delimiter"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "ZoomFunctions.childEvaluate()"
+      ],
+      "context": "Local view and current map. A forced view can affect peers.",
+      "sideEffects": "Reads native state.",
+      "reason": "Requires real desktop viewport or transform. Newer ScaleZoom and ZoneViewModelMarker JUnit scenarios are reference only. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries.",
+      "classification": "requires_graphical_presentation"
+    },
+    "setViewArea": {
+      "nativeSignatures": [
+        {
+          "syntax": "setViewArea(x1, y1, x2, y2)",
+          "arguments": [
+            "x1",
+            "y1",
+            "x2",
+            "y2"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setViewArea(x1, y1, x2, y2, pixels)",
+          "arguments": [
+            "x1",
+            "y1",
+            "x2",
+            "y2",
+            "pixels"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setViewArea(x1, y1, x2, y2, pixels, allPlayers)",
+          "arguments": [
+            "x1",
+            "y1",
+            "x2",
+            "y2",
+            "pixels",
+            "allPlayers"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "ZoomFunctions.childEvaluate()"
+      ],
+      "context": "Local view and current map. A forced view can affect peers.",
+      "sideEffects": "Changes local presentation or requests a forced view.",
+      "reason": "Requires real desktop viewport or transform. Newer ScaleZoom and ZoneViewModelMarker JUnit scenarios are reference only. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries.",
+      "classification": "requires_graphical_presentation"
+    },
+    "setZoomLock": {
+      "nativeSignatures": [
+        {
+          "syntax": "setZoomLock(locked)",
+          "arguments": [
+            "locked"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "AppState.setZoomLocked()"
+      ],
+      "context": "Local view and current map. A forced view can affect peers.",
+      "sideEffects": "Changes local presentation or requests a forced view.",
+      "reason": "HM-03 source review only. ScaleZoomTest uses newer zoom APIs. ZoneViewModelMarkerTest covers marker order only. See docs/HM-03.md#test-reuse."
+    },
+    "goto": {
+      "nativeSignatures": [
+        {
+          "syntax": "goto(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "goto(x, y)",
+          "arguments": [
+            "x",
+            "y"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneRenderer.centerOn()"
+      ],
+      "context": "Local view and current map. A forced view can affect peers.",
+      "sideEffects": "Changes local presentation or requests a forced view.",
+      "reason": "Requires real desktop viewport or transform. Newer ScaleZoom and ZoneViewModelMarker JUnit scenarios are reference only. See docs/HM-03.md#hm-034-native-viewport-and-impersonation-context.",
+      "classification": "requires_graphical_presentation"
+    },
+    "exposePCOnlyArea": {
+      "nativeSignatures": [
+        {
+          "syntax": "exposePCOnlyArea()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "exposePCOnlyArea(map)",
+          "arguments": [
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "FunctionUtil.getZoneRendererFromParam()",
+        "FogUtil.exposePCArea()",
+        "NativeContext.requireFogWriteZone()",
+        "FogUtil.exposeCurrentArea()",
+        "Zone.clearExposedArea(Set<GUID>)",
+        "Zone.getPlayerTokensWithSight()"
+      ],
+      "context": "Trusted macro and native zone. Toggle actions use the current map even with a map parameter.",
+      "sideEffects": "Changes exposure or map settings via native actions.",
+      "reason": "Packaged RuntimeOwner console exercised the existing fog command. Pinned fog test reuse and limits are recorded in docs/HM-03.md#hm-035-native-fog-writes-and-exposure. HM-03.5A traces the GM-only Only currently visible action to the native PC reset. See docs/HM-03.md#hm-035a-native-server-exposure-policy-and-campaign-persistence. HM-03.5B reran the packaged personal-server exposure history regression. See docs/HM-03.md#hm-035b-native-policy-handler-and-fog-route-disposition.",
+      "knownGraphicalDependencies": "Desktop retains renderer callbacks. Headless uses the native model and sender with no renderer.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "exposeAllOwnedArea": {
+      "nativeSignatures": [
+        {
+          "syntax": "exposeAllOwnedArea()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "exposeAllOwnedArea(map)",
+          "arguments": [
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "FunctionUtil.getZoneRendererFromParam()",
+        "FogUtil.exposeAllOwnedArea()",
+        "NativeContext.requireFogWriteZone()",
+        "FogUtil.exposeCurrentArea()",
+        "Zone.clearExposedArea(Set<GUID>)",
+        "ServerPolicy.getPlayersCanRevealVision()",
+        "Zone.getOwnedTokensWithSight()"
+      ],
+      "context": "Trusted macro and native zone. Toggle actions use the current map even with a map parameter.",
+      "sideEffects": "Changes exposure or map settings via native actions.",
+      "reason": "Packaged RuntimeOwner console exercised the existing fog command. Pinned fog test reuse and limits are recorded in docs/HM-03.md#hm-035-native-fog-writes-and-exposure. HM-03.5A traces the same manual reveal admission; connected execution remains unverified. See docs/HM-03.md#hm-035a-native-server-exposure-policy-and-campaign-persistence.",
+      "knownGraphicalDependencies": "Desktop retains renderer callbacks. Headless uses the native model and sender with no renderer.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "exposeFOW": {
+      "nativeSignatures": [
+        {
+          "syntax": "exposeFOW()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "exposeFOW(map)",
+          "arguments": [
+            "map"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "exposeFOW(map, tokens)",
+          "arguments": [
+            "map",
+            "tokens"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "exposeFOW(map, tokens, delimiter)",
+          "arguments": [
+            "map",
+            "tokens",
+            "delimiter"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "FunctionUtil.getZoneRendererFromParam()",
+        "FogUtil.exposeVisibleArea()",
+        "NativeContext.requireFogWriteZone()",
+        "FogUtil.exposeCurrentArea()",
+        "Zone.exposeArea(Area, Set<GUID>)",
+        "ServerPolicy.getPlayersCanRevealVision()",
+        "AppUtil.playerOwns()",
+        "NativeEvents.enqueue()"
+      ],
+      "context": "Trusted macro and native zone. Toggle actions use the current map even with a map parameter.",
+      "sideEffects": "Changes exposure or map settings via native actions.",
+      "reason": "Packaged RuntimeOwner console exercised the existing fog command. Pinned fog test reuse and limits are recorded in docs/HM-03.md#hm-035-native-fog-writes-and-exposure. HM-03.5A verifies client-side GM and Player checks in a personal-session fixture with inbound native policy. See docs/HM-03.md#hm-035a-native-server-exposure-policy-and-campaign-persistence. HM-03.5B passed explicit reveal after applying real native server policy messages in a personal-session fixture. See docs/HM-03.md#hm-035b-native-policy-handler-and-fog-route-disposition.",
+      "knownGraphicalDependencies": "Desktop retains renderer callbacks. Headless uses the native model and sender with no renderer.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "restoreFoW": {
+      "nativeSignatures": [
+        {
+          "syntax": "restoreFoW()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "restoreFoW(map)",
+          "arguments": [
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "FunctionUtil.getZoneRendererFromParam()",
+        "FogUtil.restoreFoW()",
+        "NativeContext.requireFogWriteZone()",
+        "Zone.clearExposedArea(boolean)"
+      ],
+      "context": "Trusted macro and native zone. Toggle actions use the current map even with a map parameter.",
+      "sideEffects": "Changes exposure or map settings via native actions.",
+      "reason": "Packaged RuntimeOwner console exercised the existing fog command. Pinned fog test reuse and limits are recorded in docs/HM-03.md#hm-035-native-fog-writes-and-exposure. HM-03.5B reran the packaged personal-server clear and serialization regression. See docs/HM-03.md#hm-035b-native-policy-handler-and-fog-route-disposition.",
+      "knownGraphicalDependencies": "Desktop retains renderer callbacks. Headless uses the native model and sender with no renderer.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "toggleFoW": {
+      "nativeSignatures": [
+        {
+          "syntax": "toggleFoW()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "toggleFoW(map)",
+          "arguments": [
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "FunctionUtil.getZoneRendererFromParam()",
+        "AppActions.TOGGLE_FOG",
+        "NativeContext.requireFogWriteZone()",
+        "FogUtil.toggleFoW()",
+        "Zone.setHasFog()"
+      ],
+      "context": "Trusted macro and native zone. Toggle actions use the current map even with a map parameter.",
+      "sideEffects": "Changes exposure or map settings via native actions.",
+      "reason": "Packaged RuntimeOwner console exercised the existing fog command. Pinned fog test reuse and limits are recorded in docs/HM-03.md#hm-035-native-fog-writes-and-exposure.",
+      "knownGraphicalDependencies": "Desktop retains renderer callbacks. Headless uses the native model and sender with no renderer.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "exposeFogAtWaypoints": {
+      "nativeSignatures": [
+        {
+          "syntax": "exposeFogAtWaypoints()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "exposeFogAtWaypoints(map)",
+          "arguments": [
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "FunctionUtil.getZoneRendererFromParam()",
+        "AppActions.TOGGLE_WAYPOINT_FOG_REVEAL",
+        "NativeContext.requireFogWriteZone()",
+        "Zone.setWaypointExposureToggle()",
+        "PointerTool.TokenDragOp.setWaypoint()",
+        "FogUtil.exposeLastPath()"
+      ],
+      "context": "Trusted macro and native zone. Toggle actions use the current map even with a map parameter.",
+      "sideEffects": "Changes exposure or map settings via native actions.",
+      "reason": "Packaged RuntimeOwner console exercised the existing fog command. Pinned fog test reuse and limits are recorded in docs/HM-03.md#hm-035-native-fog-writes-and-exposure. HM-03.5A distinguishes the toggle from exposure and records the open Desktop gesture dependency. See docs/HM-03.md#hm-035a-native-server-exposure-policy-and-campaign-persistence. HM-03.5B retains the native waypoint and movement completion boundary as a separate dependency for automatic exposure. See docs/HM-03.md#hm-035b-native-policy-handler-and-fog-route-disposition.",
+      "knownGraphicalDependencies": "Desktop retains renderer callbacks. Headless uses the native model and sender with no renderer.",
+      "classification": "enabled_by_shared_fix"
+    },
+    "drawVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "drawVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateDrawEraseTopology()",
+        "Zone.TopologyType.WALL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "eraseVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "eraseVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateDrawEraseTopology()",
+        "Zone.TopologyType.WALL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "getVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "getVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getVBL(shapes, simple)",
+          "arguments": [
+            "shapes",
+            "simple"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateGetTopology()",
+        "Zone.TopologyType.WALL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "getTokenVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "getTokenVBL()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getTokenVBL(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateGetTokenTopology()",
+        "Zone.TopologyType.WALL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "setTokenVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "setTokenVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenVBL(shapes, token)",
+          "arguments": [
+            "shapes",
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateSetTokenTopology()",
+        "Zone.TopologyType.WALL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "transferVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "transferVBL(fromToken)",
+          "arguments": [
+            "fromToken"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferVBL(fromToken, delete)",
+          "arguments": [
+            "fromToken",
+            "delete"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferVBL(fromToken, delete, token)",
+          "arguments": [
+            "fromToken",
+            "delete",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferVBL(fromToken, tokenId)",
+          "arguments": [
+            "fromToken",
+            "tokenId"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateTransferTopology()",
+        "Zone.TopologyType.WALL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "drawHillVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "drawHillVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateDrawEraseTopology()",
+        "Zone.TopologyType.HILL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "eraseHillVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "eraseHillVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateDrawEraseTopology()",
+        "Zone.TopologyType.HILL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "getHillVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "getHillVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getHillVBL(shapes, simple)",
+          "arguments": [
+            "shapes",
+            "simple"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateGetTopology()",
+        "Zone.TopologyType.HILL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "getTokenHillVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "getTokenHillVBL()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getTokenHillVBL(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateGetTokenTopology()",
+        "Zone.TopologyType.HILL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "setTokenHillVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "setTokenHillVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenHillVBL(shapes, token)",
+          "arguments": [
+            "shapes",
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateSetTokenTopology()",
+        "Zone.TopologyType.HILL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "transferHillVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "transferHillVBL(fromToken)",
+          "arguments": [
+            "fromToken"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferHillVBL(fromToken, delete)",
+          "arguments": [
+            "fromToken",
+            "delete"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferHillVBL(fromToken, delete, token)",
+          "arguments": [
+            "fromToken",
+            "delete",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferHillVBL(fromToken, tokenId)",
+          "arguments": [
+            "fromToken",
+            "tokenId"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateTransferTopology()",
+        "Zone.TopologyType.HILL_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "drawPitVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "drawPitVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateDrawEraseTopology()",
+        "Zone.TopologyType.PIT_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "erasePitVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "erasePitVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateDrawEraseTopology()",
+        "Zone.TopologyType.PIT_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "getPitVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "getPitVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getPitVBL(shapes, simple)",
+          "arguments": [
+            "shapes",
+            "simple"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateGetTopology()",
+        "Zone.TopologyType.PIT_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "getTokenPitVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "getTokenPitVBL()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getTokenPitVBL(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateGetTokenTopology()",
+        "Zone.TopologyType.PIT_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "setTokenPitVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "setTokenPitVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenPitVBL(shapes, token)",
+          "arguments": [
+            "shapes",
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateSetTokenTopology()",
+        "Zone.TopologyType.PIT_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "transferPitVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "transferPitVBL(fromToken)",
+          "arguments": [
+            "fromToken"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferPitVBL(fromToken, delete)",
+          "arguments": [
+            "fromToken",
+            "delete"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferPitVBL(fromToken, delete, token)",
+          "arguments": [
+            "fromToken",
+            "delete",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferPitVBL(fromToken, tokenId)",
+          "arguments": [
+            "fromToken",
+            "tokenId"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateTransferTopology()",
+        "Zone.TopologyType.PIT_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "drawCoverVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "drawCoverVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateDrawEraseTopology()",
+        "Zone.TopologyType.COVER_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "eraseCoverVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "eraseCoverVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateDrawEraseTopology()",
+        "Zone.TopologyType.COVER_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "getCoverVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "getCoverVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getCoverVBL(shapes, simple)",
+          "arguments": [
+            "shapes",
+            "simple"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateGetTopology()",
+        "Zone.TopologyType.COVER_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "getTokenCoverVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "getTokenCoverVBL()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getTokenCoverVBL(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateGetTokenTopology()",
+        "Zone.TopologyType.COVER_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "setTokenCoverVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "setTokenCoverVBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenCoverVBL(shapes, token)",
+          "arguments": [
+            "shapes",
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateSetTokenTopology()",
+        "Zone.TopologyType.COVER_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "transferCoverVBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "transferCoverVBL(fromToken)",
+          "arguments": [
+            "fromToken"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferCoverVBL(fromToken, delete)",
+          "arguments": [
+            "fromToken",
+            "delete"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferCoverVBL(fromToken, delete, token)",
+          "arguments": [
+            "fromToken",
+            "delete",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferCoverVBL(fromToken, tokenId)",
+          "arguments": [
+            "fromToken",
+            "tokenId"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateTransferTopology()",
+        "Zone.TopologyType.COVER_VBL"
+      ],
+      "context": "Current zone and native macro context. Native mask geometry.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "drawMBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "drawMBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateDrawEraseTopology()",
+        "Zone.TopologyType.MBL"
+      ],
+      "context": "Current zone and native macro context. Movement only.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "eraseMBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "eraseMBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateDrawEraseTopology()",
+        "Zone.TopologyType.MBL"
+      ],
+      "context": "Current zone and native macro context. Movement only.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "getMBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "getMBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "getMBL(shapes, simple)",
+          "arguments": [
+            "shapes",
+            "simple"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateGetTopology()",
+        "Zone.TopologyType.MBL"
+      ],
+      "context": "Current zone and native macro context. Movement only.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "getTokenMBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "getTokenMBL()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getTokenMBL(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateGetTokenTopology()",
+        "Zone.TopologyType.MBL"
+      ],
+      "context": "Current zone and native macro context. Movement only.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "setTokenMBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "setTokenMBL(shapes)",
+          "arguments": [
+            "shapes"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenMBL(shapes, token)",
+          "arguments": [
+            "shapes",
+            "token"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateSetTokenTopology()",
+        "Zone.TopologyType.MBL"
+      ],
+      "context": "Current zone and native macro context. Movement only.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "transferMBL": {
+      "nativeSignatures": [
+        {
+          "syntax": "transferMBL(fromToken)",
+          "arguments": [
+            "fromToken"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferMBL(fromToken, delete)",
+          "arguments": [
+            "fromToken",
+            "delete"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferMBL(fromToken, delete, token)",
+          "arguments": [
+            "fromToken",
+            "delete",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "transferMBL(fromToken, tokenId)",
+          "arguments": [
+            "fromToken",
+            "tokenId"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "MapToolFrame.getCurrentZoneRenderer()",
+        "Topology_Functions.childEvaluateTransferTopology()",
+        "Zone.TopologyType.MBL"
+      ],
+      "context": "Current zone and native macro context. Movement only.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. WallTopologyConverterTest covers walls only. Newer TopologyFunctionsTest uses different trust checks. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Pinned dispatcher accesses the current map renderer. See docs/HM-03.md for model and viewport boundaries."
+    },
+    "getVisibleMapNames": {
+      "nativeSignatures": [
+        {
+          "syntax": "getVisibleMapNames()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getVisibleMapNames(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "Zone.isVisible()",
+        "NativeContext.zones()"
+      ],
+      "context": "Current or explicitly resolved campaign zone under native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. Native map metadata batch has limited alias coverage. See docs/HM-03.md#test-reuse."
+    },
+    "getVisibleMapDisplayNames": {
+      "nativeSignatures": [
+        {
+          "syntax": "getVisibleMapDisplayNames()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "getVisibleMapDisplayNames(delimiter)",
+          "arguments": [
+            "delimiter"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "Zone.isVisible()",
+        "NativeContext.zones()"
+      ],
+      "context": "Current or explicitly resolved campaign zone under native trust and ownership checks.",
+      "sideEffects": "Reads native state.",
+      "reason": "HM-03 source review only. Native map metadata batch has limited alias coverage. See docs/HM-03.md#test-reuse."
+    },
+    "moveTokenToMap": {
+      "nativeSignatures": [
+        {
+          "syntax": "moveTokenToMap(tokens, map)",
+          "arguments": [
+            "tokens",
+            "map"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "moveTokenToMap(tokens, map, x)",
+          "arguments": [
+            "tokens",
+            "map",
+            "x"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "moveTokenToMap(tokens, map, x, y)",
+          "arguments": [
+            "tokens",
+            "map",
+            "x",
+            "y"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "moveTokenToMap(tokens, map, x, y, z)",
+          "arguments": [
+            "tokens",
+            "map",
+            "x",
+            "y",
+            "z"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "TokenLocationFunctions.tokenMoveMap()",
+        "ZoneRenderer.flushLight()"
+      ],
+      "context": "Current or explicitly resolved campaign zone under native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Desktop map renderer resolution and light flush after destination put and source removal."
+    },
+    "moveTokenFromMap": {
+      "nativeSignatures": [
+        {
+          "syntax": "moveTokenFromMap(tokens, map)",
+          "arguments": [
+            "tokens",
+            "map"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "moveTokenFromMap(tokens, map, x)",
+          "arguments": [
+            "tokens",
+            "map",
+            "x"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "moveTokenFromMap(tokens, map, x, y)",
+          "arguments": [
+            "tokens",
+            "map",
+            "x",
+            "y"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "moveTokenFromMap(tokens, map, x, y, z)",
+          "arguments": [
+            "tokens",
+            "map",
+            "x",
+            "y",
+            "z"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "TokenLocationFunctions.tokenMoveMap()",
+        "ZoneRenderer.flushLight()"
+      ],
+      "context": "Current or explicitly resolved campaign zone under native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Desktop map renderer resolution and light flush after destination put and source removal."
+    },
+    "setTokenFacing": {
+      "nativeSignatures": [
+        {
+          "syntax": "setTokenFacing(degrees)",
+          "arguments": [
+            "degrees"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenFacing(degrees, token)",
+          "arguments": [
+            "degrees",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenFacing(degrees, token, map)",
+          "arguments": [
+            "degrees",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneView.flush(Token)",
+        "Token.requiresLightRefresh()",
+        "Token.updateProperty()",
+        "ZoneView.forCalculation()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse. The shared sender also admits lit facing deltas after HM-03.3. This specific operation was not qualified here. HM-03.5A distinguishes the property delta from FacingTool gesture exposure. See docs/HM-03.md#hm-035a-native-server-exposure-policy-and-campaign-persistence."
+    },
+    "removeTokenFacing": {
+      "nativeSignatures": [
+        {
+          "syntax": "removeTokenFacing()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "removeTokenFacing(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "removeTokenFacing(token, map)",
+          "arguments": [
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneView.flush(Token)"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse. HM-03.5A distinguishes the property delta from FacingTool gesture exposure. See docs/HM-03.md#hm-035a-native-server-exposure-policy-and-campaign-persistence."
+    },
+    "setNPC": {
+      "nativeSignatures": [
+        {
+          "syntax": "setNPC()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "setNPC(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setNPC(token, map)",
+          "arguments": [
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneView.flush(Token)"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setPC": {
+      "nativeSignatures": [
+        {
+          "syntax": "setPC()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "setPC(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setPC(token, map)",
+          "arguments": [
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneView.flush(Token)"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "resetSize": {
+      "nativeSignatures": [
+        {
+          "syntax": "resetSize()",
+          "arguments": [],
+          "return": null
+        },
+        {
+          "syntax": "resetSize(token)",
+          "arguments": [
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "resetSize(token, map)",
+          "arguments": [
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneView.flush(Token)"
+      ],
+      "context": "Native token context and exact owning map. See scope and authorization in the test evidence.",
+      "sideEffects": "Updates native token state.",
+      "reason": "Qualified forms only. See the linked test cases. HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setTokenSnapToGrid": {
+      "nativeSignatures": [
+        {
+          "syntax": "setTokenSnapToGrid(value)",
+          "arguments": [
+            "value"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenSnapToGrid(value, token)",
+          "arguments": [
+            "value",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenSnapToGrid(value, token, map)",
+          "arguments": [
+            "value",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneView.flush(Token)"
+      ],
+      "context": "Native token context and exact owning map. See scope and authorization in the test evidence.",
+      "sideEffects": "Updates native token state.",
+      "reason": "Qualified forms only. See the linked test cases. HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setOwnedByAll": {
+      "nativeSignatures": [
+        {
+          "syntax": "setOwnedByAll(value)",
+          "arguments": [
+            "value"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setOwnedByAll(value, token)",
+          "arguments": [
+            "value",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setOwnedByAll(value, token, map)",
+          "arguments": [
+            "value",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneView.flush(Token)"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setSize": {
+      "nativeSignatures": [
+        {
+          "syntax": "setSize(value)",
+          "arguments": [
+            "value"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setSize(value, token)",
+          "arguments": [
+            "value",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setSize(value, token, map)",
+          "arguments": [
+            "value",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneView.flush(Token)"
+      ],
+      "context": "Native token context and exact owning map. See scope and authorization in the test evidence.",
+      "sideEffects": "Updates native token state.",
+      "reason": "Qualified forms only. See the linked test cases. HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setTokenWidth": {
+      "nativeSignatures": [
+        {
+          "syntax": "setTokenWidth(value)",
+          "arguments": [
+            "value"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenWidth(value, token)",
+          "arguments": [
+            "value",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenWidth(value, token, map)",
+          "arguments": [
+            "value",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneView.flush(Token)"
+      ],
+      "context": "Native token context and exact owning map. See scope and authorization in the test evidence.",
+      "sideEffects": "Updates native token state.",
+      "reason": "Qualified forms only. See the linked test cases. HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setTokenHeight": {
+      "nativeSignatures": [
+        {
+          "syntax": "setTokenHeight(value)",
+          "arguments": [
+            "value"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenHeight(value, token)",
+          "arguments": [
+            "value",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setTokenHeight(value, token, map)",
+          "arguments": [
+            "value",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneView.flush(Token)"
+      ],
+      "context": "Native token context and exact owning map. See scope and authorization in the test evidence.",
+      "sideEffects": "Updates native token state.",
+      "reason": "Qualified forms only. See the linked test cases. HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setOwner": {
+      "nativeSignatures": [
+        {
+          "syntax": "setOwner(owners)",
+          "arguments": [
+            "owners"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setOwner(owners, token)",
+          "arguments": [
+            "owners",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setOwner(owners, token, map)",
+          "arguments": [
+            "owners",
+            "token",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneViewModel.makePlayerView()",
+        "Token.getZoneRenderer()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Multiple sends. The count check permits zero but the implementation reads argument zero after clearing owners.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse.",
+      "knownGraphicalDependencies": "Token.getZoneRenderer() precedes separate owner clear and add messages."
+    },
+    "setLayer": {
+      "nativeSignatures": [
+        {
+          "syntax": "setLayer(layer)",
+          "arguments": [
+            "layer"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setLayer(layer, token)",
+          "arguments": [
+            "layer",
+            "token"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setLayer(layer, token, forceShape)",
+          "arguments": [
+            "layer",
+            "token",
+            "forceShape"
+          ],
+          "return": null
+        },
+        {
+          "syntax": "setLayer(layer, token, forceShape, map)",
+          "arguments": [
+            "layer",
+            "token",
+            "forceShape",
+            "map"
+          ],
+          "return": null
+        }
+      ],
+      "sharedDependencies": [
+        "ZoneView.onTokensChanged()",
+        "ZoneViewModel.makePlayerView()"
+      ],
+      "context": "Resolver token or native token identifier on the requested zone. Retain native trust and ownership checks.",
+      "sideEffects": "Mutates native model through the native command path. Check guards and subsequent invalidation.",
+      "reason": "HM-03 source review only. No direct pinned JUnit identified. See docs/HM-03.md#test-reuse."
+    },
+    "setMoveLock": {
+      "nativeSignatures": [
+        {
+          "syntax": "setMoveLock(state)",
+          "arguments": [
+            "state (0 or 1)"
+          ],
+          "return": "Empty string."
+        }
+      ],
+      "context": "Native server policy and current client. Personal-session test used the GM context.",
+      "sideEffects": "Changes the client movement lock and sends the copied native policy to the server.",
+      "sharedDependencies": [
+        "ServerFunctions.childEvaluate()",
+        "MapToolClient.setServerPolicy()",
+        "ServerCommandClientImpl.setServerPolicy()",
+        "ServerMessageHandler.handle(SetServerPolicyMsg)",
+        "MapToolServer.updateServerPolicy()"
+      ],
+      "knownGraphicalDependencies": "Native server handler refreshes the toolbox when a frame is present.",
+      "classification": "partial",
+      "reason": "The lock-on form settled in a packaged personal session without an EDT exception. Lock-off and an independently connected peer were not exercised. See docs/HM-03.md#hm-035b-native-policy-handler-and-fog-route-disposition."
+    }
+  }
+}
