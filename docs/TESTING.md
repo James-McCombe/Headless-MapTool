@@ -1,23 +1,235 @@
 # Headless testing and validation
 
-Choose tests based on the changed behavior, evidence gap and risk. For documentation, check examples, links, anchors and `git diff --check`. For implementation, compile affected components and run the smallest meaningful tests including failure, cancellation, preservation and authorization where applicable. Broaden coverage for shared boundaries, uncertain impact and release readiness.
+Choose validation by the changed behavior, evidence gap and possible
+consequences. The [development guide](DEVELOPMENT.md#execution-first-increments)
+describes how runtime evidence drives implementation.
 
-Reuse accepted evidence if source, dependencies, test input, environment and relevant configuration are equivalent. Record the identity, scope and whether evidence was reused. For a failure, retain the command or scope, exit status, relevant environment and diagnostics without secrets. Classify the failure when evidence permits. Investigate before retrying and stop on authorization or outcome uncertainty. Never automatically replay an uncertain write.
+## Validation and evidence
+
+| Validation | Use |
+| --- | --- |
+| Documentation | Check links, heading anchors, examples and consistency. Runtime builds and tests are outside documentation-only validation. |
+| Implementation | Compile affected components and check the changed path. Cover failure, cancellation, preservation and permissions when the change affects them. |
+| Focused regression | Reproduce a demonstrated defect or changed contract through the normal entry point. Reuse evidence for unchanged behavior. |
+| Real framework acceptance | Exercise the intended native workflow in a disposable fixture. Record native results, the actual stopping point, and cleanup. Use targeted owner UAT where desktop behavior or release acceptance requires it. |
+| Connected integration | Use a disposable host when the change affects authentication, propagation, server authority, peers, or reconnect. Verify sender, server and observers as appropriate to the claim. |
+| Resource or performance investigation | Measure when symptoms, an affected boundary, or a workload justify it. Set reasonable JVM and process budgets from observed demand and available capacity. |
+
+Reuse accepted evidence when the relevant source, dependencies, input,
+environment and configuration still support the claim. Select historical
+F15 connected cases only for behavior the change affects. Ordinary
+windowless macro development can use offline fixtures and targeted tests.
+
+Record the revision or artifact, fixture identity where material, test
+scope, outcomes, and evidence location. Separate newly observed results
+from reused evidence. Keep original exceptions, relevant diagnostics and
+exit status without secrets. Separate sender completion, receipt, and
+authoritative application when the operation crosses a connection.
+Report observed effects and cleanup separately. Investigate failures before
+retrying. Stop when authority or mutation outcome is uncertain, and never
+automatically replay an uncertain write.
+
+## Proportionate safeguards
+
+| Risk | Procedure |
+| --- | --- |
+| Low | Proceed with ordinary inspection, implementation, docs, unit tests, disposable read-only fixtures and native discovery within the assigned scope. |
+| Moderate | Use dedicated local fixtures or owned disposable hosts for macro execution, mutations and broader integration. Choose isolation, deadlines, evidence and cleanup to match actual effects. Resource increases should stay within reasonable measured capacity. Existing owner or task authorization covers routine steps within its scope. |
+| High | Obtain owner review where needed for production campaign changes, destructive filesystem actions, irreversible data changes, material credential exposure risk, or work outside established permissions. Scope the actual targets and permitted effects before proceeding. |
+
+Use [Scenario-Level Authorization](ARCHITECTURE.md#scenario-level-authorization)
+when exact operation enforcement, deferred-work fencing, or independently
+verified isolation is part of the required guarantee, and whenever the
+selected runtime or fixture already requires it. For a scoped
+partial-failure test, define the expected partial state and cleanup.
+Routine disposable tests can rely on the assigned task scope, the native
+permissions and appropriate isolation.
 
 ## Scenario qualification
 
-Use the approved [Scenario-Level Authorization contract](ARCHITECTURE.md#scenario-level-authorization)
-for bounded tests. Record permitted effects and separately define how to
-verify completion. Give a deliberate partial-failure scenario its own
-expected failure, partial-state and cleanup assertions. Report native
-outcomes and verified cleanup separately, and retain the evidence when
-either is uncertain.
+Run `campaignRegistration` with the [Gradle inputs](GRADLE.md#validation)
+for native setup and disposal of a callback-free archive. The test
+observes native add/remove events, datastore flag and context ownership,
+checks the existing resolver and unrelated data, inspects the native
+stored definition and holds registration completion across a replacement
+attempt. The separate context-conflict fixture preserves the foreign
+context and checks that the active campaign remains usable.
+
+Run `campaignLinkedInitialization` with the [Gradle inputs](GRADLE.md#validation)
+for the exact reviewed `onFirstInit` variants. The guarded cases verify
+native callback entry and completion, linked asset identity, access to the
+native resolver, a confirmed LONG `result = 42` in the owning datastore,
+resolver and context restoration, guest failure cleanup and rejection of
+an unreviewed source despite a matching launch digest. The supervisor
+holds native completion while the controller checks status and attempts
+replacement, then installs the new campaign and checks scope cleanup.
+
+Run `campaignRepeatedInitialization` with the [Gradle inputs](GRADLE.md#validation)
+for the reviewed `onFirstInit` and `onInit` pair. Check callback order,
+the native flag, readback of both LONG properties, idempotent duplicate
+requests and explicit re-registration with a new Graal context. The same
+JVM replaces the campaign and verifies fresh initialization. The failure
+variant confirms that the first write completed, `onInit` made no write,
+and native cleanup preserved the unrelated application services.
+
+Run `campaignJavaScriptInitialization` with the [Gradle inputs](GRADLE.md#validation)
+for one direct JavaScript `onInit` declaration. The guarded cases verify
+native handler asset identity, trusted context and resolver binding,
+MTScript and JavaScript order, confirmed LONG writes, and guest failure
+before the following MTScript handler. The persistent case checks explicit
+re-registration, a blocked replacement while completion is pending,
+context closure, and independent event execution in the new campaign.
+
+Run `campaignJavaScriptFirstInitialization` with the [Gradle inputs](GRADLE.md#validation)
+for native JavaScript and MTScript first and ordinary handlers. Verify
+that the native flag stays true through both first callbacks and is
+false for both ordinary callbacks. The failure variant stops before any
+property write or later handler, preserves the original guest error,
+and checks exact context closure and fresh preparation in the same and
+replacement campaigns.
+
+Run `campaignPartialInitialization` with the [Gradle inputs](GRADLE.md#validation)
+for a native final MTScript assertion after three confirmed JavaScript
+and MTScript writes. Verify the pre-disposal readback, native flag,
+failed completion, pending replacement fence and successful fresh
+preparation of the same archive. Check remade context and datastore
+identities, and compare the replacement campaign's independent effects.
+The predicate that selects the single failing attempt is installed only
+by the guarded supervisor.
+
+Run `campaignPartialFirstInitialization` with the [Gradle inputs](GRADLE.md#validation)
+for the assertion between the two first callbacks and the flag update.
+Verify native readback of LONG `jsFirst = 11`, an unchanged true flag,
+absence of the three later writes, and that neither ordinary handler
+entered. The held settlement also verifies register, re-register, dispose
+and campaign replacement all remain fenced before native cleanup. Verify
+a fresh preparation completes both first callbacks and both ordinary
+callbacks in the same JVM.
+
+Run `campaignResourceShutdown` with the [Gradle inputs](GRADLE.md#validation)
+for shutdown while native `readFile` is resolving a reviewed resource.
+The guarded supervisor releases the first lookup after IPC admission
+closes on the EDT. Check callback entry while the owner is alive,
+no callback after disposal, no pending registration reply, one native
+removal, context closure, scoped data and asset release, and process
+exit. Separate cases exercise controlled lookup failure, stdin EOF,
+duplicate shutdown, outstanding settlement after callbacks, and a
+registration that already completed.
+
+Run `campaignLibraries` with the [Gradle inputs](GRADLE.md#validation) for
+the detached library workflow. The disposable synthetic archive serves
+both campaigns in one process. Separate cases hold the verified worker
+at the native EDT publication boundary during replacement and shutdown.
+Check campaign ownership, artifact identity, status preservation,
+guard counters, and removal of owned stages. The fixture requires no
+framework archive or registration grant.
+
+The following recipes retain their original fixture and runtime
+requirements. Select them when their assertions match the current change.
+
+For macro discovery, the `macros` scenario of `StageOneTests` checks
+synthetic campaign, GM, token and Lib: token buttons, stale identities,
+selection preservation and native function lookup. The offline PF2e
+initialization supervisor's `--discovery` mode verifies the registered
+tables and representative definitions after the reviewed callbacks.
+It uses the same pinned inputs as the
+[offline lifecycle qualification](NATIVE-OFFLINE-LIBRARY-LIFECYCLE.md#stage-f154d-corrected-pf2e-offline-initialization)
+and takes a fresh evidence directory. The discovery phase makes no macro
+calls and compares the initialized campaign and datastore before and
+after inspection.
+
+For the namespace-only continuation, compile
+`ConnectedNamespaceSetupTests.java` with the selected production
+classpath and the existing `IsolatedPreferencesFactory`. Run it in a
+fresh headless Stage One JVM with isolated data and log directories,
+the in-memory preferences factory, `-Disolated.mode=client` and
+`-Xmx4g`. Supply the reviewed PF2e 0.16.1 archive and one of `setup`,
+`replaced` or `disconnected`. The synthetic connection captures native
+outbound protobuf messages without opening a socket. This test does not
+make claims about server receipt or host datastore application.
+
+For connected namespace setup use
+`Test-NativeConnectedLibraryTransfer.ps1 -NamespaceSetup` with the
+verified 6B production artifact, reviewed packed campaign as the archive
+carrier, pinned JDK and source, installed app companion directory, and
+local MCP host assembly. The profile starts a fresh native test campaign
+with a separate sentinel datastore namespace. It verifies the embedded
+archive before advertising it. The supervisor generates disposable
+credentials and owns the ephemeral IPv4 loopback connection. The test
+admits the exact archive request and two setup frames alongside ordinary
+heartbeats. It records receipt and completed native imports separately,
+then reads the host datastore again after observer departure. Choose a
+fresh evidence directory.
+
+The 6B offline compatibility regression reached both PF2E callbacks,
+which exceeded the scope of that increment. The 6C namespace-only
+qualification used a separate profile and did not repeat that run.
+
+The first connected framework write uses
+`Test-NativeConnectedLibraryTransfer.ps1 -FirstWrite` with the matching
+production artifact and the same reviewed carrier and local build inputs.
+The fixture
+admits native namespace creation, the Boolean setup marker and one
+additional datastore message for the exact reviewed `gameSystem`
+property. The existing native receiver records each import before an
+independent readback after observer departure. The socket-free
+`ConnectedNamespaceSetupTests` scenario `first-write` checks the
+same message prefix, resolver restoration and context disposal.
+
+For the following JSON object boundary use
+`Test-NativeConnectedLibraryTransfer.ps1 -ImageDictionary` and the
+`image-dict` socket-free scenario. The host admits the native JSON frame
+only for the reviewed archive's 83 image references. It captures the
+protobuf message, checks the native import and independently reads the
+datastore after observer departure. The supervisor compares the sender
+and host JSON structures without using object member order as identity.
+
+For the offline native GM button boundary, run
+`Test-NativeOfflinePf2eInitialization.py --button-boundary` with the
+reviewed PF2E inputs, a standalone-only production artifact and a fresh
+evidence directory. Use the test-support source from the matching
+increment when replaying a historical artifact. Pass `getCommandPanel` for the original artifact,
+`getCurrentZoneRenderer` for the 7A artifact, or `getPlayer` for the
+7B artifact. The probe binds the owned offline zone on the EDT and
+checks that the binding is restored. It resolves Compendium by native discovery,
+invokes its native no-argument activation once on the EDT, and records
+the original exception and call stack. It also compares campaign and
+datastore state against the initialized baseline and verifies native
+disposal, JVM exit and temporary-session removal.
+
+For the application startup and native personal-session button probe,
+use the offline supervisor with `--personal-button`, the matching
+standalone artifact and a fresh evidence directory. The probe first
+checks native chat translation and bundled libraries before any
+campaign, server or PF2E state. It starts the native personal session,
+verifies the effective GM role and chat processor reuse, then activates
+the discovered GM button once. It verifies the Compendium frame,
+byte-exact HTML export and native `SAY` output. The probe checks state
+preservation, resolver restoration, personal-session and native library
+shutdown, JVM exit and cleanup. The existing companion-backed
+socket-free production smoke checks shared startup on the connected
+adapter entry point.
 
 ## Confidence and owner UAT
 
-Automated tests establish the assertions they exercise. Owner UAT checks real application behavior and helps verify that automated tests measure the intended behavior. Use targeted UAT for materially affected or uncertain native behavior. Investigate differences between automated and manual results and turn confirmed defects into faithful regression tests. Feature readiness needs proportionate final regression and representative UAT, with separate approval for actions beyond the current scope.
+Automated tests establish the assertions they exercise. Use representative
+owner UAT when the acceptance decision depends on real desktop behavior or
+release readiness. Investigate discrepancies between automated and manual
+results and turn confirmed defects into faithful regression tests.
 
 ## Supported validation paths
+
+Use the [Gradle development checks](GRADLE.md#validation) for isolated
+startup, discovery, chat, selection and packaged offline IPC. Use
+`campaignCompatibility` with native disposable DTOs and `campaignLifecycle`
+with the packaged adapter for detached installation and replacement.
+The guarded supervisor checks no network or protected writes and verifies
+temporary session cleanup. Run
+`applicationLifecycle` for a fresh application-mode process. The existing
+supervisor records JSON lines, exit codes, guard observations and native
+class initialization order. The test requires no campaign fixture. These tasks
+do not replace the explicit production artifact, connected or restricted
+fixture checks below.
 
 Use Java 21 and the pinned MapTool 1.18.9 inputs in the [build guide](../README.md#build-and-launch). Run the Windows launchers with the verified Windows PowerShell 5.1 environment where needed. Run native tests from the Headless checkout. See the [accepted evidence](PRODUCTION-VALIDATION.md) and [milestones](../CHANGELOG.md) before choosing what to repeat.
 
@@ -39,10 +251,21 @@ A PowerShell 7 parent can inject a module path that prevents Windows PowerShell 
 
 ## Credentials, live authorization and cleanup
 
-Supply credentials via the approved process environment mechanism. Keep them out of command-line arguments, logs, evidence, manifests and source control. The owner can run the connected smoke test from an authenticated Windows PowerShell 5.1 desktop session. Agent execution requires explicit owner approval and an owner-provisioned credential in the intended child environment. Verify only what is required, and stop if unavailable. Never bypass credential filtering.
+Send credentials through the launcher-supported private input or child
+environment. Keep them out of arguments, logs, evidence, manifests and
+source control. For owner-authorized live GM checks, use the provisioned
+`MAPTOOL_GM_PASSWORD` in the intended environment and stop if it is
+unavailable. Owned disposable profiles can use their built-in credential
+generation. Preserve credential filtering.
 
 Production lifecycle accepts a non-empty GM credential without CR, LF or NUL. The supervisor passes it to the isolated host over private stdin and to the production client through its child environment. Other mutation and PF2e fixtures retain stricter disposable-credential rules. The generated player credential remains distinct from the GM credential.
 
-Before any live check, verify the designated endpoint, client identity, scope, credentials and artifact. Use bounded observation, a distinct username, and process ownership checks. Routine live validation uses the hosting GM. Claim player behavior only from explicitly authorized and directly observed player validation. Read-only approval does not cover saves, exports, macro execution or mutation. Live mutation requires exact authorization and authoritative before/after checks. Stop on unexpected results and preserve evidence without retry or unapproved restoration.
+For live checks, verify endpoint, client identity, scope, credentials and
+artifact. Use bounded observation and confirm process ownership. Claim
+Player behavior only from directly observed authorized Player validation.
+Keep saves, exports, execution and mutations within the exact authorized
+scope. For live mutation, compare authoritative state before and after
+and preserve unrelated values. Stop on unexpected results and preserve
+evidence before any recovery decision.
 
 Check native shutdown events, actual TCP state and process exits separately. A synthetic transport flag or an exit code alone cannot prove TCP closure. Keep stages while still in use or when safe cleanup cannot be established. The synthetic connected smoke samples owned loopback endpoints and fails on unexpected observations. It does not enforce OS-level client egress containment.

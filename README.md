@@ -9,6 +9,13 @@ Headless MapTool runs the native MapTool Java client without the desktop frame. 
 
 ## Build and launch
 
+For development use the [Gradle build and focused tests](docs/GRADLE.md).
+The verified runtime cache and a source ZIP or sparse source directory
+suffice. See [desktop and Headless startup](docs/STARTUP-RECONCILIATION.md)
+for the lifecycle comparison and proposed next increment.
+
+### Existing production artifact workflow
+
 Use a Java 21 JDK, the pinned upstream source checkout, the official standalone MapTool JAR at the repository root as `MapTool-1.18.9.jar`, and the installed MapTool app directory for companion JARs. The standalone JAR and the installed application's `MapTool.jar` have different roles. Do not substitute one for the other. See the [dependency provenance](third_party/maptool/1.18.9/provenance.md) and [build instructions](src/MapTool.Headless.Java/README.md#build-and-test).
 
 Run from the repository root in Windows PowerShell:
@@ -53,7 +60,7 @@ and gameplay assertions. [Historical rehearsal](docs/TESTING.md#supported-valida
 
 ## Repository guide
 
-- [Governance](AGENTS.md) and [development workflow](docs/DEVELOPMENT.md)
+- [Governance](AGENTS.md), [development workflow](docs/DEVELOPMENT.md), and [product direction](docs/DEVELOPMENT-DIRECTION-2026-12.md)
 - [Dependency lock and version resolution](docs/DISTRIBUTION.md)
 - [Architecture](docs/ARCHITECTURE.md) and [JSON-lines process interface](docs/PROTOCOL.md)
 - [Build and testing guide](docs/TESTING.md), [Java launcher reference](src/MapTool.Headless.Java/README.md), and [accepted production validation](docs/PRODUCTION-VALIDATION.md)

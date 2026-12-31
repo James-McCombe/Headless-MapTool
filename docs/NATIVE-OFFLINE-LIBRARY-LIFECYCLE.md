@@ -2502,3 +2502,480 @@ The next useful consumer capability is read-only enumeration and
 inspection of registered definitions with on-demand retrieval of prepared
 HTML and linked asset metadata. Credits supplied no interactive controls
 to justify form submission or callback execution.
+
+## Native lifecycle boundary after offline discovery
+
+In pinned MapTool 1.18.9 the desktop handshake imports game data and
+resolves advertised asset keys via AssetManager. AddOnLibraryImporter
+constructs the native archive model, and LibraryManager.reregisterAddOnLibrary
+hands it to AddOnLibraryManager. The native manager inserts the namespace
+and starts AddOnLibrary.initialize before posting the library-added event.
+LibraryTokenManager supplies a separate fallback for Lib: token lookups.
+AddOnLibraryData resolves static assets and initializes the namespace.
+DataValueFactory preserves native JSON object, array and scalar types.
+
+Initialization creates a native add-on JavaScript context and dispatches
+first-init when the datastore flag requires it, followed by init. The
+reviewed archive uses MTScript handlers to load linked resources, register
+JavaScript functions and define MTScript aliases. The existing controlled
+offline path binds the linked resolver and waits for both native callbacks
+and admitted deferred work. Stock callMTSFunction returns a completed
+future after queuing an off-EDT invocation, which makes the library-added
+event and initialization flag insufficient as completion signals.
+The offline overlay supplies model context for map and macro table access
+and captures prepared frame and overlay HTML before graphical rendering.
+
+The passive connected handshake records advertisements and supports
+verified archive retrieval. It leaves local registration and callback
+dispatch deferred. The F15 checkpoint's
+`docs/PF2E-0.16.1-CONNECTED-INITIALIZATION-EFFECTS.md` traces the
+remaining boundary. Connected datastore writes can change the sender
+before relay, map rename uses separate server ordering, macro table edits
+are local until explicitly published, and all-recipient links can invoke
+other clients. The connected lifecycle needs an explicit decision on the
+initializer and authoritative effect targets. Restore neither automatic
+join initialization nor replay on reconnect to expose local registries.
+Upstream candidates include completing the lifecycle future after EDT
+execution and separating model updates from renderer refresh.
+
+The fresh offline discovery run under
+`artifacts/increment-5/offline-discovery-verified` reused the reviewed
+callbacks and production artifact. It checked all 19 direct-import JSON
+resources, 48 ordered writes and 25 final datastore properties, and
+observed 57 public MTScript macros, 57 user-defined aliases and 134
+framework JavaScript registrations plus the control sentinel. It captured
+one Welcome frame and two Party Characters overlays. The process exited
+successfully with zero guarded network checks or protected writes, and
+the temporary session was removed. This run did not exercise connected
+initialization.
+
+### Connected initialization ownership and first datastore effect
+
+In the pinned desktop client, non-host remote handshake and
+`ClientMessageHandler.handle(AddAddOnLibraryMsg)` each retrieve the asset,
+import it and call `LibraryManager.reregisterAddOnLibrary` on the receiving
+client. These registration branches do not elect a GM initializer. The
+client imports the host's datastore before processing the handshake's
+advertisements. The per-namespace Boolean `internal:needsInit` determines
+whether native initialization runs First before Later. Re-registering a
+library can run Later again. The flag is shared application state, with no
+atomic election or claim in the pinned lifecycle. Native role and command
+rules still apply to individual effects.
+
+Three boundaries must be kept distinct for the reviewed archive.
+
+| Starting state | First relevant effect |
+| --- | --- |
+| Absent `addon:/ca.pz2e` namespace | Native setup invokes `createNamespace` and sends `UpdateDataNamespaceMsg`. It then seeds `internal:needsInit` as Boolean true through `UpdateDataMsg`. The controlled offline path awaits namespace creation before seeding the flag. These are setup effects before the script. |
+| First callback, after native setup | `onFirstInit.mts` calls `setLibProperty` for `addon:/ca.pz2e/gameSystem`, native string `pf2e`, after reading the packaged system resource. |
+| Already initialized namespace, Boolean false | `onInit.mts` first sets `addon:/ca.pz2e/image_dict`, a native JSON object. This is the historical ordinary-initialization baseline. |
+
+The script setter resolves the native library, converts the MTScript value
+through `MTScriptDataConversion`, then calls `LibraryData.setData`. The
+connected `DataStoreUpdateClientsProxy` applies the local mutation before
+the native notification. The stock 1.18.9 server relays datastore frames
+to other clients. It neither applies them to a separate authoritative
+store in that handler nor acknowledges the write. The preserved F15.5.5
+probe demonstrated a separate local host client receiving a synthetic typed
+property through its DirectConnection. It verified the host JVM's native
+datastore and the value exported to a fresh remote client. That evidence
+covers the synthetic property relay, while the later instrumented isolated
+rehearsal documents the ordinary callback path on its own baseline. Neither
+qualifies the production client's fresh PF2e 0.16.1 setup frames.
+
+The normal production adapter stays passive. The controlled connected
+entry points in `NativeExecution` are bound to isolated fixture client
+types, and ordinary initialization requires a present Boolean false flag.
+The offline activation owns a separate datastore and deferred queue.
+Reusing either entry point unchanged cannot qualify a first effect
+through the production connected client. A production-compatible probe
+needs a bounded stop at a native completion boundary, alongside the
+existing host receiver and independent readback. The test must distinguish
+namespace and flag setup from the first framework write and prevent later
+writes and peer callbacks from slipping past the stop. No connected
+initialization was attempted for this trace.
+
+### Connected registration divergence
+
+Stage One introduced the deferral in commit `70660a5`. Its
+`ClientHandshake.handle(ConnectionSuccessfulMsg)` branch returns after
+setting native handshake success. Later commits added passive game-data
+import and advertisement recording before that return. The branch
+bypasses the desktop toolbar and asset-panel updates and the desktop
+loop that submits advertised keys to `AssetManager.getAssetAsynchronously`.
+The later production `ADD_ADD_ON_LIBRARY_MSG` handler also records
+metadata only, whereas the desktop handler retrieves and re-registers
+each add-on. The selected production class tree contains both branches.
+
+The desktop archive callback is asynchronous relative to handshake
+completion. On a cache hit it runs on the asset loader worker. For a
+received asset, `AssetManager.putAsset` calls listeners inline on the
+calling thread. Neither path guarantees the EDT. The server sends
+`SetCampaignMsg` separately after installing the remote connection.
+Desktop campaign replacement and its glass-pane update are queued on
+the EDT. The desktop add-on loop does not wait for that task. Headless
+already applies campaign messages on the EDT and exposes a separate
+synchronization state. Use that state to bind any activation to the
+current campaign generation before starting the callbacks.
+
+Connected `get_add_on_archive` already sends the native asset request.
+`NativeLibraryAssets.verify` checks and imports the assembled archive
+on a worker into a private asset map, then publishes the prepared
+`AddOnLibrary` on the EDT. The `ready` transfer state ends at
+preparation. It makes no call to `LibraryManager`. Keep this transfer and
+the prepared asset scope. The smallest proposed resume point is an
+explicit continuation from that verified prepared object to the
+existing `LibraryManager.registerControlledAddOnLibrary` on the EDT.
+Plain `registerLibrary` is not an insert-only alternative. It inserts
+into the same registry and immediately starts initialization.
+
+The controlled API already shares native namespace insertion, datastore
+setup, JavaScript context creation, callback dispatch and the added
+event. It checks registration before inserting the object. Its current
+callers supply either offline activation authority or connected fixture
+authority. A production continuation must bind its existing lifecycle
+context to the connected client, verified archive and synchronized
+campaign. It must retain the connected datastore proxy and explicit
+native map context. Reusing the offline activation object unchanged
+would route writes into its isolated datastore.
+
+The first connected check should use an empty namespace on one
+disposable client. Gate the existing phase callback at `needs
+initialization`, after the awaited namespace and flag operations and
+before JavaScript context creation or framework dispatch. Record native
+namespace insertion separately from completed initialization. Verify
+the namespace and Boolean true flag at the sender and in the host JVM
+through its native receiving client. Treat this as a deliberately
+stopped run, with its own disposal checks. Then qualify the first
+framework property on a fresh baseline. A peer relay receipt or
+successful local future cannot substitute for host native readback.
+
+### Namespace-only continuation
+
+Increment 6B adds `NativeLibraryAssets.setupNamespace` as a package-private
+qualification entry point for the isolated connected-client mode. It
+does not add an IPC operation. It reuses the prepared native object,
+binds the requested campaign ID to the client, campaign object and
+generation recorded at transfer, and checks the archive SHA-256 against
+the digest computed during preparation. It rechecks the native
+connection, GM role, synchronization, game data and advertised identity
+at the phase boundaries. Passive startup remains unchanged.
+
+The continuation uses the existing controlled native registration and
+connected datastore proxy. It requires an absent namespace. Its first
+socket-free run reached the native sheet callback guard before namespace
+setup. The namespace-only continuation now accepts sheet-free add-ons
+through that phase without changing the sheet registry. An add-on with
+sheet declarations is rejected. After native namespace creation and the
+awaited Boolean marker write, the continuation stops at the existing
+`needs initialization` boundary, before context creation. It reads the
+local marker through the native store. It records completed sender phases
+and retains the first native failure. Cleanup deregisters the owned
+library, leaving any datastore effects for authoritative reconciliation.
+
+The existing loopback transfer profile requires the saved initialized
+datastore and accepts only one reviewed asset request and heartbeats.
+The preserved relay profile qualifies a property update on an existing
+namespace. A connected acceptance run for 6B needs a fresh properties
+fixture and a host profile admitting exactly the namespace creation and
+marker frames from the synchronized connection. Use the existing native
+receiver and independent host readback rather than changing server data
+in the harness. Socket-free message capture establishes sender behavior
+only.
+
+### Connected namespace setup accepted on a disposable host
+
+Increment 6C extends the isolated transfer profile for just the two
+namespace setup messages. It extracts and verifies the reviewed archive
+from the original packed campaign carrier. The host uses a fresh
+VanillaFixture campaign and an unrelated datastore sentinel, so no saved
+PF2E namespace or callback state is imported. The client uses the 6B
+production artifact and the existing registration continuation.
+
+The recorded campaign was
+`A0000000000000000000000000000001`. The advertised `ca.pz2e` version
+`0.16.1` archive had native asset key
+`5df93c52ce671e878631834e08521f2e` and SHA-256
+`F6D391CADA8DF0EAC9FD99DA907C8902089F5E60E958614DB0FE2AFC3C65BE86`.
+The selected artifact was `production-c870f8ca3535486dad56c68f3bf8109d`
+with class-tree SHA-256
+`38ACFF9DD8E98FEF8B7C2101CD3674F66B9D4483142D71A07A07DFAB8373E97B`.
+
+The host admitted the exact `UpdateDataNamespaceMsg` and `UpdateDataMsg`
+frames, then the native host receiver independently recorded completed
+imports. Both receipt records preceded the first application record.
+The receiver verified the empty namespace after the first import and
+the exact native Boolean `internal:needsInit = true` after the second.
+After observer departure, a separate host datastore snapshot confirmed
+the marker and preserved all unrelated values. Sender and host campaign
+comparisons passed. The sender retained native registration until
+cleanup and stopped at `needs initialization`, before a PF2E JavaScript
+context, callback, link or presentation.
+
+Evidence is in `artifacts/increment-6c/first`. The native disconnect,
+observer release, TCP closure and both Java process exits were verified.
+The C# supervisor returned success, the disposable stages were removed,
+and the original carrier hash was rechecked. The 6B offline regression
+that ran both callbacks was outside that increment's intended scope.
+It was not repeated in 6C. The first framework datastore write still
+requires a separate bounded callback run.
+
+### First connected framework property accepted
+
+Increment 6D used the same fresh one-map host fixture,
+`A0000000000000000000000000000001`, and the exact 0.16.1 archive
+from 6C. In the explicit first-write mode the controlled native
+lifecycle continues past namespace setup, creates the native add-on
+context and starts the actual `onFirstInit` MTScript callback. The
+native resolver binding is restored after the linked JavaScript calls.
+The sender recorded 172 linked evaluations.
+
+The existing datastore setter invokes the connected native proxy for
+the exact first property. After that future completes, the scoped
+qualification unwinds the MTScript interpreter before the next
+instruction. The ordinary production path and the namespace-only path
+retain their previous behavior. A failure preserves the native cause
+and completed sender phases. Host cleanup checks an independently
+observed prefix where receipt and application can both be established.
+
+The host received and applied exactly three native messages in order:
+namespace creation, the Boolean setup marker, and the STRING
+`addon:/ca.pz2e/gameSystem = "pf2e"`. After observer departure a separate
+native host snapshot retained both `gameSystem` and the Boolean true
+marker. Unrelated datastore values and the campaign matched their
+baselines. Later writes, the flag reset, `onInit`, peer dispatch and
+presentation were outside the executed prefix.
+
+The production artifact was `production-591622f908434ae79115c9238c3664d9`
+with class-tree SHA-256
+`4C3CCAE70194B04EC3EB0B8838B9D47571034211690F623EE19352D95C19BDE2`.
+The focused socket-free prefix and connected acceptance passed. Both
+Java processes and the C# supervisor exited, and the TCP endpoints and
+disposable stages closed. Evidence is under
+`artifacts/increment-6d/connected`. The accepted prefix does not
+qualify subsequent onFirstInit effects.
+
+### Connected image dictionary accepted
+
+Increment 6E extended the explicit qualification on the fresh one-map
+fixture `A0000000000000000000000000000001` with the same reviewed PF2E
+0.16.1 archive. The native `onFirstInit.mts` callback evaluated 172 linked
+JavaScript resources and restored the resolver. The connected proxy
+completed the STRING `gameSystem` write, then the callback built
+`image_dict` and passed a native JSON object to `setLibProperty`. After
+that proxy future completed, the qualification unwound the interpreter
+before the next instruction.
+
+The native host received and applied exactly four datastore messages.
+The fourth was an `UpdateDataMsg` for `addon:/ca.pz2e/image_dict` with
+native type `JSON_OBJECT`. The serialized message was 4,002 bytes with
+SHA-256 `2C2EA5D86F3DFE76778D1F51B1C6A164EC69A7E413CD11AA53F6EB1BEE7024D9`.
+After disconnect, an independent native datastore snapshot matched the
+sender JSON and the 83 image references from the reviewed archive. This
+dictionary was a flat object of string values. The snapshot retained
+`gameSystem` as STRING `pf2e` and `internal:needsInit` as BOOLEAN
+`true`. The campaign and unrelated datastore values matched the
+baseline. The callback stopped before later writes, the marker reset,
+`onInit`, peer dispatch, gameplay macros and presentation.
+
+The focused socket-free boundary check and the production connected run
+passed with artifact `production-fff8425689f84413a1a08c0fc45f0b5a` and
+class-tree SHA-256
+`755A34B543D52F58DFE3B648D9EFB97F3E7A30863D17D83EDA98AAFB186364DC`.
+Native disconnect, observer release, TCP closure, both JVM exits,
+C# supervisor completion and disposable-stage removal passed. The
+sender, host and supervisor records are under
+`artifacts/increment-6e/connected`.
+
+### Native GM button command input boundary
+
+Increment 7A used two fresh offline campaigns with the reviewed PF2E
+0.16.1 archive. The probe discovered and inspected the actual Compendium
+GM button in each campaign by its native index and UUID. It invoked
+`MacroButtonProperties.executeMacro()` once per campaign on the EDT.
+In the baseline build, `executeCommand` failed at the command-panel
+lookup because `MapTool.getFrame()` returned null.
+
+For an auto-execute button with no label submission and no desktop frame,
+the client overlay removes the unused input-field read and focus request.
+`CommandPanel.commitCommand(String, MapToolMacroContext)` now delegates
+to the shared native submission method. That method retains trimming,
+forged-roll and markup checks, default slash-command selection and
+dispatch to `MacroManager`. The submitted-command overload never wrote
+command history. History, input clearing and the typing indicator belong
+to the parameterless command-field action. Normal button clicks enter
+on the EDT. The native manager handles subsequent parser execution and
+errors.
+
+On the adapted build the same operation advanced to
+`MapTool.getFrame().getCurrentZoneRenderer()` and stopped there with a
+null frame. It stopped before GM trust construction, command submission
+or parser execution. The offline probe observed no native client and the
+overlay adds no player or role. The next bounded check is native zone
+access, followed by observation of the native player lookup if reached.
+
+Both attempts preserved the initialized campaign, datastore, deferred
+trace and presentations. Native context disposal, JVM exit and temporary
+session removal passed. The network and protected-write guard counters
+were zero. Evidence is under `artifacts/increment-7a`. The adapted
+standalone-only artifact was `production-b7e0c59433694b6c856e0a9b2cb10cb0`
+with class-tree SHA-256
+`50EC086B1C9E2AE3A0C2FB5DCAEAEE1C0A59C1E2E81F53C3C225745ADA319392`.
+
+### Native GM button current-zone boundary
+
+Increment 7B reproduced the null-frame renderer lookup in the 7A
+artifact with a fresh PF2E 0.16.1 campaign. In
+`MacroButtonProperties.executeCommand()`, the renderer supplies only
+the active native `Zone`. The following native token lookup uses the
+zone and button token ID to determine token macro location. The desktop
+selection path in `MacroButton.mouseReleased()` still obtains selected
+tokens from the renderer before calling the selected-token overload.
+Downstream, `MacroManager` separately uses the renderer and command
+panel to resolve impersonation before parsing. That path was outside
+this qualification.
+
+Windowless immediate activation now obtains the zone from
+`NativeContext.currentZone()`. The offline probe supplies the exact
+fixture zone through the existing EDT-scoped native model binding and
+checks restoration afterward. For a desktop button, the original
+renderer-to-zone lookup and null handling are retained. The native
+token lookup, trust assignment, and command submission are retained.
+
+The adapted button advanced to `MapTool.getPlayer()` during GM trust
+construction. The offline fixture had no native `MapToolClient`, so
+`MapTool.getPlayer()` raised a null-pointer exception when dereferencing
+that client. Command submission, `MacroManager` and
+`MapToolLineParser.runMacro()` were not reached. Both runs preserved
+campaign and datastore state, produced no additional presentation or
+deferred event, disposed the native session, and exited the JVM before
+temporary-stage removal. The isolation guard recorded zero network
+checks and protected writes.
+
+The standalone artifact was `production-11361bc7993640ee979bbfdfed38e083`
+with class-tree SHA-256
+`CDFEDCE45C6FB07113BC847A1C247FAB44F64C8AF3EAAEE4E24A16DF6A01A3CB`.
+Evidence is under `artifacts/increment-7b`.
+
+### Native personal session and Compendium capture
+
+Increment 7C traced native offline startup to `MapTool.initialize()` and
+`startPersonalServer(Campaign)`. The latter constructs MapTool's default
+local player and personal player database, and `startServer` constructs
+and starts the native server and client, then adopts both sides of a
+`DirectConnection`. With no server configuration, the personal server
+uses `NilServer` and opens no listening port. On desktop, a separate UI
+setup resets impersonation, attaches activity and panel listeners, and
+schedules campaign installation. Remote GM and Player clients instead
+use the native connection factory and determine the role from the
+authenticated handshake. The existing Headless connected policy still
+requires GM admission.
+
+The passive Headless offline fixture built a native campaign without
+starting a client. The opt-in button probe now calls the native personal
+startup on the EDT with the existing initialized campaign. Its headless
+branch bypasses the desktop setup and campaign-load dispatch, which is
+already controlled by the fixture. The native client reached
+`Connected`, with the same native player object in the client and
+personal database, both declared and effective role GM, and port `-1`.
+The native button passed its existing GM trust check and reached command
+submission. The native personal transport and client then shut down
+through their existing close and stop methods.
+
+The first run with the personal session exposed `MacroManager`'s
+renderer lookup. For the windowless personal session it now resolves
+context through the current native zone and MapTool's default
+`TokenIdentity`. A subsequent attempt reached the MTScript parser
+and `Compendium_Home`, then exposed a missing registered JavaScript
+resolver. The personal session now uses the existing native resolver
+binding around the JavaScript callback and restores the previous binding
+at return.
+
+The final run discovered GM button index 2, UUID
+`779cc9bb-6c4e-42d4-9826-441a0fc5db79`, and invoked
+`MacroButtonProperties.executeMacro()` once. Native evaluation prepared
+the HTML5 Compendium frame at 300 × 600. F capture recorded the frame
+options, macro context, and 2,065 UTF-8 bytes, including the native
+Argrinyxia CSS and Compendium icon references. The exported HTML matched
+the capture byte for byte. The later `SayMacro` chat formatting failed
+at `AbstractMacro.processText` while requesting a desktop command
+panel. Native frame preparation passed and full command completion
+remains open at that separate chat dependency.
+
+Campaign and datastore state, initialization presentation records, and
+the deferred trace matched the baseline. No deferred interaction or
+captured controls were exercised. Native personal-session shutdown,
+library and JavaScript disposal, JVM exit and temporary-stage removal
+passed. The guard recorded zero network checks and protected writes.
+The final standalone artifact was
+`production-3f2f355259c146ffb679c8c1b1cae14b` with class-tree SHA-256
+`9CC0F62E8BF208FB289A8F872D408CFEFD3E0EC1F35A7038F48ABB48FD9AE34D`.
+Evidence is under `artifacts/increment-7c`, with the final result and
+HTML in `resolver`.
+
+### Windowless application startup and native chat
+
+Increment 8 moved shared windowless setup ahead of campaign creation.
+Desktop MapTool initializes its parser as global state and registers
+the `cp`, `asset` and `lib` schemes during application startup.
+`MapTool.initialize()` installs application resources, initializes
+libraries and asset transfer, and builds the frame, whose command panel
+prepares chat rules and the smiley menu. The EDT then starts the
+personal session. A native player, database and direct connection
+belong to that session. A remote client instead receives its role
+through native authentication. Native zones belong to a campaign,
+the macro manager initializes on demand, and add-on JavaScript
+contexts are created during library activation. The desktop event
+queue, window and chat autosave attach separately.
+
+Headless now initializes application services once after offline
+preferences and logging, or before attaching the connected client.
+It shares native URL registration and the `ChatProcessor` setup with
+desktop, loads built-in resources through the native passive library
+manager, and uses the default native identity for windowless chat.
+The smiley menu and desktop chat avatar selection stay with the GUI.
+`AbstractMacro` accesses the application processor, and native
+`MessageUtil` continues formatting speech. Native message routing,
+GM filtering, diagnostics and F capture retain their existing paths.
+
+The first guarded boot stopped before any campaign or PF2E dispatch
+when ZIP filesystem discovery requested write permission on the
+protected standalone JAR. Passive discovery now lists entries through
+a read-only JAR connection and still uses the native importer and
+registration. The same guard passed afterward with zero network
+checks and zero protected writes. The application-only check observed
+three built-in libraries, native smiley translation and the same
+processor across repeated initialization, with no window, campaign,
+client, server or PF2E state.
+
+Campaign operations remain separate. `CampaignFactory` creates native
+campaigns and `PersistenceUtil` loads and saves them. Desktop Save As
+selects a destination before the same save path. The desktop campaign
+repository export is a separate GM action that collects native assets
+and writes an archive. Add-resource entry uses the desktop resource
+dialog, while add-on archives use `AddOnLibraryImporter` and
+`LibraryManager` for import, registration and initialization.
+Personal start, hosted start, connection and disconnect use the
+existing MapTool lifecycle. Connection information comes from the
+native client, player data from its database, and recent campaigns
+from `AppStatePersisted`. Desktop chat-log saving consumes command
+panel message history. This increment qualifies the application
+foundation and exposes no new commands for these operations.
+
+After the startup check, the disposable fixture created its campaign,
+initialized the reviewed PF2E 0.16.1 archive, and started the native
+personal session. The discovered GM Compendium button at index 2,
+UUID `ef189ddb-815a-4c1e-9f66-9a8d01b8baad`, ran through its stored
+command, native dispatch, MTScript and registered JavaScript. F capture
+recorded the 300 × 600 HTML5 frame. Native `SayMacro` then completed
+and emitted one `SAY` message without a command error. The 2,065-byte
+export matched both the capture and the 7C frame. Existing campaign
+and datastore state, deferred trace, resolver and initialization
+presentations were preserved. The personal connection, client, server,
+library, JVM and disposable stage all cleaned up.
+
+The standalone artifact was `production-9cd45b188f7940e58cdc340e3765773c`.
+The existing socket-free production smoke passed with companion-backed
+`production-f4f0a4d6ca814522951c28bc2e8b7a87`. Both had class-tree
+SHA-256 `F4B6C4BD13BD60386E05EB8C7E768B3A8C51FF95054B2D6A5ECB5E84603B4347`.
+Evidence is under `artifacts/increment-8`.

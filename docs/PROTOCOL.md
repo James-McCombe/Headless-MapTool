@@ -8,6 +8,242 @@ Supply host, port and a distinct username through `MAPTOOL_HOST`, `MAPTOOL_PORT`
 
 The client uses native MapTool authentication and protocol negotiation. Initialization waits for the native campaign and verifies connected GM state before normal requests are processed. Connection establishment in the IPC event stream is reported after model readiness checks. It is not an OS socket trace.
 
+### Explicit application mode
+
+For the Gradle-built development runtime, start with `--mode application`.
+The process optionally accepts the passive library launch options below. Use the isolated headless JVM settings and a fresh, owned
+`MAPTOOL_DATADIR` as in offline mode. The process rejects remote connection
+settings and offline macro approvals. When the native services are ready,
+`ready` carries `mode: application`, `state: ApplicationReady`,
+`connected: false`, `executionReady: false`, `windows: 0` and
+`mapToolVersion`. It creates no campaign or session.
+
+`get_status` returns the same data. `shutdown` acknowledges with
+`result.accepted: true` before application cleanup. EOF also shuts down
+the process. Verify its exit separately from the acknowledgment.
+The application can create and install the native basic campaign with
+`create_campaign` and empty parameters. To replace the active campaign,
+send `{"expectedCampaignId":"<active id>"}`. A missing or stale ID on
+replacement returns `state_unavailable`. A preparation failure returns
+`campaign_preparation_failed` and leaves the current campaign installed.
+The adapter emits `campaign_initialized` for the first installation or
+`campaign_changed` for replacement, before returning the campaign summary.
+
+Once installed, `get_campaign_info`, `list_maps`, `list_tokens` with a
+map ID and `get_current_map` provide read access. Application status
+continues to describe the shared runtime. Requests outside the application
+operations documented here return `unsupported_operation`. The installed campaign is transient. Explicit shutdown and EOF both start
+cleanup of the installed campaign. The readiness event and
+shutdown acknowledgment remain distinct from process exit. Use
+[the Gradle adapter entry point](GRADLE.md#run-the-application).
+
+The optional independent C# runtime owner keeps this Java control stream
+private. Its controller pipe has separate connection lifetimes and
+blocks controller shutdown requests. A controller disconnect therefore
+does not generate Java stdin EOF. Java still treats closure of its
+private owner pipe as shutdown.
+
+### Automatic blank campaign startup
+
+For a fresh owned application, launch with
+`--mode application --startup blank-campaign`. Place the startup option
+immediately after the application mode and before optional library
+authorization pairs. The adapter uses the same native Grasslands factory,
+bundled texture validation and EDT installation as `create_campaign`.
+
+The opt-in profile emits `application_startup` events after native
+services initialize. Their data includes `startupProfile: blank-campaign`
+and `campaignState`. The sequence is `Pending`, `Creating`, then the
+existing `campaign_initialized` event, then `ready` with
+`campaignState: Installed`, `mapLoadState: Loaded` and
+`personalSessionState: Established`. A `player_connected` event reports
+the native local GM when its roster entry is applied. The final startup
+notifications follow native local admission, roster application, zone
+activation, local image decoding and both player-zone updates.
+The `ready` event and subsequent `get_status` retain `state: ApplicationReady`,
+`connected: false` (remote connection) and `executionReady: false` (IPC
+execution). The personal session uses a native in-process connection with
+no listening socket or remote login. The zone and token phases remain
+internal to Java.
+
+An explicit, successful `create_campaign` replacement retires the startup
+personal session and installs the replacement through the existing detached
+application path. Status then reports `personalSessionState: Ended` and
+omits the startup `mapLoadState`. Stale IDs and failed preparations preserve
+the existing campaign and its session.
+
+While creation is pending, `get_status` reports `Creating` and campaign
+operations return `state_unavailable`. If preparation or installation
+fails, the profile emits `campaignState: Failed` with
+`failureCode: campaign_preparation_failed` or
+`campaign_installation_failed`, then reports a runtime error and exits
+nonzero. An unavailable or undecodable map asset, stale activation or
+unexpected map callback target fails with `map_load_failed`. This profile
+has no remote asset transfer. The personal-session failure codes are
+`personal_session_start_failed` for construction, startup or admission,
+`personal_roster_failed` for roster settlement, and
+`personal_player_zone_failed` for player-zone settlement. The blank campaign's
+legacy callback phases have zero handlers. An interrupted startup control
+wait reports `startup_interrupted`. These failures exit without publishing
+the successful startup notifications.
+
+Shutdown or stdin EOF admitted before startup completion emits
+`campaignState: Stopping`. Explicit shutdown acknowledges acceptance
+immediately. The adapter waits for native work and any posted EDT turn
+to settle, suppresses successful startup notification and readiness, and emits
+`campaignState: Cancelled` before normal cleanup. A stop fences any
+installation that has yet to start. If an installation is already
+running, cleanup releases it only after the EDT returns. The supervisor
+still owns any hard process deadline. Read process exit separately from
+the shutdown acknowledgement.
+
+With `--mode application` alone the services-only protocol above
+applies. The same RuntimeOwner readiness check accepts the opt-in profile
+after Java has published `ready`. Overall desktop-equivalent readiness
+remains a separate milestone.
+
+### Campaign library preparation in application mode
+
+A trusted launcher can admit one reviewed local archive with
+`--library-input <absolute .mtlib path>`, `--library-sha256 <64 hex digits>`,
+`--library-namespace <namespace>` and `--library-version <version>`.
+Supply all four together. Activation options and grants are rejected.
+IPC cannot supply a path, URL or new archive authorization.
+
+- `list_library_references` accepts empty parameters. With a campaign
+  installed, it reports `campaignId`, the native `builtInNamespaces` and
+  `tokenNamespaces`, and `authorizedArchives` for the installed campaign.
+  The admitted reference is `authorized` until successful preparation.
+  Discovery does not read the archive.
+- `prepare_library` and `get_prepared_library` require exactly
+  `campaignId`, `namespace`, `version` and `sha256`. Successful preparation
+  reports the verified native `assetKey`, metadata and stored public
+  MTScript names, with `registered` and `initialized` both false.
+  `list_prepared_libraries` with empty parameters lists the current
+  campaign's completed preparation.
+- An unknown reference returns `library_not_authorized`. A lookup before
+  preparation returns `library_not_prepared`. One preparation can be
+  pending. A duplicate while work is pending returns
+  `preparation_in_progress`, and a duplicate after success returns the
+  same result. Responses to preparation may arrive after other replies.
+- Replacement clears preparation for the prior campaign. A stale ID or
+  a preparation invalidated before its reply returns `state_unavailable`.
+  The same reviewed launch input can be explicitly prepared for the new
+  campaign using its new ID. Retrieval and validation failures return
+  `preparation_failed` with a Java `failureType`. Preparation itself has
+  no registration or callback effects.
+
+### Explicit native registration in application mode
+
+`register_prepared_library`, `reregister_prepared_library` and
+`dispose_library` require the prepared
+record's exact `campaignId`, `namespace`, `version`, `sha256` and
+`assetKey`. The reviewed launch input must already have been prepared.
+The registration path admits callback-free archives and two reviewed
+variants of `org.headless.linkedinit` version `1.0.0` with MTScript
+`onFirstInit`, and reviewed variants of `org.headless.repeatedinit`
+version `1.0.0` with MTScript `onFirstInit` and `onInit`. Reviewed
+variants of `org.headless.jsinit` version `1.0.0` add a direct JavaScript
+`onInit` linked to `public/init.js`. Reviewed `org.headless.jsfirstinit`
+version `1.0.0` variants add JavaScript and MTScript `onFirstInit` and
+`onInit` declarations. The reviewed `org.headless.jspartialinit`
+1.0.0 fixture uses the same four-handler inventory to qualify partial
+failure after the flag clears. The reviewed `org.headless.jspartialfirstinit`
+1.0.0 fixture qualifies a failure before the flag clears. These paths
+reject sheets and slash commands. The launch digest and explicit request
+together authorize the operation. Preparation also verifies each entry of the callback fixture
+against reviewed source hashes.
+
+Registration completes asynchronously. A successful reply reports
+`state: registered`, `registered: true` and
+`nativeInitializationComplete: true` once MapTool owns the library
+namespace and JavaScript context and the native completion future has
+settled. `contextCreated` and `callbackEntered` report separate lifecycle
+observations. For the linked fixture, `callback` includes the `onFirstInit`
+identity, completion state, EDT and context observations, resolver
+restoration, native linked asset key and verified datastore writes.
+`initialized` stays false because
+no framework initialization was performed. Use the existing
+`list_macros` with scope `addon`, `inspect_macro`, `list_functions`
+and `inspect_function` for read-only native discovery after registration.
+A repeated `register_prepared_library` request for the active record
+returns its current result. Use `reregister_prepared_library` to explicitly
+repeat initialization for the reviewed repeated-initialization and direct
+JavaScript fixtures. It requires that exact library to be registered and
+otherwise returns
+`reregistration_unavailable`. Re-registration preserves its datastore
+and prepared assets, recreates the context and runs only `onInit` when
+`internal:needsInit` is false. The `initialization` field reports ordered
+callback entry and completion observations, the initialization flag each
+callback saw, verified datastore writes, overall native datastore readback
+and whether re-registration recreated the context. For the direct
+JavaScript fixture, each callback also identifies its `language` and the
+JavaScript event identifies its native handler `resource`. For
+`org.headless.jsfirstinit` and both partial fixtures, `needsInitAfter`
+records each callback's native flag at scope exit and
+`initialization.needsInit` reports the flag after settlement or before
+failure teardown. The partial fixtures also report `writeSubmitted` and
+`writeCompleted` for each callback, with typed `writes` verified by
+readback. Their `initialization.state` is
+`initialized`, `partially_initialized` when the failed attempt applied
+a write, or `failed`. The error carries the exact `library` identity and
+reports `registrationState` separately. When disposal is confirmed,
+`initialization.nativeRegistered` describes the native owner at
+readback and `registrationState: disposed` describes the post-cleanup
+state. The existing top-level `initialized` field describes framework
+initialization.
+
+While native completion is pending, status remains available. A competing
+register, re-register, dispose or campaign replacement returns
+`registration_in_progress`. Repeat a rejected replacement only after the
+current registration settles. This keeps the native initialization
+sequence within one campaign. Disposal releases the registry entry,
+owned context, datastore and prepared assets. A later registration
+requires a new preparation. Replacement applies the same disposal
+before installing the new campaign. An explicit shutdown acknowledges
+admission, then exits the command loop. EOF on the owned control
+stream exits the loop without that acknowledgement. Both close IPC
+admission on the EDT and drain in-flight registration before disposing
+it. A callback with a still-owned context may complete during the
+drain; late registration replies remain suppressed. Shutdown completion
+is observed at process exit. A second shutdown already queued behind
+the first is left unread. A load failure before callback entry is
+recorded by native exception type in diagnostics if its reply is
+suppressed.
+
+If native registration is still pending after the existing 15-second wait,
+the adapter emits `shutdown_incomplete` with
+`reason: registration_deadline_expired` and records a diagnostic on stderr.
+Admission stays closed and the process retains the campaign and registration
+resources while it waits for settlement. If registration later settles,
+the adapter finishes cleanup and exits with code 1, reporting
+`runtime_error` with reason `TimeoutException`. A supervisor that needs
+a hard stop can terminate the owned Java process and must record the
+termination as abnormal with native cleanup incomplete or unconfirmed.
+
+EOF here means the last writer to the owned process-control pipe closed.
+A controller disconnect or crash can produce EOF if it closes that pipe.
+A console detaching from a controller that retains the pipe does not signal
+shutdown. A future independently owned service will need a separate
+controller lifecycle.
+
+An unavailable preparation returns `library_not_prepared`. An already
+disposed library has no prepared record. A foreign or stale identity
+returns `library_not_authorized` or `state_unavailable` respectively.
+A native failure returns `registration_failed` and a Java
+`failureType`. A failed linked callback returns the callback observations
+and a bounded native diagnostic for the reviewed callback failure. For the
+repeated and direct JavaScript fixtures this includes native readback
+before teardown, so completed writes remain visible in the error. A
+failed JavaScript first handler leaves `needsInit` true and prevents the
+remaining first and ordinary handlers from entering. A failure in the
+following MTScript first handler can report `partially_initialized`
+with `needsInit` true and earlier confirmed data. Neither ordinary
+handler enters. The
+application disposes the failed registration and releases its preparation.
+An unconfirmed cleanup returns
+`registration_uncertain` and fences replacement and further registration.
+
 ### Explicit offline mode
 
 Use `--mode offline` to select the offline adapter. The supervisor supplies
@@ -33,6 +269,41 @@ Missing or unknown map IDs return `invalid_request`. Requests outside the
 offline allowlist return `unsupported_operation`. Shutdown acknowledges
 with `result.accepted: true`. EOF also ends the session. Verify process
 exit and let the supervisor clean up its owned session directory.
+
+### Macro and function discovery
+
+The same JSON-lines discovery operations are available to the connected
+GM session and the explicit offline session. Results describe the local
+native model and registry at request time. Discovery neither requests
+server writes nor runs a macro or function.
+
+| Operation | Parameters | Result |
+|---|---|---|
+| `list_macros` | `scope` of `campaign`, `gm`, `token`, `library`, `context` or `all` | Existing button inventory with label, group, UUID, index and owner context. `library` refers to Lib: token buttons. |
+| `inspect_macro` | Button `category`, returned `index` and `id`, plus `mapId` and `tokenId` for token-backed buttons | Native button definition, command, owner and selection context, and lexical source hints. |
+| `list_macros` | `scope: "addon"` and optional `namespace` | Public MTScript identities in locally registered add-ons. Each row includes namespace, version, native asset key, name, callable target and archive-relative resource path. |
+| `inspect_macro` | `category: "addon"`, returned `namespace`, `version`, `assetKey` and `name` | Public MTScript definition from the native library, including source, description, trust and auto-execution metadata. |
+| `list_functions` | `kind` of `native`, `user_defined` or `javascript` | Native MapTool expression function names, registered MTScript aliases with their macro targets, or registered JavaScript names with context when available. |
+| `inspect_function` | Returned `kind` and `name` | One matching function record. A user-defined target can be used to locate its macro definition separately. |
+
+The existing button `all` scope covers button tables. Use `addon` separately
+to discover public MTScript. An advertised or prepared add-on may have no
+local registrations. Private MTScript definitions are outside discovery.
+Token buttons come from the owning token's native macro table. A
+Lib: token can supply distinct callable macros, and shared buttons on
+multiple tokens retain their individual owners. Selection is reported as
+context. The connected GM gate applies regardless of selection. An offline
+session has no connected selection.
+
+Function registrations are observations, with no guarantee of
+invocability or argument contract. The native function catalog comes from
+MapTool's expression function list and excludes separate parser library
+built-ins. JavaScript registrations supply a name and context. They do
+not reliably identify the original source file or dependency list. A
+script can register multiple functions, register closures or replace a
+binding. The adapter does not evaluate the binding to discover source
+or parameters. Consumers can inspect available definitions and decide
+which capabilities warrant separate execution review.
 
 ### Offline library authorization and preparation
 
@@ -292,7 +563,7 @@ deferred, map, macro-table, presentation and datastore gates enforce
 their own addresses, arguments and effects under the approved contract.
 A bounded trusted harness can observe partial state after revocation and
 before disposal. See [Scenario-Level Authorization](ARCHITECTURE.md#scenario-level-authorization)
-for the project-wide approval and lifecycle policy. The existing connected
+for the contract enforced by this path. The existing connected
 mutation controls remain as documented below.
 
 ### Guarded bulk initialization
