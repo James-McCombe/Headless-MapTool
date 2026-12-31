@@ -11,15 +11,18 @@
        store.defineBoolean("fillSelectionBox", true);
 --- a/net/rptools/maptool/client/MapTool.java
 +++ b/net/rptools/maptool/client/MapTool.java
-@@ -14,6 +14,7 @@
+@@ -14,6 +14,10 @@
   */
  package net.rptools.maptool.client;
  
++import net.rptools.maptool.client.ui.chat.ChatProcessor;
++import net.rptools.maptool.client.ui.chat.SmileyChatTranslationRuleGroup;
++import net.rptools.maptool.client.ui.commandpanel.CommandPanel;
 +import net.rptools.maptool.headless.NativePresentation;
  import com.jidesoft.plaf.LookAndFeelFactory;
  import com.jidesoft.plaf.UIDefaultsLookup;
  import com.jidesoft.plaf.basic.ThemePainter;
-@@ -181,6 +182,7 @@
+@@ -181,6 +185,7 @@
    @Nullable private static RemoteServerConfig remoteServerConfig = null;
  
    static {
@@ -27,30 +30,64 @@
      try {
        var connections = DirectConnection.create("local");
        var playerDB = new PersonalServerPlayerDatabase(new LocalPlayer());
-@@ -192,6 +194,22 @@
+@@ -192,6 +197,56 @@
      } catch (NoSuchAlgorithmException | InvalidKeySpecException e) {
        throw new RuntimeException("Unable to create default personal server", e);
      }
 +    }
 +  }
 +
++  private static Campaign detachedCampaign;
++  private static ChatProcessor headlessChatProcessor;
++  private static CommandPanel.TokenIdentity headlessChatIdentity;
++
++  private static RPTURLStreamHandlerFactory createApplicationURLHandlers() {
++    var factory = new RPTURLStreamHandlerFactory();
++    factory.registerProtocol("asset", new AssetURLStreamHandler());
++    factory.registerProtocol("lib", new LibraryURLStreamHandler());
++    return factory;
++  }
++
++  /** Initialize the windowless application services before any campaign or connection. */
++  public static synchronized void initializeHeadlessApplication() {
++    if (!Boolean.getBoolean("maptool.stageOne") || clientFrame != null) {
++      throw new IllegalStateException("Expected windowless MapTool startup");
++    }
++    if (headlessChatProcessor != null) return;
++
++    version = "1.18.9";
++    URL.setURLStreamHandlerFactory(createApplicationURLHandlers());
++    AssetManager.setUsePersistentCache(false);
++    LibraryManager.initPassive();
++    headlessChatIdentity = new CommandPanel.TokenIdentity();
++    headlessChatProcessor = ChatProcessor.withRules(new SmileyChatTranslationRuleGroup(false));
++  }
++
++  public static ChatProcessor getChatProcessor() {
++    return clientFrame == null && Boolean.getBoolean("maptool.stageOne")
++        ? java.util.Objects.requireNonNull(headlessChatProcessor, "Headless application not initialized")
++        : getFrame().getCommandPanel().getChatProcessor();
++  }
++
++  public static String getChatIdentity() {
++    return clientFrame == null && Boolean.getBoolean("maptool.stageOne")
++        ? headlessChatIdentity.getIdentity()
++        : getFrame().getCommandPanel().getIdentity();
++  }
++
 +  public static void initializeStageOne(MapToolClient remoteClient) {
 +    if (!Boolean.getBoolean("maptool.stageOne") || client != null) {
 +      throw new IllegalStateException("Invalid Stage 1 initialization");
 +    }
-+    version = "1.18.9";
++    initializeHeadlessApplication();
 +    client = remoteClient;
-+    RPTURLStreamHandlerFactory factory = new RPTURLStreamHandlerFactory();
-+    factory.registerProtocol("asset", new AssetURLStreamHandler());
-+    factory.registerProtocol("lib", new LibraryURLStreamHandler());
-+    URL.setURLStreamHandlerFactory(factory);
-+    LibraryManager.initPassive();
++    LibraryManager.reconcilePassiveTokens();
 +    net.rptools.maptool.headless.StageOne.passiveRuntimeInitialized();
 +
    }
  
    public static Dimension getThumbnailSize() {
-@@ -254,6 +272,10 @@
+@@ -254,6 +308,10 @@
    public static void showMessage(
        String message, String titleKey, int messageType, Object... params) {
      String title = I18N.getText(titleKey, params);
@@ -61,7 +98,7 @@
      JOptionPane.showMessageDialog(
          clientFrame, "<html>" + I18N.getText(message, params), title, messageType);
    }
-@@ -276,6 +298,10 @@
+@@ -276,6 +334,10 @@
    public static void showMessage(
        Object[] messages, String titleKey, int messageType, Object... params) {
      String title = I18N.getText(titleKey, params);
@@ -72,7 +109,7 @@
      JList list = new JList(messages);
      JOptionPane.showMessageDialog(clientFrame, list, title, messageType);
    }
-@@ -795,6 +821,11 @@
+@@ -795,6 +857,11 @@
      if (message.isWhisper() && !getPlayer().getName().equalsIgnoreCase(message.getTarget())) {
        return;
      }
@@ -84,7 +121,7 @@
      if (!getFrame().isCommandPanelVisible()) {
        getFrame().getChatActionLabel().setVisible(true);
      }
-@@ -838,6 +869,11 @@
+@@ -838,6 +905,11 @@
     * @param e the ParserException to display the error of
     */
    public static void addErrorMessage(ParserException e) {
@@ -96,22 +133,356 @@
      MapTool.addLocalMessage(e.getMessage());
  
      String[] macroStackTrace = e.getMacroStackTrace();
-@@ -899,3 +935,5 @@
+@@ -897,6 +970,9 @@
+   }
+ 
    public static Campaign getCampaign() {
 +    var offline = net.rptools.maptool.headless.NativeContext.scopedOfflineCampaign();
 +    if (offline != null) return offline;
++    if (client == null && Boolean.getBoolean("maptool.stageOne")) return detachedCampaign;
      return client.getCampaign();
    }
-@@ -1409,7 +1447,8 @@
+ 
+@@ -905,6 +905,10 @@
+   }
+ 
+   public static void setCampaign(Campaign campaign, @Nullable GUID defaultZoneId) {
++    if (Boolean.getBoolean("maptool.stageOne") && clientFrame == null && client == null) {
++      setDetachedCampaign(campaign, defaultZoneId, false);
++      return;
++    }
+     campaign = Objects.requireNonNullElseGet(campaign, Campaign::new);
+ 
+     // Load up the new
+@@ -914,36 +918,7 @@
+     clientFrame.getInitiativePanel().setZone(null);
+     clientFrame.clearTokenTree();
+ 
+-    // Find the map to place the player on first. If `defaultZoneId` was provided and is a
+-    // visible map, use it. Otherwise fall back to the campaign's configured landing map. If that is
+-    // not set or not visible, find the first visible map if there is one.
+-    var defaultZone = defaultZoneId == null ? null : campaign.getZone(defaultZoneId);
+-    if (defaultZone != null && !defaultZone.isVisible() && !getPlayer().isGM()) {
+-      // Disallow maps not visible to the player.
+-      defaultZone = null;
+-    }
+-    if (defaultZone == null) {
+-      var landingMapId = campaign.getLandingMapId();
+-      if (landingMapId != null) {
+-        defaultZone = campaign.getZone(landingMapId);
+-      }
+-    }
+-    if (defaultZone != null && !defaultZone.isVisible() && !getPlayer().isGM()) {
+-      // Disallow maps not visible to the player.
+-      defaultZone = null;
+-    }
+-    if (defaultZone == null) {
+-      // Just use the first map that is acceptable.
+-      for (Zone zone : campaign.getZones()) {
+-        if (!zone.isVisible() && !getPlayer().isGM()) {
+-          // Disallow maps not visible to the player.
+-          continue;
+-        }
+-
+-        defaultZone = zone;
+-        break;
+-      }
+-    }
++    var defaultZone = resolveInitialZone(campaign, defaultZoneId, getPlayer().isGM());
+ 
+     // Install new campaign
+     ZoneRenderer currRenderer = null;
+@@ -971,6 +946,77 @@
+     MapTool.getFrame().getCampaignPanel().reset();
+     MapTool.getFrame().getGmPanel().reset();
+     UserDefinedMacroFunctions.getInstance().handleCampaignLoadMacroEvent();
++  }
++
++  private static @Nullable Zone resolveInitialZone(
++      Campaign campaign, @Nullable GUID defaultZoneId, boolean includeHidden) {
++    // Find the map to place the player on first. If `defaultZoneId` was provided and is a
++    // visible map, use it. Otherwise fall back to the campaign's configured landing map. If that is
++    // not set or not visible, find the first visible map if there is one.
++    var defaultZone = defaultZoneId == null ? null : campaign.getZone(defaultZoneId);
++    if (defaultZone != null && !defaultZone.isVisible() && !includeHidden) {
++      // Disallow maps not visible to the player.
++      defaultZone = null;
++    }
++    if (defaultZone == null) {
++      var landingMapId = campaign.getLandingMapId();
++      if (landingMapId != null) {
++        defaultZone = campaign.getZone(landingMapId);
++      }
++    }
++    if (defaultZone != null && !defaultZone.isVisible() && !includeHidden) {
++      // Disallow maps not visible to the player.
++      defaultZone = null;
++    }
++    if (defaultZone == null) {
++      // Just use the first map that is acceptable.
++      for (Zone zone : campaign.getZones()) {
++        if (!zone.isVisible() && !includeHidden) {
++          // Disallow maps not visible to the player.
++          continue;
++        }
++
++        defaultZone = zone;
++        break;
++      }
++    }
++
++    return defaultZone;
++  }
++
++  /** Install the initial detached model and resolve its zone before windowless activation. */
++  public static @Nullable Zone installDetachedStartupCampaign(Campaign campaign) {
++    return setDetachedCampaign(Objects.requireNonNull(campaign), null, true);
++  }
++
++  private static @Nullable Zone setDetachedCampaign(
++      @Nullable Campaign campaign, @Nullable GUID defaultZoneId, boolean deferSelection) {
++    if (!EventQueue.isDispatchThread() || server != null || headlessChatProcessor == null) {
++      throw new IllegalStateException("Expected initialized detached MapTool application on the EDT");
++    }
++    if (campaign == detachedCampaign) return null;
++    var initialZone = campaign == null ? null : resolveInitialZone(campaign, defaultZoneId, false);
++    var retiredImages = detachedCampaign == null
++        ? java.util.Set.<net.rptools.lib.MD5Key>of() : detachedCampaign.getAllAssetIds();
++    if (campaign != null && detachedCampaign != null) {
++      retiredImages = new java.util.HashSet<>(retiredImages);
++      retiredImages.removeAll(campaign.getAllAssetIds());
++    }
++    new net.rptools.maptool.model.gamedata.DataStoreManager()
++        .getDefaultDataStoreForRemoteUpdate().clear();
++    detachedCampaign = campaign;
++    net.rptools.maptool.headless.NativeContext.installDetachedCampaign(
++        campaign, deferSelection ? null : initialZone);
++    LibraryManager.reconcilePassiveTokens();
++    retiredImages.stream().filter(Objects::nonNull).forEach(net.rptools.maptool.util.ImageManager::flushImage);
++    if (campaign != null) {
++      var bus = new MapToolEventBus().getMainEventBus();
++      for (var zone : campaign.getZones()) {
++        bus.post(new ZoneAdded(zone));
++        bus.post(new TokensAdded(zone, zone.getAllTokens()));
++      }
++    }
++    return initialZone;
+   }
+ 
+   public static AssetTransferManager getAssetTransferManager() {
+@@ -992,52 +1114,98 @@
+   public static void startServer(
+       String id,
+       @Nullable ServerConfig config,
+       boolean useUPnP,
+       ServerPolicy policy,
+       Campaign campaign,
+       ServerSidePlayerDatabase playerDatabase,
+       LocalPlayer player)
+       throws IOException {
++    startServer(id, config, useUPnP, policy, campaign, playerDatabase, player, null);
++  }
++
++  private static void startServer(
++      String id,
++      @Nullable ServerConfig config,
++      boolean useUPnP,
++      ServerPolicy policy,
++      Campaign campaign,
++      ServerSidePlayerDatabase playerDatabase,
++      LocalPlayer player,
++      @Nullable java.util.function.Consumer<DirectConnection.Pair> observeDirect)
++      throws IOException {
+     if (server != null && server.getState() == MapToolServer.State.Started) {
+       log.error("A server is already running.", new Exception());
+       showError("msg.error.alreadyRunningServer");
+       return;
+     }
+ 
+-    assetTransferManager.flush();
++    boolean headless = Boolean.getBoolean("maptool.stageOne") && clientFrame == null;
++    if (headless) {
++      if (!EventQueue.isDispatchThread() || config != null || useUPnP || client != null || server != null) {
++        throw new IllegalStateException("Expected a fresh headless personal session on the EDT");
++      }
++    } else {
++      assetTransferManager.flush();
++    }
+ 
+     var connections = DirectConnection.create("local");
+-    server = new MapToolServer(id, new Campaign(campaign), config, useUPnP, policy, playerDatabase);
+-    client = new MapToolClient(server, campaign, player, connections.clientSide());
++    try {
++      openLocalSession(id, config, useUPnP, policy, campaign, playerDatabase, player,
++          connections, headless, observeDirect);
++    } catch (IOException | RuntimeException | Error failure) {
++      if (headless) {
++        try {
++          closeHeadlessPersonalServer();
++        } catch (RuntimeException | Error cleanup) {
++          failure.addSuppressed(cleanup);
++        } finally {
++          // The server may not yet own its end and the client may not have opened its end.
++          connections.clientSide().close();
++          connections.serverSide().close();
++        }
++      }
++      throw failure;
++    }
++  }
++
++  private static void openLocalSession(
++      String id, @Nullable ServerConfig config, boolean useUPnP, ServerPolicy policy,
++      Campaign campaign, ServerSidePlayerDatabase playerDatabase, LocalPlayer player,
++      DirectConnection.Pair connections, boolean headless,
++      @Nullable java.util.function.Consumer<DirectConnection.Pair> observeDirect) throws IOException {
++    server = new MapToolServer(id, new Campaign(campaign), config, useUPnP, policy, playerDatabase);
++    client = new MapToolClient(server, campaign, player, connections.clientSide());
+ 
+-    if (!server.isPersonalServer()) {
+-      getFrame().getConnectionPanel().startHosting();
+-    }
+-
+-    setUpClient(client);
+-    client
+-        .getConnection()
+-        .onCompleted(
+-            (success) -> {
+-              if (success) {
+-                // connected
+-                EventQueue.invokeLater(
+-                    () -> {
+-                      MapTool.getFrame()
+-                          .getConnectionStatusPanel()
+-                          .setStatus(ConnectionStatusPanel.Status.server);
+-                    });
+-              } else {
+-                // This should never happen. But if it does, just tear everything back down.
+-                server.stop();
+-              }
+-            });
++    if (!headless) {
++      if (!server.isPersonalServer()) {
++        getFrame().getConnectionPanel().startHosting();
++      }
++
++      setUpClient(client);
++      client
++          .getConnection()
++          .onCompleted(
++              (success) -> {
++                if (success) {
++                  // connected
++                  EventQueue.invokeLater(
++                      () -> {
++                        MapTool.getFrame()
++                            .getConnectionStatusPanel()
++                            .setStatus(ConnectionStatusPanel.Status.server);
++                      });
++                } else {
++                  // This should never happen. But if it does, just tear everything back down.
++                  server.stop();
++                }
++              });
++    }
+ 
+     server.start();
+     try {
+       client.start();
+     } catch (IOException e) {
+       // Oof. Server started but client can't.
+-      server.stop();
++      if (!headless) server.stop();
+       throw e;
+     }
+@@ -1049,6 +1217,9 @@
+     // Adopt the local connection, no handshake required.
++    if (observeDirect != null) observeDirect.accept(connections);
+     connections.serverSide().open();
+     server.addLocalConnection(connections.serverSide(), player);
++    // The headless session already owns this campaign and controls callback dispatch.
++    if (headless) return;
+     // Update the client, including running onCampaignLoad.
+     EventQueue.invokeLater(
+         () -> {
+@@ -1080,6 +1251,24 @@
+ 
+     server.stop();
+     getFrame().getConnectionPanel().stopHosting();
++  }
++
++  public static void closeHeadlessPersonalServer() {
++    if (!Boolean.getBoolean("maptool.stageOne") || !EventQueue.isDispatchThread()
++        || clientFrame != null || (client != null && server == null)
++        || (server != null && !server.isPersonalServer())) {
++      throw new IllegalStateException("Expected an owned headless personal session on the EDT");
++    }
++    try {
++      if (client != null) client.close();
++    } finally {
++      try {
++        if (server != null) server.stop();
++      } finally {
++        client = null;
++        server = null;
++      }
++    }
+   }
+ 
+   public static List<Player> getPlayerList() {
+@@ -1168,12 +1356,30 @@
+   public static void startPersonalServer(Campaign campaign)
+       throws IOException, NoSuchAlgorithmException, InvalidKeySpecException {
++    startPersonalServer(campaign, null);
++  }
++
++  /** Observe the native pair after client dispatch has started and before local adoption. */
++  public static void startHeadlessPersonalServer(
++      Campaign campaign, java.util.function.Consumer<DirectConnection.Pair> observeDirect)
++      throws IOException, NoSuchAlgorithmException, InvalidKeySpecException {
++    if (!Boolean.getBoolean("maptool.stageOne") || !EventQueue.isDispatchThread()
++        || clientFrame != null || client != null || server != null) {
++      throw new IllegalStateException("Expected a fresh headless personal session on the EDT");
++    }
++    startPersonalServer(campaign, Objects.requireNonNull(observeDirect));
++  }
++
++  private static void startPersonalServer(
++      Campaign campaign, @Nullable java.util.function.Consumer<DirectConnection.Pair> observeDirect)
++      throws IOException, NoSuchAlgorithmException, InvalidKeySpecException {
+     var player = new LocalPlayer();
+     startServer(
+         "",
+         null,
+         false,
+         new ServerPolicy(),
+         campaign,
+         PlayerDatabaseFactory.getPersonalServerPlayerDatabase(player),
+-        player);
++        player,
++        observeDirect);
+   }
+@@ -1409,7 +1519,8 @@
    }
  
    public static boolean useToolTipsForUnformatedRolls() {
 -    if (isPersonalServer() || getServerPolicy() == null) {
-+    if (net.rptools.maptool.headless.NativeContext.usesOfflineMacroPreferences()
++    if (net.rptools.maptool.headless.NativeContext.usesOfflineTooltipPreferences()
 +        || isPersonalServer() || getServerPolicy() == null) {
        return AppPreferences.useToolTipForInlineRoll.get();
      } else {
        return getServerPolicy().getUseToolTipsForDefaultRollFormat();
+@@ -1671,9 +1782,7 @@
+ 
+     // Protocol handlers
+     // cp:// is registered by the RPTURLStreamHandlerFactory constructor (why?)
+-    RPTURLStreamHandlerFactory factory = new RPTURLStreamHandlerFactory();
+-    factory.registerProtocol("asset", new AssetURLStreamHandler());
+-    factory.registerProtocol("lib", new LibraryURLStreamHandler());
++    RPTURLStreamHandlerFactory factory = createApplicationURLHandlers();
+ 
+     // Syrinscape Protocols
+     if (AppPreferences.syrinscapeActive.get()) {
 --- a/net/rptools/maptool/server/ClientHandshake.java
 +++ b/net/rptools/maptool/server/ClientHandshake.java
 @@ -169,6 +169,9 @@
@@ -487,14 +858,13 @@
      }
 --- a/net/rptools/maptool/model/library/LibraryManager.java
 +++ b/net/rptools/maptool/model/library/LibraryManager.java
-@@ -75,6 +75,16 @@
+@@ -75,6 +75,15 @@
    private static final AddOnSlashCommandManager addOnSlashCommandManager =
        new AddOnSlashCommandManager();
  
 +  /** Headless infrastructure only: no sheet registration or slash-command listener. */
 +  public static void initPassive() {
 +    builtInLibraryManager.loadBuiltIns(false);
-+    libraryTokenManager.reconcilePassive();
 +  }
 +
 +  public static void reconcilePassiveTokens() {
@@ -504,7 +874,7 @@
    public static void init() {
      libraryTokenManager.init();
      builtInLibraryManager.loadBuiltIns();
-@@ -187,6 +197,12 @@
+@@ -187,6 +196,12 @@
      if (MapTool.isHostingServer()) {
        MapTool.serverCommand().removeAddOnLibrary(List.of(namespace));
      }
@@ -519,7 +889,21 @@
    /**
 --- a/net/rptools/maptool/model/library/builtin/BuiltInLibraryManager.java
 +++ b/net/rptools/maptool/model/library/builtin/BuiltInLibraryManager.java
-@@ -132,12 +132,18 @@
+@@ -15,11 +15,13 @@
+ package net.rptools.maptool.model.library.builtin;
+ 
+ import java.io.IOException;
++import java.net.JarURLConnection;
+ import java.net.URI;
+ import java.net.URISyntaxException;
+ import java.net.URL;
+ import java.nio.file.FileSystems;
+ import java.nio.file.Files;
++import java.nio.file.Path;
+ import java.util.ArrayList;
+ import java.util.Collections;
+ import java.util.List;
+@@ -132,39 +134,73 @@
  
    /** Initializes the built in libraries. */
    public void loadBuiltIns() {
@@ -538,33 +922,93 @@
        MapTool.showError("msg.error.library.builtin.path", e);
        return;
      }
-@@ -157,13 +163,15 @@
-                   var lib = importer.importFromClassPath(l.toString());
-                   var clib = new ClassPathAddOnLibrary(l.toString(), lib);
-                   registerLibrary(clib);
--                  clib.initialize();
-+                  if (initializeSheets) clib.initialize();
  
-                 } catch (Exception e) {
-+                  if (!initializeSheets) throw new IllegalStateException("Builtin library import", e);
-                   MapTool.showError("msg.error.library.builtin.load", e);
-                 }
-               });
+-    try (var fs = FileSystems.newFileSystem(uri, Collections.emptyMap())) {
+-      var resourcePath = fs.getPath(ClassPathAddOnLibrary.BUILTIN_LIB_CLASSPATH_DIR);
+-      var libs =
+-          Files.walk(resourcePath, 1)
+-              .filter(p -> p.toString().endsWith(AddOnLibraryImporter.DROP_IN_LIBRARY_EXTENSION))
+-              .toList();
+-
++    try {
++      var libs = findBuiltInLibraryPaths(uri, initializeSheets);
+       var importer = new AddOnLibraryImporter();
+-      libs.stream()
+-          .forEach(
+-              l -> {
+-                try {
+-                  var lib = importer.importFromClassPath(l.toString());
+-                  var clib = new ClassPathAddOnLibrary(l.toString(), lib);
+-                  registerLibrary(clib);
+-                  clib.initialize();
+-
+-                } catch (Exception e) {
+-                  MapTool.showError("msg.error.library.builtin.load", e);
+-                }
+-              });
++      for (var path : libs) {
++        try {
++          var lib = importer.importFromClassPath(path);
++          var clib = new ClassPathAddOnLibrary(path, lib);
++          registerLibrary(clib);
++          if (initializeSheets) clib.initialize();
++        } catch (Exception e) {
++          if (!initializeSheets) throw new IllegalStateException("Builtin library import", e);
++          MapTool.showError("msg.error.library.builtin.load", e);
++        }
++      }
      } catch (IOException e) {
 +      if (!initializeSheets) throw new IllegalStateException("Builtin library import", e);
        MapTool.showError("msg.error.library.builtin.load", e);
      }
    }
++
++  private static List<String> findBuiltInLibraryPaths(URI uri, boolean initializeSheets)
++      throws IOException {
++    var directory = ClassPathAddOnLibrary.BUILTIN_LIB_CLASSPATH_DIR;
++    if (!initializeSheets && "jar".equals(uri.getScheme())) {
++      var connection = (JarURLConnection) uri.toURL().openConnection();
++      connection.setUseCaches(false);
++      var prefix = directory + "/";
++      try (var jar = connection.getJarFile()) {
++        return jar.stream()
++            .filter(entry -> !entry.isDirectory())
++            .map(entry -> entry.getName())
++            .filter(name -> name.startsWith(prefix) && name.indexOf('/', prefix.length()) < 0)
++            .filter(name -> name.endsWith(AddOnLibraryImporter.DROP_IN_LIBRARY_EXTENSION))
++            .toList();
++      }
++    }
++    if (!initializeSheets && "file".equals(uri.getScheme())) {
++      try (var entries = Files.list(Path.of(uri))) {
++        return entries
++            .filter(Files::isRegularFile)
++            .map(path -> directory + "/" + path.getFileName())
++            .filter(name -> name.endsWith(AddOnLibraryImporter.DROP_IN_LIBRARY_EXTENSION))
++            .toList();
++      }
++    }
++    try (var fs = FileSystems.newFileSystem(uri, Collections.emptyMap());
++        var entries = Files.walk(fs.getPath(directory), 1)) {
++      return entries
++          .map(Path::toString)
++          .filter(name -> name.endsWith(AddOnLibraryImporter.DROP_IN_LIBRARY_EXTENSION))
++          .toList();
++    }
++  }
+ }
 --- a/net/rptools/maptool/model/library/token/LibraryTokenManager.java
 +++ b/net/rptools/maptool/model/library/token/LibraryTokenManager.java
-@@ -154,6 +154,15 @@
+@@ -154,6 +154,17 @@
          });
    }
  
 +  /** Rebuild from the authoritative headless campaign on its model dispatch thread. */
 +  public void reconcilePassive() {
 +    clearLibraries();
-+    for (var zone : MapTool.getCampaign().getZones()) {
++    var campaign = MapTool.getCampaign();
++    if (campaign == null) return;
++    for (var zone : campaign.getZones()) {
 +      addTokens(zone.getTokensFiltered(t -> t.getName().toLowerCase().startsWith("lib:"))
 +          .stream().map(LibraryToken::new).toList());
 +    }
@@ -720,16 +1164,38 @@
              return new ByteArrayInputStream(asset.getData());
            });
      } else {
-@@ -634,6 +644,60 @@
+@@ -634,6 +644,94 @@
          .join();
    }
  
++  void requireDetachedRegistration() {
++    boolean reviewed = net.rptools.maptool.headless.DetachedLibraryRegistration
++        .reviewedCallbackAllowed(this, mtScriptEventNameMap, jsEventNameMap);
++    if (((!jsEventNameMap.isEmpty() || !mtScriptEventNameMap.isEmpty()) && !reviewed) || !legacyEventNameMap.isEmpty()
++        || !statSheets.isEmpty() || !slashCommands.isEmpty()) {
++      throw new IllegalStateException("Detached registration requires a callback-free archive");
++    }
++    requireUnusedContext();
++    net.rptools.maptool.headless.DetachedLibraryRegistration.reserveContextName(this, jsContextName);
++  }
++
++  private void requireUnusedContext() {
++    if (JSScriptEngine.hasContext(jsContextName) || JSScriptEngine.hasAddOnContext(jsContextName))
++      throw new IllegalStateException("Native library context name is already in use");
++  }
++
 +  /** Controlled initialization awaits native data and script completion on the EDT. */
 +  CompletableFuture<Void> initializeControlled(java.util.function.Consumer<String> phase) {
 +    java.util.concurrent.Executor edt = SwingUtilities::invokeLater;
 +    phase.accept("sheets");
-+    try (var observation = net.rptools.maptool.headless.NativeExecution.observeCallback(this)) {
++    if (net.rptools.maptool.headless.DetachedLibraryRegistration.owns(this)) {
 +      registerSheets();
++    } else if (net.rptools.maptool.headless.NativeExecution.isNamespaceSetupSheetPhase(this)) {
++      if (!statSheets.isEmpty()) throw new IllegalStateException("Namespace setup requires a sheet-free add-on");
++    } else {
++      try (var observation = net.rptools.maptool.headless.NativeExecution.observeCallback(this)) {
++        registerSheets();
++      }
 +    }
 +    var data = (AddOnLibraryData) getLibraryData().join();
 +    return data.initializeControlled(phase).thenComposeAsync(ignored -> {
@@ -739,10 +1205,14 @@
 +      if (needInit) phase.accept("first initialization required");
 +      phase.accept("JavaScript context");
 +      net.rptools.maptool.headless.OfflineLibraryActivation.checkScriptContext(this, jsContextName);
-+      if (JSScriptEngine.hasAddOnContext(jsContextName)) {
++      if (net.rptools.maptool.headless.DetachedLibraryRegistration.owns(this)) {
++        requireUnusedContext();
++      } else if (JSScriptEngine.hasAddOnContext(jsContextName)) {
 +        JSScriptEngine.removeAddOnContext(jsContextName);
 +      }
 +      var context = JSScriptEngine.registerAddOnContext(jsContextName);
++      net.rptools.maptool.headless.DetachedLibraryRegistration.recordContext(this, jsContextName, context.context());
++      net.rptools.maptool.headless.NativeExecution.observeSetupContext(this, jsContextName, context.context());
 +      net.rptools.maptool.headless.OfflineLibraryActivation.bindScriptMarkers(this, context.context());
 +      if (!needInit) return CompletableFuture.completedFuture(null);
 +      return runControlledCallbacks(FIRST_INIT_EVENT, phase).thenComposeAsync(ignored -> {
@@ -758,21 +1228,29 @@
 +    phase.accept(event + " JavaScript resource");
 +    CompletableFuture<Void> js = CompletableFuture.completedFuture(null);
 +    if (jsEventNameMap.containsKey(event)) {
-+      js = readFile(jsEventNameMap.get(event)).thenAcceptAsync(script -> {
++      String path = jsEventNameMap.get(event);
++      js = readFile(path).thenAcceptAsync(script -> {
 +        phase.accept(event + " JavaScript");
-+        try (var observation = net.rptools.maptool.headless.NativeExecution.observeCallback(this)) {
-+          JSScriptEngine.getJSScriptEngine()
-+              .evalAddOnScript(jsContextName, script.asAsset().getDataAsString(), true);
-+        } catch (ParserException | ScriptException e) {
++        try (var observation = net.rptools.maptool.headless.NativeExecution.observeCallback(this, event, true)) {
++          var asset = script.asAsset();
++          if (net.rptools.maptool.headless.DetachedLibraryRegistration.owns(this))
++            net.rptools.maptool.headless.DetachedLibraryRegistration.verifyEventSource(this, path, asset);
++          JSScriptEngine.getJSScriptEngine().evalAddOnScript(jsContextName, asset.getDataAsString(), true);
++          net.rptools.maptool.headless.DetachedLibraryRegistration.callbackReturned(this);
++        } catch (ParserException | ScriptException | IOException e) {
 +          throw new CompletionException(e);
 +        }
 +      }, edt);
 +    }
 +    return js.thenComposeAsync(ignored -> {
 +      phase.accept(event + " MTScript");
-+      try (var observation = net.rptools.maptool.headless.NativeExecution.observeCallback(this)) {
++      if (net.rptools.maptool.headless.DetachedLibraryRegistration.owns(this)
++          && !mtScriptEventNameMap.containsKey(event))
++        return CompletableFuture.completedFuture(null);
++      try (var observation = net.rptools.maptool.headless.NativeExecution.observeCallback(this, event)) {
 +        return mtScriptEventNameMap.containsKey(event)
-+            ? callMTSFunction(mtScriptEventNameMap.get(event))
++            ? callMTSFunction(mtScriptEventNameMap.get(event)).thenRun(() ->
++                net.rptools.maptool.headless.DetachedLibraryRegistration.callbackReturned(this))
 +            : CompletableFuture.completedFuture(null);
 +      }
 +    }, edt);
@@ -886,7 +1364,7 @@
      String namespace = library.getNamespace().join().toLowerCase();
  
      var registeredLib = namespaceLibraryMap.computeIfAbsent(namespace, k -> library);
-@@ -79,10 +85,28 @@
+@@ -79,10 +85,30 @@
        throw new IllegalStateException("Library is already registered");
      }
  
@@ -903,6 +1381,8 @@
 +  public CompletableFuture<Void> registerControlled(AddOnLibrary library,
 +      java.util.function.Consumer<String> phase) {
 +    net.rptools.maptool.headless.NativeExecution.verifyNativeRegistration(library);
++    if (net.rptools.maptool.headless.DetachedLibraryRegistration.owns(library))
++      library.requireDetachedRegistration();
 +    phase.accept("register");
 +    if (namespaceRegistered(library.getNamespace().join())) {
 +      throw new IllegalStateException("Library is already registered");
@@ -926,11 +1406,13 @@
  import net.rptools.maptool.model.gamedata.DataStoreManager;
  import net.rptools.maptool.model.gamedata.data.DataType;
  import net.rptools.maptool.model.gamedata.data.DataValue;
-@@ -52,6 +53,11 @@
+@@ -52,6 +53,13 @@
      this.dataNameSpace = dataNameSpace;
    }
  
 +  private DataStore store() {
++    var detached = net.rptools.maptool.headless.DetachedLibraryRegistration.store(addOnLibrary);
++    if (detached != null) return detached;
 +    var offline = net.rptools.maptool.headless.OfflineLibraryActivation.selectStore(addOnLibrary);
 +    return offline == null ? new DataStoreManager().getDefaultDataStore() : offline;
 +  }
@@ -1111,7 +1593,7 @@
        return libTokenZone;
 --- a/net/rptools/maptool/model/MacroButtonProperties.java
 +++ b/net/rptools/maptool/model/MacroButtonProperties.java
-@@ -22,6 +22,7 @@
+@@ -22,10 +22,12 @@
  import javax.swing.text.JTextComponent;
  import net.rptools.maptool.client.AppPreferences;
  import net.rptools.maptool.client.MapTool;
@@ -1119,7 +1601,62 @@
  import net.rptools.maptool.client.MapToolMacroContext;
  import net.rptools.maptool.client.MapToolUtil;
  import net.rptools.maptool.client.macro.MacroLocation;
-@@ -570,6 +571,7 @@
+ import net.rptools.maptool.client.macro.MacroLocationFactory;
++import net.rptools.maptool.client.ui.commandpanel.CommandPanel;
+ import net.rptools.maptool.client.ui.macrobuttons.MacroButtonHotKeyManager;
+ import net.rptools.maptool.client.ui.macrobuttons.buttons.MacroButtonPrefs;
+ import net.rptools.maptool.client.ui.zone.renderer.ZoneRenderer;
+@@ -513,8 +515,12 @@
+       impersonatePrefix = "/im " + tokenId + ":";
+     }
+ 
+-    JTextComponent commandArea = MapTool.getFrame().getCommandPanel().getCommandTextArea();
+-    String oldText = commandArea.getText();
++    // Immediate execution without a label does not read or update the desktop input field.
++    boolean windowlessCommand =
++        NativeContext.headless() && MapTool.getFrame() == null && getAutoExecute() && !getIncludeLabel();
++    JTextComponent commandArea =
++        windowlessCommand ? null : MapTool.getFrame().getCommandPanel().getCommandTextArea();
++    String oldText = windowlessCommand ? "" : commandArea.getText();
+ 
+     if (getIncludeLabel()) {
+       MapTool.getFrame().getCommandPanel().commitCommand(impersonatePrefix + getLabel());
+@@ -522,8 +528,13 @@
+ 
+     String commandsToExecute[] = parseMultiLineCommand(getCommand());
+ 
+-    ZoneRenderer zr = MapTool.getFrame().getCurrentZoneRenderer();
+-    Zone zone = (zr == null ? null : zr.getZone());
++    Zone zone;
++    if (windowlessCommand) {
++      zone = NativeContext.currentZone();
++    } else {
++      ZoneRenderer zr = MapTool.getFrame().getCurrentZoneRenderer();
++      zone = (zr == null ? null : zr.getZone());
++    }
+     Token contextToken = (zone == null ? null : zone.getToken(tokenId));
+     MacroLocation loc;
+     for (String command : commandsToExecute) {
+@@ -552,12 +563,16 @@
+           loc = macroLocationFactory.createChatLocation();
+         }
+         MapToolMacroContext newMacroContext = new MapToolMacroContext(label, loc, trusted, index);
+-        MapTool.getFrame().getCommandPanel().commitCommand(command, newMacroContext);
++        if (windowlessCommand) {
++          CommandPanel.submitCommand(command, newMacroContext);
++        } else {
++          MapTool.getFrame().getCommandPanel().commitCommand(command, newMacroContext);
++        }
+       } else {
+         commandArea.setText(command);
+       }
+     }
+-    commandArea.requestFocusInWindow();
++    if (commandArea != null) commandArea.requestFocusInWindow();
+   }
+ 
+   private String[] parseMultiLineCommand(String multiLineCommand) {
+@@ -570,6 +585,7 @@
    }
  
    public Token getToken() {
@@ -1127,6 +1664,30 @@
      Token token = MapTool.getFrame().getCurrentZoneRenderer().getZone().getToken(this.tokenId);
  
      // If token not in current map, look for token in other maps.
+--- a/net/rptools/maptool/client/ui/commandpanel/CommandPanel.java
++++ b/net/rptools/maptool/client/ui/commandpanel/CommandPanel.java
+@@ -101,8 +101,7 @@
+     SmileyChatTranslationRuleGroup smileyRuleGroup = new SmileyChatTranslationRuleGroup();
+     emotePopup = smileyRuleGroup.getEmotePopup();
+ 
+-    chatProcessor = new ChatProcessor();
+-    chatProcessor.install(smileyRuleGroup);
++    chatProcessor = ChatProcessor.withRules(smileyRuleGroup);
+   }
+ 
+   /** Clears both the identity stack and the global identity. */
+@@ -713,6 +712,11 @@
+    * @param macroContext The context we are calling the macro in.
+    */
+   public void commitCommand(String command, MapToolMacroContext macroContext) {
++    submitCommand(command, macroContext);
++  }
++
++  /** Submit a command through native validation without requiring an input widget. */
++  public static void submitCommand(String command, MapToolMacroContext macroContext) {
+     command = command.trim();
+     if (command.length() == 0) {
+       return;
 --- a/net/rptools/maptool/client/script/javascript/api/JSAPITokens.java
 +++ b/net/rptools/maptool/client/script/javascript/api/JSAPITokens.java
 @@ -17,10 +17,14 @@
@@ -3053,7 +3614,7 @@
    }
 --- a/net/rptools/maptool/client/functions/MacroJavaScriptBridge.java
 +++ b/net/rptools/maptool/client/functions/MacroJavaScriptBridge.java
-@@ -67,14 +67,52 @@
+@@ -67,14 +67,57 @@
      return instance;
    }
  
@@ -3090,7 +3651,9 @@
        throws ParserException {
 -    variableResolver = (MapToolVariableResolver) resolver;
 +    var nativeResolver = (MapToolVariableResolver) resolver;
-+    if (linkedResolverDepth == 0) return evaluateWithResolver(nativeResolver, functionName, args);
++    if (linkedResolverDepth == 0 && !net.rptools.maptool.headless.NativeExecution.linkedFirstInitCallback()
++        && !net.rptools.maptool.headless.DetachedLibraryRegistration.inLinkedCallback())
++      return evaluateWithResolver(nativeResolver, functionName, args);
 +    try (var binding = bindLinkedResolver(nativeResolver)) {
 +      return evaluateWithResolver(nativeResolver, functionName, args);
 +    }
@@ -3101,6 +3664,9 @@
 +    variableResolver = resolver;
      String contextName = null;
 +    boolean scoped = net.rptools.maptool.headless.NativeContext.usesOfflineMacroPreferences();
++    boolean detachedLinked = net.rptools.maptool.headless.DetachedLibraryRegistration.inLinkedCallback();
++    if (detachedLinked && !"js.evalURI".equalsIgnoreCase(functionName))
++      throw new ParserException("Only the reviewed linked URI may execute");
  
      if ("js.listNS".equalsIgnoreCase(functionName)) {
 +      if (scoped) net.rptools.maptool.headless.ScopedInitializationScripts.checkLinkedList();
@@ -3115,7 +3681,7 @@
        JSScriptEngine.removeContext(contextName, MapTool.getParser().isMacroTrusted());
        return "removed";
      }
-@@ -112,13 +151,23 @@
+@@ -112,25 +151,39 @@
        if (args.size() > 0) {
          makeTrusted = !BigDecimal.ZERO.equals(args.remove(0));
        }
@@ -3143,18 +3709,38 @@
        if (args.size() < 1) {
          throw new ParameterException(String.format(NOT_ENOUGH_PARAM, functionName, 2, args.size()));
        }
-@@ -158,8 +207,11 @@
+       URL url;
+       try {
++        if (detachedLinked) net.rptools.maptool.headless.DetachedLibraryRegistration
++            .requireLinkedTarget(contextName, args.get(0).toString());
+         url = new URL(args.get(0).toString());
+       } catch (MalformedURLException e) {
+         throw new ParserException(e);
+       }
+       Optional<Library> library;
+       try {
+         library = new LibraryManager().getLibrary(url).get();
+         if (library.isPresent()) {
+           script = library.get().readAsString(url).get();
++          if (detachedLinked) net.rptools.maptool.headless.DetachedLibraryRegistration
++              .verifyLinkedSource(library.get(), url, script);
+         } else {
+@@ -158,8 +208,15 @@
  
      callingArgsStack.push(scriptArgs);
      try {
 -      return JavaScriptToMTScriptType(
 -          JSScriptEngine.getJSScriptEngine().evalScript(contextName, script));
 +      var engine = JSScriptEngine.getJSScriptEngine();
++      if ("js.evalURI".equalsIgnoreCase(functionName))
++        net.rptools.maptool.headless.NativeExecution.observeLinkedEvaluation(contextName, args.get(0).toString());
 +      return JavaScriptToMTScriptType(scoped
 +          ? net.rptools.maptool.headless.ScopedInitializationScripts.evalNamedScript(
 +              contextName, scopedUri, MapTool.getParser().isMacroTrusted())
++          : detachedLinked ? engine.evalAddOnScript(contextName, script, MapTool.getParser().isMacroTrusted())
 +          : engine.evalScript(contextName, script));
      } catch (PolyglotException e) {
++      if (detachedLinked && !e.isHostException()) throw new ParserException(e);
        Throwable je = e.asHostException();
        ParserException pe = (ParserException) je;
 --- a/net/rptools/maptool/client/functions/UserDefinedMacroFunctions.java
@@ -3199,9 +3785,17 @@
    }
 --- a/net/rptools/maptool/client/script/javascript/JSMacro.java
 +++ b/net/rptools/maptool/client/script/javascript/JSMacro.java
-@@ -31,6 +31,17 @@
+@@ -30,7 +30,25 @@
+   private static JSMacro instance = new JSMacro();
    private static HashMap<String, JSAPIRegisteredMacro> macros = new HashMap<>();
  
++  public static java.util.Map<String, String> registeredContexts() {
++    var result = new java.util.TreeMap<String, String>();
++    macros.forEach((name, macro) -> result.put(name,
++        macro.context == null ? "" : macro.context.name()));
++    return java.util.Collections.unmodifiableMap(result);
++  }
++
    public static void registerMacro(String name, JSAPIRegisteredMacro macro) {
 +    if (net.rptools.maptool.headless.NativeContext.usesOfflineMacroPreferences()) {
 +      if (net.rptools.maptool.headless.ScopedInitializationScripts.ownJSFunction(
@@ -3217,7 +3811,7 @@
      macros.put(name, macro);
    }
  
-@@ -54,9 +65,28 @@
+@@ -54,9 +72,30 @@
    public Object childEvaluate(
        Parser parser, VariableResolver resolver, String functionName, List<Object> args)
        throws ParserException {
@@ -3231,7 +3825,9 @@
 +    }
      Object[] aargs = args.toArray(new Object[0]);
 -    JSAPIRegisteredMacro macro = macros.get(functionName);
-+    if (linked) {
++    if (linked || (net.rptools.maptool.headless.NativeContext.headless()
++        && net.rptools.maptool.client.MapTool.getFrame() == null
++        && net.rptools.maptool.client.MapTool.isPersonalServer())) {
 +      try (var binding = MacroJavaScriptBridge.getInstance()
 +          .bindLinkedResolver((MapToolVariableResolver) resolver)) {
 +        return evaluateNative(macro, aargs);
@@ -3250,14 +3846,29 @@
        if (ret instanceof Value val) {
 --- a/net/rptools/maptool/client/script/javascript/api/JSAPIMTScript.java
 +++ b/net/rptools/maptool/client/script/javascript/api/JSAPIMTScript.java
-@@ -105,6 +105,7 @@
+@@ -54,5 +54,6 @@
+ 
+   @HostAccess.Export
+   public Object getVariable(String name) throws ParserException {
++    net.rptools.maptool.headless.DetachedLibraryRegistration.observeResolverRead(name);
+     return MacroJavaScriptBridge.getInstance().getMTScriptVariable(name);
+   }
+@@ -105,10 +106,14 @@
  
    private Object _evalMacro(MapToolVariableResolver res, Token tokenInContext, String line)
        throws ParserException {
 +    net.rptools.maptool.headless.ScopedInitializationScripts.checkLinkedEvaluation(line);
++    var source = net.rptools.maptool.headless.DetachedLibraryRegistration.directEventMacroSource(line);
++    if (source == null)
++      source = MapTool.getParser().getContext().getSource();
      MapToolMacroContext context =
          new MapToolMacroContext(
              "<javascript>",
+-            MapTool.getParser().getContext().getSource(),
++            source,
+             JSScriptEngine.inTrustedContext());
+     String ret = MapTool.getParser().parseLine(res, tokenInContext, line, context);
+     try {
 --- a/net/rptools/maptool/client/functions/RESTfulFunctions.java
 +++ b/net/rptools/maptool/client/functions/RESTfulFunctions.java
 @@ -83,6 +83,10 @@
@@ -3270,4 +3881,187 @@
 +
      if (!MapTool.getParser().isMacroTrusted()) {
        throw new ParserException(I18N.getText("macro.function.general.noPerm", functionName));
+     }
+--- a/net/rptools/maptool/client/ui/chat/ChatProcessor.java
++++ b/net/rptools/maptool/client/ui/chat/ChatProcessor.java
+@@ -22,6 +22,12 @@
+   private List<ChatTranslationRuleGroup> translationRuleGroupList =
+       new ArrayList<ChatTranslationRuleGroup>();
+ 
++  public static ChatProcessor withRules(ChatTranslationRuleGroup group) {
++    var processor = new ChatProcessor();
++    processor.install(group);
++    return processor;
++  }
++
+   public String process(String incoming) {
+     if (incoming == null) {
+       return null;
+--- a/net/rptools/maptool/client/ui/chat/SmileyChatTranslationRuleGroup.java
++++ b/net/rptools/maptool/client/ui/chat/SmileyChatTranslationRuleGroup.java
+@@ -36,8 +36,12 @@
+   private JPopupMenu emotePopup;
+ 
+   public SmileyChatTranslationRuleGroup() {
++    this(true);
++  }
++
++  public SmileyChatTranslationRuleGroup(boolean createPopup) {
+     super("Smilies");
+-    initSmilies();
++    initSmilies(createPopup);
+   }
+ 
+   public JPopupMenu getEmotePopup() {
+@@ -49,7 +53,7 @@
+     return AppPreferences.showSmilies.get();
+   }
+ 
+-  private void initSmilies() {
++  private void initSmilies(boolean createPopup) {
+     // Load the smilies
+     Properties smileyProps = new Properties();
+     try {
+@@ -61,7 +65,7 @@
+       log.error("Could not load smiley map", ioe);
+     }
+     // Wrap values with img tag
+-    emotePopup = new JPopupMenu();
++    if (createPopup) emotePopup = new JPopupMenu();
+     for (Enumeration<?> e = smileyProps.propertyNames(); e.hasMoreElements(); ) {
+       String key = (String) e.nextElement();
+ 
+@@ -74,13 +78,15 @@
+       String imgValue = "<img src='cp://" + value + "'>";
+       smileyProps.setProperty(key, imgValue);
+ 
+-      JMenuItem item =
+-          new JMenuItem(new InsertEmoteAction(value, example)) {
+-            {
+-              setPreferredSize(new Dimension(25, 16));
+-            }
+-          };
+-      emotePopup.add(item);
++      if (createPopup) {
++        JMenuItem item =
++            new JMenuItem(new InsertEmoteAction(value, example)) {
++              {
++                setPreferredSize(new Dimension(25, 16));
++              }
++            };
++        emotePopup.add(item);
++      }
+     }
+ 
+     // Install the translation rules
+--- a/net/rptools/maptool/client/macro/impl/AbstractMacro.java
++++ b/net/rptools/maptool/client/macro/impl/AbstractMacro.java
+@@ -20,7 +20,7 @@
+ public abstract class AbstractMacro implements Macro {
+   protected String processText(String incoming) {
+     return "\002"
+-        + MapTool.getFrame().getCommandPanel().getChatProcessor().process(incoming)
++        + MapTool.getChatProcessor().process(incoming)
+         + "\003";
+   }
+ }
+--- a/net/rptools/maptool/util/MessageUtil.java
++++ b/net/rptools/maptool/util/MessageUtil.java
+@@ -72,7 +72,7 @@
+ 
+   public static String getFormattedEmote(String msg, Token token) {
+     String identity =
+-        token == null ? MapTool.getFrame().getCommandPanel().getIdentity() : token.getName();
++        token == null ? MapTool.getChatIdentity() : token.getName();
+     msg = applyChatColor(identity + " " + msg);
+ 
+     return "<div class='emote'>" + getAvatarMessage(msg, token, identity) + "</div>";
+@@ -80,7 +80,7 @@
+ 
+   public static String getFormattedEmotePossessive(String msg, Token token) {
+     String identity =
+-        token == null ? MapTool.getFrame().getCommandPanel().getIdentity() : token.getName();
++        token == null ? MapTool.getChatIdentity() : token.getName();
+     identity += identity.endsWith("s") ? "' " : "'s ";
+     msg = applyChatColor(identity + msg);
+ 
+@@ -90,7 +90,7 @@
+   public static String getFormattedSay(
+       String msg, Token token, boolean isTrusted, String macroName, String macroSource) {
+     String identity =
+-        token == null ? MapTool.getFrame().getCommandPanel().getIdentity() : token.getName();
++        token == null ? MapTool.getChatIdentity() : token.getName();
+     msg = getPrefix(identity + ":", isTrusted, macroName, macroSource) + " " + applyChatColor(msg);
+ 
+     return "<div class='say'>" + getAvatarMessage(msg, token, identity) + "</div>";
+@@ -139,7 +139,8 @@
+     sb.append("<table class='ava-msg'><tr valign='top'>");
+ 
+     if (AppPreferences.showAvatarInChat.get()) {
+-      if (token == null && MapTool.getFrame().getCommandPanel().isImpersonating()) {
++      if (token == null && MapTool.getFrame() != null
++          && MapTool.getFrame().getCommandPanel().isImpersonating()) {
+         GUID guid = MapTool.getFrame().getCommandPanel().getIdentityGUID();
+         if (guid != null)
+           token = MapTool.getFrame().getCurrentZoneRenderer().getZone().getToken(guid);
+--- a/net/rptools/maptool/client/macro/MacroManager.java
++++ b/net/rptools/maptool/client/macro/MacroManager.java
+@@ -18,6 +18,7 @@
+ import java.util.regex.Matcher;
+ import java.util.regex.Pattern;
+ import net.rptools.maptool.client.MapTool;
++import net.rptools.maptool.headless.NativeContext;
+ import net.rptools.maptool.client.MapToolMacroContext;
+ import net.rptools.maptool.client.functions.exceptions.*;
+ import net.rptools.maptool.client.macro.impl.*;
+@@ -320,13 +321,20 @@
+         // Preprocess line if required.
+         if (def == null || def.expandRolls()) {
+           Token tokenInContext = null;
+-          ZoneRenderer zr = MapTool.getFrame().getCurrentZoneRenderer();
+-          if (zr != null) {
+-            final MapToolFrame frame = MapTool.getFrame();
+-            final CommandPanel cpanel = frame.getCommandPanel();
+-            if (cpanel.getIdentityGUID() != null)
+-              tokenInContext = zr.getZone().getToken(cpanel.getIdentityGUID());
+-            else tokenInContext = zr.getZone().resolveToken(cpanel.getIdentity());
++          if (NativeContext.headless() && MapTool.getFrame() == null && MapTool.isPersonalServer()) {
++            var zone = NativeContext.currentZone();
++            if (zone != null) {
++              tokenInContext = zone.resolveToken(MapTool.getChatIdentity());
++            }
++          } else {
++            ZoneRenderer zr = MapTool.getFrame().getCurrentZoneRenderer();
++            if (zr != null) {
++              final MapToolFrame frame = MapTool.getFrame();
++              final CommandPanel cpanel = frame.getCommandPanel();
++              if (cpanel.getIdentityGUID() != null)
++                tokenInContext = zr.getZone().getToken(cpanel.getIdentityGUID());
++              else tokenInContext = zr.getZone().resolveToken(cpanel.getIdentity());
++            }
+           }
+           details = MapTool.getParser().parseLine(tokenInContext, details, macroExecutionContext);
+           trustedPath = MapTool.getParser().isMacroPathTrusted();
+@@ -365,13 +373,20 @@
+     } catch (ParserException e) {
+       e.addMacro(macroButtonName);
+       MapTool.addErrorMessage(e);
++      if (NativeContext.headless() && MapTool.isPersonalServer()) {
++        log.warn("Native personal-session command parser failed", e);
++      }
+       // These are not errors to worry about as they are usually user input errors so no need to log
+       // them.
+       return;
+     } catch (Exception e) {
+       MapTool.addLocalMessage(
+           I18N.getText("macromanager.couldNotExecute", command, e.getMessage()));
+-      log.warn("Exception executing command: " + command);
+-      log.warn(e.getStackTrace());
++      if (NativeContext.headless()) {
++        log.warn("Exception executing command: " + command, e);
++      } else {
++        log.warn("Exception executing command: " + command);
++        log.warn(e.getStackTrace());
++      }
+       return;
      }

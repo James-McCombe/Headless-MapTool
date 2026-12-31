@@ -12,14 +12,20 @@ record Configuration(String host, int port, String username, int timeoutSeconds,
     static boolean offlineRequested(String[] args, Map<String, String> env) {
         for (int i = 0; i < args.length; i += 2) {
             if (!"--mode".equals(args[i])) continue;
-            if (i + 1 >= args.length || !"offline".equals(args[i + 1])
-                    || env.containsKey("MAPTOOL_HOST") || env.containsKey("MAPTOOL_PORT")
-                    || env.containsKey("MAPTOOL_USERNAME") || env.containsKey("MAPTOOL_GM_PASSWORD")) {
-                throw new IllegalArgumentException("Offline mode requires explicit selection and no connection settings");
+            if (i + 1 >= args.length || !"offline".equals(args[i + 1])) {
+                throw new IllegalArgumentException("Unknown startup mode");
             }
+            requireNoConnectionSettings(env);
             return true;
         }
         return false;
+    }
+
+    static void requireNoConnectionSettings(Map<String, String> env) {
+        if (env.containsKey("MAPTOOL_HOST") || env.containsKey("MAPTOOL_PORT")
+                || env.containsKey("MAPTOOL_USERNAME") || env.containsKey("MAPTOOL_GM_PASSWORD")) {
+            throw new IllegalArgumentException("Connection settings require connected mode");
+        }
     }
 
     static Configuration load(String[] args, Map<String, String> env) {

@@ -27,3 +27,8 @@ Exact dependency versions and resolved transitive dependencies are recorded in
 the project files and packages.lock.json files. Package license material remains
 in the restored NuGet packages. Preserve applicable dependency notices when
 distributing binaries, along with the corresponding project source and license.
+
+Gradle Wrapper 8.5 (gradlew, gradlew.bat, gradle/wrapper/gradle-wrapper.jar)
+Generated from the official Gradle 8.5 binary distribution, copyright Gradle
+and contributors. Apache License 2.0, see gradle/wrapper/LICENSE.
+https://services.gradle.org/distributions/gradle-8.5-bin.zip

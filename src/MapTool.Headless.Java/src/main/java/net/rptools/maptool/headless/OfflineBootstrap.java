@@ -9,7 +9,6 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.zip.ZipInputStream;
-import javax.imageio.ImageIO;
 import net.rptools.maptool.client.AppUtil;
 import net.rptools.maptool.model.Asset;
 import net.rptools.maptool.model.AssetManager;
@@ -18,11 +17,8 @@ import net.rptools.maptool.model.CampaignFactory;
 import net.rptools.maptool.model.ZoneFactory;
 import net.rptools.maptool.model.drawing.DrawableTexturePaint;
 import net.rptools.maptool.util.ImageManager;
-import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LoggerContext;
-import org.apache.logging.log4j.core.config.Configurator;
-import org.apache.logging.log4j.core.config.builder.api.ConfigurationBuilderFactory;
 
 /** Native default campaign preparation for a fresh, caller-owned offline session. */
 final class OfflineBootstrap {
@@ -45,26 +41,7 @@ final class OfflineBootstrap {
     }
 
     static LoggerContext initialize() {
-        OfflinePreferencesFactory.install();
-        var builder = ConfigurationBuilderFactory.newConfigurationBuilder();
-        builder.setConfigurationName("native-offline");
-        builder.add(builder.newAppender("diagnostics", "Console").addAttribute("target", "SYSTEM_ERR")
-                .add(builder.newLayout("PatternLayout").addAttribute("pattern", "%level %logger - %msg%n")));
-        builder.add(builder.newRootLogger(Level.INFO).add(builder.newAppenderRef("diagnostics")));
-        var configuration = builder.build(false);
-        configuration.getProperties().put("hostName", "headless-offline");
-        var context = Configurator.initialize(OfflineBootstrap.class.getClassLoader(), configuration);
-        if (context == null || context.getConfiguration() != configuration) {
-            configuration.stop();
-            throw new IllegalStateException("Offline logging configuration unavailable");
-        }
-        try {
-            ImageIO.setUseCache(false);
-            return context;
-        } catch (RuntimeException | Error failure) {
-            context.close();
-            throw failure;
-        }
+        return NativeApplication.initialize();
     }
 
     static Campaign createCampaign(Path data) throws Exception {
@@ -76,9 +53,13 @@ final class OfflineBootstrap {
         if (!GRASS_SHA256.equals(digest)) throw new IOException("Bundled Grasslands texture digest mismatch");
         var path = data.resolve("resource/Default/Textures/Grass.png");
         Files.createDirectories(path.getParent());
-        Files.write(path, texture, StandardOpenOption.CREATE_NEW);
+        // A second campaign in the same application shares the verified bundled resource.
+        if (!Files.exists(path)) {
+            Files.write(path, texture, StandardOpenOption.CREATE_NEW);
+        } else if (Files.size(path) != texture.length || !Arrays.equals(Files.readAllBytes(path), texture)) {
+            throw new IOException("Existing Grasslands texture does not match the bundled resource");
+        }
 
-        AssetManager.setUsePersistentCache(false);
         var grass = Asset.createImageAsset(ZoneFactory.DEFAULT_MAP_NAME, texture);
         AssetManager.putAsset(grass);
         var local = AssetManager.getAsset(grass.getMD5Key());

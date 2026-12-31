@@ -5,18 +5,25 @@ param(
     [Parameter(Mandatory)] [string] $MapToolApp,
     [Parameter(Mandatory)] [string] $UpstreamSource,
     [Parameter(Mandatory)] [string] $Campaign,
-    [Parameter(Mandatory)] [string] $ResourceManifest,
+    [string] $ResourceManifest,
     [Parameter(Mandatory)] [string] $McpHostAssembly,
-    [Parameter(Mandatory)] [string] $EvidenceDirectory
+    [Parameter(Mandatory)] [string] $EvidenceDirectory,
+    [switch] $NamespaceSetup,
+    [switch] $FirstWrite,
+    [switch] $ImageDictionary
 )
 $ErrorActionPreference = 'Stop'
+if ($ImageDictionary) { $FirstWrite = $true }
+if ($FirstWrite) { $NamespaceSetup = $true }
 $buildPaths = @{ JavaHome = $JavaHome; MapToolApp = $MapToolApp; UpstreamSource = $UpstreamSource }
 . (Join-Path $PSScriptRoot 'Invoke-IsolatedCampaign.ps1')
 $jar = (Resolve-Path (Join-Path $PSScriptRoot '../../MapTool-1.18.9.jar')).Path
 $campaignInput = (Resolve-Path -LiteralPath $Campaign).Path
-$manifestInput = (Resolve-Path -LiteralPath $ResourceManifest).Path
+$manifestInput = if ($ImageDictionary) { 'image-dict' } elseif ($FirstWrite) { 'first-write' } elseif ($NamespaceSetup) { 'namespace-setup' } else {
+    (Resolve-Path -LiteralPath $ResourceManifest).Path
+}
 $hostAssembly = (Resolve-Path -LiteralPath $McpHostAssembly).Path
-if ((Get-FileHash -LiteralPath $manifestInput -Algorithm SHA256).Hash -cne
+if (!$NamespaceSetup -and (Get-FileHash -LiteralPath $manifestInput -Algorithm SHA256).Hash -cne
         'D94B94EF23FCAB6E1AA3CDA807FC9B0A1175FD38D0B6954EB89F3FF1114FD2B0') {
     throw 'Unexpected reviewed resource manifest'
 }
@@ -60,8 +67,9 @@ try {
         }
     }
     $clientBuild = [pscustomobject]@{ JavaExe = $java; ClassPath = "$($artifact.ClassPath);$classDir"; Production = $artifact; StandaloneJarIndex = 1 }
+    $scenario = if ($ImageDictionary) { 'pf2e-image-dict' } elseif ($FirstWrite) { 'pf2e-first-write' } elseif ($NamespaceSetup) { 'pf2e-namespace-setup' } else { 'pf2e-library-transfer' }
     $hostLaunch = New-IsolatedJavaLaunch $hostBuild $hostStage 'host' 'net.rptools.maptool.isolatedhost.IsolatedHost' @(
-        (Join-Path $hostStage.Root 'host.jsonl'), 'pf2e-library-transfer', $stageCampaign)
+        (Join-Path $hostStage.Root 'host.jsonl'), $scenario, $stageCampaign)
     $clientStage | Add-Member -NotePropertyMembers @{
         ReviewedProfile = 'pf2e-custom-v0-16-1'; ReviewedTransfer = $true
         TransferHostRoot = $hostStage.Root; TransferResourceManifest = $manifestInput
@@ -77,7 +85,8 @@ try {
         }
     }
     $plan = Join-Path $driverStage.Root 'launch.json'
-    $launchSpec = @{ host = ConvertTo-TransferLaunch $hostLaunch; client = ConvertTo-TransferLaunch $clientLaunch }
+    $launchSpec = @{ host = ConvertTo-TransferLaunch $hostLaunch; client = ConvertTo-TransferLaunch $clientLaunch
+        namespaceSetup = [bool]$NamespaceSetup; firstWrite = [bool]$FirstWrite; imageDictionary = [bool]$ImageDictionary }
     [IO.File]::WriteAllText($plan, ($launchSpec | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
     $assemblyPath = [Security.SecurityElement]::Escape($hostAssembly)
     $project = Join-Path $driverStage.Root 'TransferDriver.csproj'
@@ -118,7 +127,7 @@ try {
         }
     }
     if ($clientStage) {
-        foreach ($name in @('transfer-failure.txt', 'snapshot-differences.json')) {
+        foreach ($name in @('transfer-failure.txt', 'snapshot-differences.json', 'transfer-proof.json', 'namespace-failure.json')) {
             $diagnostic = Join-Path $clientStage.Root $name
             if (Test-Path -LiteralPath $diagnostic) { Copy-Item -LiteralPath $diagnostic -Destination $evidence }
         }

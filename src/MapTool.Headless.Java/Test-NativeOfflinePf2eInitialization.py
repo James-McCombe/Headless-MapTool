@@ -65,6 +65,7 @@ def make_review(archive, occurrence, evidence):
 
 
 def run(args):
+    post_initialization = args.credits or args.discovery or args.button_boundary or args.personal_button
     memory_ceiling = args.memory_gib * 1024 ** 3
     java = args.java_home.resolve(strict=True)
     framework = args.framework.resolve(strict=True)
@@ -99,7 +100,8 @@ def run(args):
         cp = os.pathsep.join(map(str, (classes, jar)))
         sources = [MODULE / "src/isolatedHost/java/IsolatedNetworkGuard.java",
                    *(MODULE / f"src/offlineBootstrap/java/{name}.java" for name in
-                     ("OfflineFrameworkPreparationProbe", "OfflinePf2eQualificationPlan", "OfflinePf2eInitializationProbe"))]
+                     ("OfflineFrameworkPreparationProbe", "OfflinePf2eQualificationPlan",
+                      "OfflinePf2eInitializationProbe", "OfflineDiscoveryPipe"))]
         compile_command = [str(java / "bin/javac.exe"), "-proc:none", "-encoding", "UTF-8", "-cp", cp,
                            "-d", str(stage / "classes"), *map(str, sources)]
         SUPPORT["execute"](compile_command, stage=stage, java=java, timeout=35, log=evidence / "compile")
@@ -110,15 +112,19 @@ def run(args):
                     "OfflinePf2eInitializationProbe", *(
                         ["--snapshot-preflight"] if args.snapshot_preflight else
                         [str(props), str(archive), str(reviewed), str(memory_ceiling)]))
-        if args.credits:
-            command.append("--credits")
+        if args.credits or args.discovery:
+            command.append("--credits" if args.credits else "--discovery")
+        if args.button_boundary:
+            command.append("--button-boundary")
+        if args.personal_button:
+            command.append("--personal-button")
         command[1:1] = ["--add-opens=java.base/java.util=ALL-UNNAMED",
                         "--add-opens=java.desktop/java.awt=ALL-UNNAMED", f"-Xmx{args.memory_gib}g"]
         command = [v.replace("file=class-init.log", "file=../class-init.log") for v in command]
         MEMORY["write_json"](evidence/"invocation.json", {"command":command, "compileCommand":compile_command,
             "maximumHeapBytes":memory_ceiling, "maximumWorkingSetBytes":memory_ceiling,
             "preparationDeadlineSeconds":65,"executionDeadlineSeconds":23,"cleanupDeadlineSeconds":5,
-            "postInitializationAllowanceSeconds":10 if args.credits else 0,
+            "postInitializationAllowanceSeconds":10 if post_initialization else 0,
             "archiveSha256":MEMORY["ARCHIVE_SHA"],"nativeAssetKey":MEMORY["ASSET_KEY"],
             "campaignPropertiesSha256":MEMORY["PROPERTIES_SHA"],"sourceRevision":MEMORY["REVISION"],
             "productionClassTree":manifest["classesSha256"]})
@@ -147,7 +153,7 @@ def run(args):
                         reason = "preparation-deadline"
                         MEMORY["capture_timeout"](child, java, stage, env, evidence)
                         break
-                    if dispatched_ns is not None and now - dispatched_ns >= (38 if args.credits else 28):
+                    if dispatched_ns is not None and now - dispatched_ns >= (38 if post_initialization else 28):
                         reason = "activation-and-cleanup-deadline"
                         break
                     time.sleep(0.025)
@@ -182,6 +188,16 @@ def run(args):
         export = evidence / "credits.html"
         export.write_bytes(html)
         assert export.read_bytes() == html
+    if args.button_boundary and not status["exitCode"] and not reason:
+        assert status["sessionRemoved"] and status["ownedJvmExited"] and dispatched
+        boundary = json.loads((evidence/"button_boundary.json").read_text(encoding="utf-8"))
+        assert args.button_boundary + "()" in boundary["message"], boundary["message"]
+        assert not boundary["commitCommandReached"] and not boundary["runMacroReached"]
+        assert not boundary["macroManagerReached"]
+        assert boundary["playerLookupReached"] == (args.button_boundary == "getPlayer")
+    if args.personal_button and not status["exitCode"] and not reason:
+        assert status["sessionRemoved"] and status["ownedJvmExited"] and dispatched
+        verify_personal_button(evidence, require_startup=True)
     if args.snapshot_preflight:
         partial = json.loads((evidence / "partial.json").read_text(encoding="utf-8"))
         assert partial["deferredTrace"][0]["time"] == "2026-01-01T00:00:00Z"
@@ -193,11 +209,49 @@ def run(args):
     return int(status["exitCode"] != 0 or bool(reason))
 
 
+def verify_personal_button(evidence, require_startup=False):
+    def load(name):
+        return json.loads((evidence / f"{name}.json").read_text(encoding="utf-8"))
+
+    session = load("personal_session")
+    assert session["role"] == session["effectiveRole"] == "GM" and session["sameNativePlayer"]
+    assert session["client"] == "Connected" and session["port"] == -1
+    assert load("personal_disposal") == {"client": "Closed", "server": "Stopped", "directConnectionAlive": False}
+    assert load("native_disposal")["state"] == "DISPOSED"
+    before, after = load("complete"), load("after")
+    for key in ("properties", "campaignButtons", "gmButtons", "deferredTrace", "presentation"):
+        assert before[key] == after[key], key
+    result = load("button_result")
+    assert result["resolverRestored"]
+    frames = [item["details"] for item in result["observations"] if item["kind"] == "html"]
+    assert len(frames) == 1
+    frame = frames[0]
+    assert frame["kind"] == "FRAME" and frame["html5"] and frame["title"] == "Compendium"
+    assert frame["macro"] == "Compendium_Home" and frame["macroLocation"].lower() == "lib:ca.pz2e"
+    assert (frame["options"]["width"], frame["options"]["height"]) == (300, 600)
+    assert frame["pendingInteraction"] and not frame["input"]
+    html = frame["html"].encode("utf-8")
+    assert b"lib://ca.pz2e/css/argrinyxia.css" in html
+    export = evidence / "compendium.html"
+    export.write_bytes(html)
+    assert export.read_bytes() == html
+    if require_startup:
+        startup = load("application_ready")
+        assert not any(startup[key] for key in ("client", "server", "campaign", "pf2e", "windows"))
+        assert startup["builtInLibraries"] > 0 and startup["sameProcessor"]
+        assert "emsmile.png" in startup["nativeChatTranslation"]
+        observations = result["observations"]
+        assert not any(item["kind"] in {"message", "unsupported"} for item in observations)
+        chat = [item["details"] for item in observations if item["kind"] == "chat"]
+        assert len(chat) == 1 and chat[0]["channel"] == 1 and "<div class='say'>" in chat[0]["message"]
+
+
 def summarize(evidence):
     for line in (evidence/"stdout.log").read_text(encoding="utf-8",errors="replace").splitlines():
         kind, sep, data = line.partition(" ")
         if kind not in {"BASELINE","SCENARIO","DISPATCH","OUTCOME","COMPLETE","PARTIAL","NATIVE_DISPOSAL",
-                        "INVENTORY","CREDITS","AFTER"}:
+                        "INVENTORY","CREDITS","AFTER","DISCOVERY","BUTTON","BUTTON_BOUNDARY",
+                        "APPLICATION_READY","PERSONAL_SESSION","PERSONAL_DISPOSAL","BUTTON_RESULT"}:
             continue
         value = json.loads(data)
         MEMORY["write_json"](evidence/f"{kind.lower()}.json", value)
@@ -214,4 +268,7 @@ if __name__=="__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--snapshot-preflight", action="store_true")
     mode.add_argument("--credits", action="store_true")
+    mode.add_argument("--discovery", action="store_true")
+    mode.add_argument("--button-boundary", choices=("getCommandPanel", "getCurrentZoneRenderer", "getPlayer"))
+    mode.add_argument("--personal-button", action="store_true")
     raise SystemExit(run(parser.parse_args()))

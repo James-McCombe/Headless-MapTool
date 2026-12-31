@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.time.Duration
+import java.util.jar.JarFile
+
+plugins {
+    id 'java'
+}
+
+def module = file('src/MapTool.Headless.Java')
+def selected = providers.gradleProperty('maptoolVersion').getOrElse('1.18.9')
+if (!(selected ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) throw new GradleException('Select an exact MapTool release')
+def profileFile = file(findProperty('maptoolProfile') ?: "gradle/maptool/${selected}.json")
+if (!profileFile.isFile()) throw new GradleException("No verified overlay profile for MapTool $selected")
+def profile = new JsonSlurper().parse(profileFile)
+if (!(profile.lockId ==~ /[A-F0-9]{64}/) || !(profile.overlaySha256 ==~ /[A-F0-9]{64}/)) {
+    throw new GradleException('Invalid MapTool profile')
+}
+def lockDir = file(findProperty('maptoolLocks') ?: "$module/distribution/locks")
+def lockFile = new File(lockDir, "${profile.lockId}.json")
+def lock = new JsonSlurper().parse(lockFile)
+if (lock.target.version != selected || lock.target.kind != 'release' || lock.lockId != profile.lockId) {
+    throw new GradleException('MapTool release and dependency lock do not match')
+}
+if (JavaVersion.current().majorVersion != '21' || lock.requirements.javaMajor != 21) {
+    throw new GradleException('Run Gradle with JDK 21')
+}
+
+def cache = file(findProperty('maptoolCache') ?: "${System.getProperty('user.home')}/Headless-Runtimes")
+def target = new File(cache, "maptool/$selected")
+def standalone = new File(target, "assets/${lock.standalone.sha256}/${lock.standalone.name}")
+def companions = lock.companions.collect { new File(target, "dependencies/${lock.lockId}/companions/${it.name}") }
+def engine = files([standalone] + companions)
+def generated = layout.buildDirectory.dir('generated/maptool')
+def overlay = tasks.register('prepareOverlay', Exec) {
+    description = 'Verify the locked external runtime and generate the native compatibility sources.'
+    group = 'build'
+    outputs.dir(generated)
+    // Always check the external cache, including undeclared manifest-relative entries.
+    outputs.upToDateWhen { false }
+    environment.keySet().removeIf { it.equalsIgnoreCase('PSModulePath') || it.toUpperCase().startsWith('MAPTOOL_') }
+    commandLine 'powershell.exe', '-NoProfile', '-NonInteractive', '-File', file('gradle/MapToolInputs.ps1'),
+            '-Version', selected, '-Profile', profileFile, '-LockDirectory', lockDir, '-CacheRoot', cache
+    doFirst {
+        if (layout.buildDirectory.get().asFile != file('build')) {
+            throw new GradleException('Overlay generation requires the project build directory')
+        }
+        def source = project.findProperty('maptoolSource')
+        if (!source || !file(source).exists()) throw new GradleException('Supply -PmaptoolSource=<source ZIP or sparse tree>')
+        args '-Source', file(source)
+        project.delete(generated, temporaryDir)
+    }
+    doLast {
+        new JarFile(standalone).withCloseable { jar ->
+            if (jar.manifest.mainAttributes.getValue('Implementation-Version') != selected) {
+                throw new GradleException('Standalone manifest version mismatch')
+            }
+        }
+    }
+}
+
+sourceSets {
+    main.java.srcDirs = ["$module/src/main/java", "$module/src/isolatedPathfinding/java", overlay]
+    compatibility.java.srcDirs = ["$module/src/test/java", "$module/src/isolatedPathfinding/test",
+                         "$module/src/isolatedHost/java", 'src/compatibility/java']
+    compatibility.java.include 'net/**/*.java', 'IsolatedPreferencesFactory.java', 'IsolatedNetworkGuard.java'
+}
+dependencies {
+    implementation engine
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs.add('-proc:none')
+    options.debugOptions.debugLevel = 'source,lines'
+}
+tasks.named('compileJava', JavaCompile) {
+    // Partial javac can resolve a sibling overlay against the stock class in the engine JAR.
+    options.incremental = false
+}
+def runtimeJar = tasks.named('jar', Jar) {
+    archiveFileName = 'headless-production.jar'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    manifest.attributes('Main-Class': 'net.rptools.maptool.headless.NativeAdapter',
+            'MapTool-Version': selected, 'MapTool-Lock': lock.lockId)
+    doLast {
+        new JarFile(archiveFile.get().asFile).withCloseable { jar ->
+            def forbidden = jar.entries().find { entry ->
+                entry.name.endsWith('.jar') || entry.name ==~ /.*\/(AbstractAStarWalker|AStarSquareEuclideanWalker|StageOneTests|IsolatedNetworkGuard|IsolatedPreferencesFactory|StartupCompatibility|CampaignCompatibility)(\$.*)?\.class/
+            }
+            if (forbidden) throw new GradleException("Unexpected runtime entry: $forbidden")
+        }
+    }
+}
+
+dependencies {
+    compatibilityImplementation files(runtimeJar.flatMap { it.archiveFile }, engine)
+}
+
+def scenarios = [
+    startupCompatibility: ['StartupCompatibility', selected],
+    campaignCompatibility: ['CampaignCompatibility', selected],
+    macroDiscovery: ['StageOneTests', 'macros'],
+    chatCompatibility: ['StageOneTests', 'chat'],
+    selectionCompatibility: ['StageOneTests', 'selection']
+]
+def probes = scenarios.collect { name, spec ->
+    tasks.register(name, JavaExec) {
+        group = 'verification'
+        description = "Run $name against the packaged adapter in a fresh JVM."
+        classpath = sourceSets.compatibility.runtimeClasspath
+        mainClass = "net.rptools.maptool.headless.${spec[0]}"
+        args spec[1]
+        maxHeapSize = '2g'
+        timeout = Duration.ofSeconds(90)
+        environment.keySet().removeIf { it.toUpperCase().startsWith('MAPTOOL_') }
+        systemProperty 'java.awt.headless', 'true'
+        systemProperty 'maptool.stageOne', 'true'
+        systemProperty 'polyglot.engine.WarnInterpreterOnly', 'false'
+        if (name in ['startupCompatibility', 'campaignCompatibility']) {
+            systemProperty 'java.security.manager', 'net.rptools.maptool.headless.IsolatedNetworkGuard'
+            systemProperty 'isolated.mode', 'offline'
+        } else {
+            systemProperty 'java.util.prefs.PreferencesFactory', 'net.rptools.maptool.headless.IsolatedPreferencesFactory'
+        }
+        doFirst {
+            def session = Files.createTempDirectory(temporaryDir.toPath(), 'session-').toFile()
+            workingDir session
+            ['data', 'logs', 'tmp'].each { new File(session, it).mkdir() }
+            systemProperty 'isolated.root', session
+            systemProperty 'user.home', session
+            systemProperty 'MAPTOOL_DATADIR', new File(session, 'data')
+            systemProperty 'MAPTOOL_LOGDIR', new File(session, 'logs')
+            systemProperty 'java.io.tmpdir', new File(session, 'tmp')
+        }
+        doLast { project.delete(workingDir) }
+    }
+}
+tasks.named('test') { dependsOn probes }
+
+def lifecycleChecks = ['offlineLifecycle', 'applicationLifecycle', 'blankCampaignStartup', 'campaignLifecycle', 'campaignLibraries', 'campaignRegistration', 'campaignLinkedInitialization', 'campaignRepeatedInitialization', 'campaignJavaScriptInitialization', 'campaignJavaScriptFirstInitialization', 'campaignPartialInitialization', 'campaignPartialFirstInitialization', 'campaignResourceShutdown'].collect { name ->
+    tasks.register(name, Exec) {
+        group = 'verification'
+        description = "Run the guarded $name IPC supervisor against the packaged runtime."
+        dependsOn runtimeJar
+        environment.keySet().removeIf { it.toUpperCase().startsWith('MAPTOOL_') || it.equalsIgnoreCase('PYTHONOPTIMIZE') }
+        doFirst {
+            if (selected != '1.18.9' || companions) throw new GradleException('This supervisor requires standalone-only 1.18.9')
+            def evidence = layout.buildDirectory.dir("reports/$name-${UUID.randomUUID()}").get().asFile
+            logger.lifecycle("Lifecycle evidence: $evidence")
+            commandLine 'python', '-I', file("$module/Test-NativeOfflineLifecycle.py"),
+                    '--classes', runtimeJar.get().archiveFile.get().asFile, '--standalone', standalone,
+                    '--java-home', System.getProperty('java.home'), '--evidence-dir', evidence
+            if (name == 'applicationLifecycle') args '--application-only'
+            if (name == 'blankCampaignStartup') args '--blank-startup'
+            if (name == 'campaignLifecycle') args '--campaign-lifecycle'
+            if (name == 'campaignLibraries') args '--campaign-libraries'
+            if (name == 'campaignRegistration') args '--campaign-registration'
+            if (name == 'campaignLinkedInitialization') args '--campaign-linked-initialization'
+            if (name == 'campaignRepeatedInitialization') args '--campaign-repeated-initialization'
+            if (name == 'campaignJavaScriptInitialization') args '--campaign-javascript-initialization'
+            if (name == 'campaignJavaScriptFirstInitialization') args '--campaign-javascript-first-initialization'
+            if (name == 'campaignPartialInitialization') args '--campaign-partial-initialization'
+            if (name == 'campaignPartialFirstInitialization') args '--campaign-partial-first-initialization'
+            if (name == 'campaignResourceShutdown') args '--campaign-resource-shutdown'
+        }
+    }
+}
+
+def sha256 = { File input ->
+    def digest = MessageDigest.getInstance('SHA-256')
+    input.withInputStream { stream -> stream.transferTo(new java.security.DigestOutputStream(OutputStream.nullOutputStream(), digest)) }
+    digest.digest().encodeHex().toString().toUpperCase()
+}
+def checks = probes + lifecycleChecks
+def writeReport = tasks.register('writeCompatibilityReport') {
+    mustRunAfter checks
+    onlyIf { checks.any { it.get().state.executed } }
+    def report = layout.buildDirectory.file('reports/compatibility.json')
+    outputs.file(report)
+    outputs.upToDateWhen { false }
+    doLast {
+        def jar = runtimeJar.get().archiveFile.get().asFile
+        def entries = new JarFile(jar).withCloseable { archive ->
+            archive.entries().findAll { it.name.endsWith('.class') }.collect { entry ->
+                def hash = archive.getInputStream(entry).withCloseable {
+                    MessageDigest.getInstance('SHA-256').digest(it.bytes).encodeHex().toString().toUpperCase()
+                }
+                "$entry.name $hash".toString()
+            }.sort()
+        }
+        // Match ProductionArtifact.ps1's sorted, relative class-tree digest.
+        def tree = MessageDigest.getInstance('SHA-256').digest(entries.join('\n').getBytes('UTF-8'))
+        def result = [
+            maptool: lock.target, lockId: lock.lockId, standalone: lock.standalone, companions: lock.companions,
+            overlaySha256: profile.overlaySha256, patchSha256: sha256(file("$module/native-stage-one.patch")),
+            walkerSha256: sha256(file("$module/src/isolatedPathfinding/walker.patch")),
+            java: System.getProperty('java.runtime.version'), vendor: System.getProperty('java.vendor'),
+            os: System.getProperty('os.name'), arch: System.getProperty('os.arch'), gradle: gradle.gradleVersion,
+            compiler: ['-encoding', 'UTF-8', '-proc:none', '-g:source,lines'],
+            runtime: [name: jar.name, sha256: sha256(jar), classes: entries.size(),
+                      classesSha256: tree.encodeHex().toString().toUpperCase()],
+            buildSha256: sha256(buildFile),
+            inputsSha256: sha256(file('gradle/MapToolInputs.ps1')),
+            tests: checks.collectEntries { provider ->
+                def probe = provider.get()
+                def exit = probe.executionResult.orNull?.exitValue
+                def status = probe.state.failure ? 'failed' : exit == null ? 'not-run' : exit == 0 ? 'passed' : 'failed'
+                [(probe.name): [result: status, exitCode: exit]]
+            }
+        ]
+        report.get().asFile.text = JsonOutput.prettyPrint(JsonOutput.toJson(result)) + '\n'
+    }
+}
+checks.each { it.configure { finalizedBy writeReport } }
+tasks.register('compatibilityReport') {
+    group = 'verification'
+    description = 'Run the focused suite and record the tested package and dependency identities.'
+    dependsOn probes
+}
+
+// The upstream formatter is optional, so normal builds can run entirely offline.
+repositories {
+    mavenCentral {
+        content { includeModule 'com.google.googlejavaformat', 'google-java-format' }
+        metadataSources { artifact() }
+    }
+}
+configurations { formatter }
+dependencies {
+    formatter 'com.google.googlejavaformat:google-java-format:1.24.0:all-deps@jar'
+}
+tasks.register('formatCheck', Exec) {
+    group = 'verification'
+    description = 'Check new compatibility Java sources with the upstream Google Java Format pin.'
+    inputs.files(configurations.formatter)
+    def sources = fileTree('src/compatibility/java').matching { include '**/*.java' }
+    inputs.files(sources)
+    doFirst {
+        def formatter = configurations.formatter.singleFile
+        if (sha256(formatter) != '812F805F58112460EDF01BF202A8E61D0FD1F35C0D4FABD54220640776EC57A1') {
+            throw new GradleException('Unexpected Google Java Format artifact')
+        }
+        commandLine new File(System.getProperty('java.home'), 'bin/java.exe'), '-jar', formatter,
+                '--dry-run', '--set-exit-if-changed'
+        args sources.files
+    }
+}

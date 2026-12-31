@@ -93,6 +93,10 @@ public final class IsolatedHost {
     private static volatile String sessionName = WRITER;
     private static boolean productionLifecycle;
     private static Path transferCampaign;
+    private static boolean namespaceSetup;
+    private static boolean firstWrite;
+    private static boolean imageDictionary;
+    private static volatile Message imageFrame;
     private static ReviewedLibraryTransfer transfer;
     private static final AtomicInteger assetRequests = new AtomicInteger();
     private static CampaignDto lifecycleCampaign;
@@ -120,7 +124,10 @@ public final class IsolatedHost {
 
     public static void main(String[] args) {
         try {
-            boolean reviewedTransfer = args.length == 3 && "pf2e-library-transfer".equals(args[1]);
+            imageDictionary = args.length == 3 && "pf2e-image-dict".equals(args[1]);
+            firstWrite = imageDictionary || args.length == 3 && "pf2e-first-write".equals(args[1]);
+            namespaceSetup = firstWrite || args.length == 3 && "pf2e-namespace-setup".equals(args[1]);
+            boolean reviewedTransfer = namespaceSetup || args.length == 3 && "pf2e-library-transfer".equals(args[1]);
             if (!reviewedTransfer && args.length != 1 && !(args.length == 2
                     && List.of("encounter", "chase", "gameplay", "datastore", "ordinary", "framework", "combined", "linked", "restricted", "production-lifecycle").contains(args[1]))) {
                 throw new IllegalArgumentException("Invalid host arguments");
@@ -183,11 +190,12 @@ public final class IsolatedHost {
             if (transferCampaign != null) {
                 write(event("packedReadStarted"));
                 transfer = ReviewedLibraryTransfer.read(transferCampaign);
+                if (namespaceSetup) transfer = transfer.freshNamespaceBaseline();
                 write(event("packedReadComplete"));
             }
             var source = edt(() -> {
-                if (transfer == null) VanillaFixture.installImage();
-                else {
+                if (transfer == null || namespaceSetup) VanillaFixture.installImage();
+                if (transfer != null) {
                     stage = "transfer-install-saved-baseline";
                     write(event("baselineInstallStarted"));
                     transfer.installBaseline();
@@ -236,7 +244,7 @@ public final class IsolatedHost {
             if (productionLifecycle) {
                 lifecycleCampaign = authoritative;
                 expectedZones = List.of(originalZone);
-                expectedFrames = List.of();
+                expectedFrames = namespaceSetup ? namespaceSetupFrames() : List.of();
             } else if (linked) {
                 var campaigns = new ArrayList<CampaignDto>();
                 var frames = new ArrayList<Message>();
@@ -467,7 +475,7 @@ public final class IsolatedHost {
             require(admitted && !departed && !outgoing.isAlive() && player != null && player.isGM()
                     && sessionName.equals(player.getName()), "Unexpected remote departure");
             if (productionLifecycle) {
-                require(lifecycleCountersClean(reads.get(), acceptedWrites.get(), importedWrites.get(), verifiedOperations),
+                require(firstWrite ? firstWritePrefixSettled() : transferCountersClean(false),
                         "Unexpected lifecycle operation");
             } else if (!gameplay && !datastore) {
                 require(verifiedOperations == operationCount() && reads.get() > 0,
@@ -494,6 +502,28 @@ public final class IsolatedHost {
         if (productionLifecycle) {
             if (transfer != null && ReviewedLibraryTransfer.isExactAssetRequest(bytes, message)
                     && assetRequests.compareAndSet(0, 1)) return;
+            int next = acceptedWrites.get();
+            if (imageDictionary && next == 3 && message.hasUpdateDataMsg()) {
+                try {
+                    var data = message.getUpdateDataMsg();
+                    require(assetRequests.get() == 1 && imageFrame == null && data.getType().equals("addon:")
+                            && data.getNamespace().equals(ReviewedLibraryTransfer.NS)
+                            && data.getValue().getName().equals("image_dict") && data.getValue().hasJsonValue()
+                            && Arrays.equals(bytes, message.toByteArray()), "Unexpected image dictionary frame");
+                    transfer.verifyImageReferences(com.google.gson.JsonParser.parseString(data.getValue().getJsonValue()).getAsJsonObject());
+                    imageFrame = message;
+                    require(acceptedWrites.compareAndSet(3, 4), "Concurrent image dictionary arrival");
+                    recordNamespaceStage("setupReceived", next);
+                    return;
+                } catch (Exception failure) {
+                    abort("image dictionary frame rejected", failure);
+                }
+            }
+            if (namespaceSetup && assetRequests.get() == 1 && next < expectedFrames.size()
+                    && matches(expectedFrames.get(next), bytes, message) && acceptedWrites.compareAndSet(next, next + 1)) {
+                recordNamespaceStage("setupReceived", next);
+                return;
+            }
             if (!lifecycleFrameAllowed(authenticated, sessionName, bytes, message)) abort("unexpected lifecycle frame");
             return;
         }
@@ -532,6 +562,9 @@ public final class IsolatedHost {
                     && rosterLeaves.compareAndSet(0, 1)) return;
         }
         int received = desktopWrites.get();
+        if (namespaceSetup && admitted && received < setupFrameCount() && acceptedWrites.get() > received
+                && importedWrites.get() == received && matches(setupFrame(received), bytes, message)
+                && desktopWrites.compareAndSet(received, received + 1)) return;
         if (sessionNumber == 0 && received < operationCount() && received >= verifiedOperations
                 && received < armedOperation && acceptedWrites.get() >= received + 1
                 && acceptedWrites.get() <= armedOperation && message.equals(expectedFrames.get(received))
@@ -587,6 +620,20 @@ public final class IsolatedHost {
         return reads == 0 && accepted == 0 && imported == 0 && verified == 0;
     }
 
+    private static boolean transferCountersClean(boolean failed) {
+        if (!namespaceSetup || failed)
+            return lifecycleCountersClean(reads.get(), acceptedWrites.get(), importedWrites.get(), verifiedOperations);
+        int count = setupFrameCount();
+        return reads.get() == 0 && acceptedWrites.get() == count && desktopWrites.get() == count
+                && importedWrites.get() == count && verifiedOperations == 0;
+    }
+
+    private static boolean firstWritePrefixSettled() {
+        int received = acceptedWrites.get();
+        return reads.get() == 0 && received == desktopWrites.get() && received == importedWrites.get()
+                && received <= setupFrameCount() && verifiedOperations == 0;
+    }
+
     private static boolean lifecycleSessionComplete(boolean released, int handshakes, int joins, int leaves,
                                                     int admissions, int departures, boolean countersClean) {
         return released && handshakes == 2 && joins == 1 && leaves == 1
@@ -601,13 +648,13 @@ public final class IsolatedHost {
         require("stop".equals(command) || failedTransfer, "Unexpected lifecycle shutdown request");
         if (failedTransfer) {
             require((connection == null || !connection.isAlive())
-                    && lifecycleCountersClean(reads.get(), acceptedWrites.get(), importedWrites.get(), verifiedOperations),
+                    && (firstWrite ? firstWritePrefixSettled() : transferCountersClean(true)),
                     "Failed transfer did not leave an idle server");
         } else {
             require(lifecycleSessionComplete(armed && authenticated && admitted && departed
                             && connection != null && !connection.isAlive(), handshakeFrames.get(), rosterJoins.get(),
                     rosterLeaves.get(), admissions.get(), departures.get(),
-                    lifecycleCountersClean(reads.get(), acceptedWrites.get(), importedWrites.get(), verifiedOperations)),
+                    transferCountersClean(false)),
                     "Incomplete lifecycle session");
         }
         stage = "final-lifecycle-baseline";
@@ -615,8 +662,11 @@ public final class IsolatedHost {
         if (transfer != null && !failedTransfer) require(assetRequests.get() == 1, "Expected exactly one reviewed asset request");
         require(lifecycleCampaign.equals(edt(() -> MapTool.getServer().getCampaign().toDto())),
                 "Lifecycle campaign changed");
-        require(dataBaseline.equals(new DataStoreManager().toDto().get(5, TimeUnit.SECONDS)),
-                "Lifecycle datastore changed");
+        var finalData = new DataStoreManager().toDto().get(5, TimeUnit.SECONDS);
+        if (firstWrite && failedTransfer && importedWrites.get() > 0)
+            assertNamespaceData(finalData, importedWrites.get());
+        else if (namespaceSetup && !failedTransfer) assertNamespaceData(finalData, setupFrameCount());
+        else require(dataBaseline.equals(finalData), "Lifecycle datastore changed");
         stopping = true;
         ready = false;
         edt(() -> {
@@ -628,10 +678,40 @@ public final class IsolatedHost {
         event.addProperty("admissionCount", admissions.get());
         event.addProperty("departureCount", departures.get());
         event.addProperty("campaignUnchanged", true);
-        event.addProperty("datastoreUnchanged", true);
+        if (firstWrite && failedTransfer) {
+            event.addProperty("appliedWrites", importedWrites.get());
+            event.addProperty("independentPrefixReadback", true);
+            event.addProperty("unrelatedDatastoreUnchanged", true);
+        }
+        event.addProperty("datastoreUnchanged", !namespaceSetup);
+        if (namespaceSetup && !failedTransfer) {
+            event.addProperty("namespaceReadback", ReviewedLibraryTransfer.NS);
+            event.addProperty("markerName", "internal:needsInit");
+            event.addProperty("markerType", "BOOLEAN");
+            event.addProperty("markerValue", true);
+            event.addProperty("unrelatedDatastoreUnchanged", true);
+            event.addProperty("appliedWrites", importedWrites.get());
+            if (firstWrite) {
+                event.addProperty("frameworkProperty", "gameSystem");
+                event.addProperty("frameworkType", "STRING");
+                event.addProperty("frameworkValue", "pf2e");
+            }
+            if (imageDictionary) {
+                var nativeValue = new DataStoreManager().getDefaultDataStoreForRemoteUpdate()
+                        .getProperty("addon:", ReviewedLibraryTransfer.NS, "image_dict").get(5, TimeUnit.SECONDS);
+                require(nativeValue.getDataType() == net.rptools.maptool.model.gamedata.data.DataType.JSON_OBJECT,
+                        "Image dictionary native type differs");
+                transfer.verifyImageReferences(nativeValue.asJsonObject());
+                event.add("imageDictionary", nativeValue.asJsonObject());
+                event.addProperty("imageDictionaryType", nativeValue.getDataType().name());
+            }
+        }
         event.addProperty("remoteReads", reads.get());
         event.addProperty("acceptedWrites", acceptedWrites.get());
-        event.addProperty("wirePolicy", transfer == null ? "heartbeat-only" : "heartbeat-and-one-reviewed-asset");
+        event.addProperty("wirePolicy", imageDictionary ? "reviewed-asset-setup-and-image-dictionary"
+                : firstWrite ? "reviewed-asset-setup-and-first-framework-write"
+                : namespaceSetup ? "reviewed-asset-and-two-namespace-frames"
+                : transfer == null ? "heartbeat-only" : "heartbeat-and-one-reviewed-asset");
         if (transfer != null) transfer.record(event, lifecycleCampaign, dataBaseline, assetRequests.get());
         write(event);
         System.exit(0);
@@ -1034,6 +1114,13 @@ public final class IsolatedHost {
     public static void blockedGameplay() { abort("unexpected gameplay callback"); }
     public static void hostDataImported(UpdateDataMsg message) {
         try {
+            if (namespaceSetup) {
+                int step = importedWrites.get();
+                require(step > 0 && step < setupFrameCount()
+                        && setupFrame(step).getUpdateDataMsg().equals(message), "Wrong setup property import");
+                verifyNamespaceImport(step);
+                return;
+            }
             if (linked) {
                 int previous = importedWrites.get();
                 int next = previous + 1;
@@ -1053,6 +1140,70 @@ public final class IsolatedHost {
             abort("unexpected data import", error);
         }
     }
+    public static void hostNamespaceImported(net.rptools.maptool.server.proto.UpdateDataNamespaceMsg message) {
+        if (!namespaceSetup || !ready) return;
+        try {
+            require(expectedFrames.getFirst().getUpdateDataNamespaceMsg().equals(message), "Wrong namespace import");
+            verifyNamespaceImport(0);
+        } catch (Exception error) {
+            abort("unexpected namespace import", error);
+        }
+    }
+
+    private static List<Message> namespaceSetupFrames() {
+        var namespace = net.rptools.maptool.model.gamedata.proto.GameDataDto.newBuilder()
+                .setType("addon:").setNamespace(ReviewedLibraryTransfer.NS).build();
+        var marker = net.rptools.maptool.model.gamedata.proto.GameDataValueDto.newBuilder()
+                .setName("internal:needsInit").setBooleanValue(true).build();
+        var frames = new ArrayList<>(List.of(Message.newBuilder().setUpdateDataNamespaceMsg(
+                        net.rptools.maptool.server.proto.UpdateDataNamespaceMsg.newBuilder().setData(namespace)).build(),
+                Message.newBuilder().setUpdateDataMsg(UpdateDataMsg.newBuilder()
+                        .setType("addon:").setNamespace(ReviewedLibraryTransfer.NS).setValue(marker)).build()));
+        if (firstWrite) frames.add(Message.newBuilder().setUpdateDataMsg(UpdateDataMsg.newBuilder()
+                .setType("addon:").setNamespace(ReviewedLibraryTransfer.NS).setValue(
+                        net.rptools.maptool.model.gamedata.proto.GameDataValueDto.newBuilder()
+                                .setName("gameSystem").setStringValue("pf2e"))).build());
+        return List.copyOf(frames);
+    }
+
+    private static void recordNamespaceStage(String eventName, int step) {
+        var event = named(eventName);
+        event.addProperty("step", step + 1);
+        event.addProperty("message", setupFrame(step).getMessageTypeCase().name());
+        if (imageDictionary && step == 3 && eventName.equals("setupReceived"))
+            event.addProperty("nativeFrameBase64", java.util.Base64.getEncoder().encodeToString(setupFrame(step).toByteArray()));
+        write(event);
+    }
+
+    private static void verifyNamespaceImport(int step) throws Exception {
+        require(admitted && desktopWrites.get() == step + 1 && importedWrites.get() == step,
+                "Unexpected native namespace application order");
+        assertNamespaceData(new DataStoreManager().toDto().get(5, TimeUnit.SECONDS), step + 1);
+        require(importedWrites.compareAndSet(step, step + 1), "Repeated namespace application");
+        recordNamespaceStage("setupApplied", step);
+    }
+
+    private static void assertNamespaceData(DataStoreDto data, int step) {
+        var setup = expectedFrames.getFirst().getUpdateDataNamespaceMsg().getData();
+        var namespace = data.getDataList().stream().filter(entry -> entry.getNamespace().equals(setup.getNamespace()))
+                .findFirst().orElseThrow();
+        require(data.getDataCount() == 2 && namespace.toBuilder().clearValues().build().equals(setup)
+                && namespace.getValuesCount() == step - 1, "Wrong native setup state");
+        for (int i = 1; i < step; i++) {
+            var sent = setupFrame(i).getUpdateDataMsg().getValue();
+            if (imageDictionary && i == 3) {
+                var observed = namespace.getValuesList().stream()
+                        .filter(value -> value.getName().equals(sent.getName())).findFirst().orElseThrow();
+                require(observed.hasJsonValue() && com.google.gson.JsonParser.parseString(observed.getJsonValue())
+                        .equals(com.google.gson.JsonParser.parseString(sent.getJsonValue())), "Image dictionary import differed");
+            } else require(namespace.getValuesList().contains(sent), "Wrong native setup property");
+        }
+        DatastoreFixture.assertData(data.toBuilder().clearData().addAllData(data.getDataList().stream()
+                .filter(entry -> !ReviewedLibraryTransfer.NS.equals(entry.getNamespace())).toList()).build(), false);
+    }
+
+    private static int setupFrameCount() { return imageDictionary ? 4 : expectedFrames.size(); }
+    private static Message setupFrame(int step) { return imageDictionary && step == 3 ? imageFrame : expectedFrames.get(step); }
     public static void hostMessageFailed(Exception error) { abort("native desktop message failed", error); }
     public static void applicationMessage(String key, Throwable cause) { abort("unexpected application message", cause); }
 

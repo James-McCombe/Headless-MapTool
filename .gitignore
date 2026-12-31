@@ -46,3 +46,8 @@ campaign-assets/
 *.temp
 *.bak
 *~
+
+# Gradle development build
+/.gradle/
+/build/
+!/gradle/wrapper/gradle-wrapper.jar

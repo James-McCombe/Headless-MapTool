@@ -178,7 +178,8 @@ public final class NativeEvents {
         var receiving = mutationRefresh;
         if (matchingZone(receiving, message)) receiving.latestCandidate.accumulateAndGet(sequence, Math::max);
         EventQueue.invokeLater(() -> {
-            if (StageOne.failure.get() != null || StageOne.stopping.getCount() == 0) {
+            if (client.getState() == MapToolClient.State.Closed
+                    || StageOne.failure.get() != null || StageOne.stopping.getCount() == 0) {
                 failMutationRefresh("Native session unavailable during map refresh");
                 return;
             }

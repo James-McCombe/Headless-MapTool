@@ -28,6 +28,12 @@ final class NativeSelection {
         return models.computeIfAbsent(current, SelectionModel::new);
     }
 
+    void installDetached(Campaign next, Zone initialZone) {
+        models.clear();
+        campaign = next;
+        current = initialZone;
+    }
+
     Zone currentZone() { return current; }
 
     void switchTo(Zone zone) {

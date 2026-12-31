@@ -52,7 +52,8 @@ final class NativeLibraryArchive {
     }
 
     static void validateOffline(Path file, NativeAddOns.Reference reference, boolean activation) throws IOException {
-        read(file, reference, true, activation, false);
+        var profile = activation ? null : ReviewedLinkedInitialization.select(reference.namespace(), reference.version());
+        read(file, reference, true, activation, false, profile);
     }
 
     // Only call after OfflineLibraryPreparation has verified the exact staged SHA-256.
@@ -79,6 +80,12 @@ final class NativeLibraryArchive {
     private static NativeLibraryArchive read(Path file, NativeAddOns.Reference reference, boolean offline,
                                              boolean activation, boolean framework)
             throws IOException {
+        return read(file, reference, offline, activation, framework, null);
+    }
+
+    private static NativeLibraryArchive read(Path file, NativeAddOns.Reference reference, boolean offline,
+                                             boolean activation, boolean framework, ReviewedLinkedInitialization profile)
+            throws IOException {
         try (var input = Files.newInputStream(file)) {
             if (!new MD5Key(input).toString().equalsIgnoreCase(reference.assetKey()))
                 throw new IOException("Asset digest mismatch");
@@ -102,6 +109,7 @@ final class NativeLibraryArchive {
                     if (!foldedNames.add(canonicalPath.toLowerCase(Locale.ROOT)))
                         throw new IOException("Case-equivalent archive entries");
                     boolean supported = framework ? frameworkPath(path, entry.isDirectory())
+                            : profile != null ? !entry.isDirectory() && profile.paths().contains(path)
                             : entry.isDirectory() ? OFFLINE_DIRECTORIES.contains(path)
                             : path.equals("library.json") || (activation
                                     ? ACTIVATION_ENTRIES.contains(path) : OFFLINE_SCRIPT.matcher(path).matches());
@@ -142,6 +150,7 @@ final class NativeLibraryArchive {
                 if (bytes.length != entry.getSize() || total > MAX_TOTAL_TEXT_BYTES)
                     throw new IOException("Archive text exceeds limit");
                 String source = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+                if (profile != null) profile.verifyEntry(path, bytes);
                 if (source.startsWith("\ufeff")) source = source.substring(1);
                 if (METADATA.contains(path)) {
                     archive.metadata.put(path, JsonParser.parseString(source));
@@ -173,6 +182,9 @@ final class NativeLibraryArchive {
                     || !names.containsAll(Set.of("library/mtscript/public/onInit.mts",
                             "library/mtscript/public/onFirstInit.mts")))
                 throw new IOException("Unexpected reviewed framework callbacks");
+        } else if (profile != null) {
+            if (!names.equals(profile.paths()))
+                throw new IOException("Incomplete reviewed linked initialization archive");
         } else if (offline) archive.requireOfflineMetadata(info.getAsJsonObject());
         if (activation) {
             var expected = JsonParser.parseString("""

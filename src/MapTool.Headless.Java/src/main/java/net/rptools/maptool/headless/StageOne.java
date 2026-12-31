@@ -37,6 +37,7 @@ public final class StageOne {
 
     public static void campaignReceived() {
         campaignGeneration++;
+        NativeLibraryAssets.campaignChanged();
         NativeExecution.invalidateStale();
         campaignReady.countDown();
     }
@@ -81,6 +82,12 @@ public final class StageOne {
                 || System.getProperty("MAPTOOL_DATADIR") == null) {
             throw new IllegalArgumentException("Use the isolated headless launcher");
         }
+        try (var logging = NativeApplication.initialize()) {
+            return observe(configuration);
+        }
+    }
+
+    private static int observe(Configuration configuration) throws Exception {
         var player = new LocalPlayer(configuration.username(), System.getenv("MAPTOOL_GM_PASSWORD"));
         var connection = ConnectionFactory.getInstance().createConnection(
                 player.getName(), new RemoteServerConfig.Socket(configuration.host(), configuration.port()));

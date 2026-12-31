@@ -266,7 +266,9 @@ public final class NativeExecution {
     /** Called by the native registration overlay before touching its namespace map. */
     public static void verifyNativeRegistration(AddOnLibrary library) {
         if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Registration must run on EDT");
+        if (DetachedLibraryRegistration.verifyRegistration(library)) return;
         if (OfflineLibraryActivation.verifyRegistration(library)) return;
+        if (NativeLibraryAssets.verifyNamespaceRegistration(library)) return;
         for (var entry : initializations.entrySet()) {
             var initialization = entry.getValue();
             if (entry.getKey().library == library && initialization.state == State.INITIALIZING
@@ -277,6 +279,24 @@ public final class NativeExecution {
             }
         }
         throw new IllegalStateException("Native registration is not authorized");
+    }
+
+    public static boolean isNamespaceSetupSheetPhase(AddOnLibrary library) {
+        return NativeLibraryAssets.isNamespaceSetupSheetPhase(library);
+    }
+
+    public static void observeSetupContext(AddOnLibrary library, String name, org.graalvm.polyglot.Context context) {
+        var setup = NativeLibraryAssets.namespaceSetup(library);
+        if (setup != null) setup.observeContext(name, context);
+    }
+
+    public static boolean linkedFirstInitCallback() {
+        return ConnectedNamespaceSetup.callback() != null;
+    }
+
+    public static void observeLinkedEvaluation(String context, String uri) {
+        var setup = ConnectedNamespaceSetup.callback();
+        if (setup != null) setup.linkedEvaluation(context, uri);
     }
 
     public static final class CallbackScope implements AutoCloseable {
@@ -304,9 +324,21 @@ public final class NativeExecution {
 
     /** Called at the native synchronous callback boundary, after its phase gate. */
     public static CallbackScope observeCallback(AddOnLibrary library) {
+        return observeCallback(library, null);
+    }
+
+    public static CallbackScope observeCallback(AddOnLibrary library, String event) {
+        return observeCallback(library, event, false);
+    }
+
+    public static CallbackScope observeCallback(AddOnLibrary library, String event, boolean javascript) {
         if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Callback must run on EDT");
+        var detached = DetachedLibraryRegistration.beginLinkedCallback(library, event, javascript);
+        if (detached != null) return new CallbackScope(detached);
         var offline = OfflineLibraryActivation.beginCallback(library);
         if (offline != null) return new CallbackScope(offline);
+        var setup = NativeLibraryAssets.namespaceSetup(library);
+        if (setup != null) return new CallbackScope(setup.beginCallback());
         for (var entry : initializations.entrySet()) {
             var initialization = entry.getValue();
             if (entry.getKey().library == library && initialization.state == State.INITIALIZING
@@ -345,6 +377,7 @@ public final class NativeExecution {
     }
 
     public static void authorizeScriptDataRead(Library library, String property) throws ParserException {
+        DetachedLibraryRegistration.authorizeLinkedRead(library, property);
         var offline = OfflineLibraryActivation.callbackSession();
         if (offline != null && offline.bulk() != null) offline.bulk().authorizeRead(library, property);
     }
@@ -357,6 +390,12 @@ public final class NativeExecution {
 
     private static void completeScriptDataWrite(String type, String namespace, String property, Library library,
                                                 Object value, Supplier<CompletableFuture<?>> start) throws ParserException {
+        var setup = ConnectedNamespaceSetup.callback();
+        if (setup != null) {
+            setup.write(library, property, value, start);
+            return;
+        }
+        if (DetachedLibraryRegistration.completeLinkedWrite(library, property, value, start)) return;
         if (OfflineReviewedMacro.captureWrite(library, property, value, start)) return;
         var offline = OfflineLibraryActivation.callbackSession();
         if (offline != null) {

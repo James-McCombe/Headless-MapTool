@@ -347,6 +347,14 @@
 +      net.rptools.maptool.isolatedhost.IsolatedHost.hostDataImported(msg);
      } catch (ExecutionException | InterruptedException e) {
        MapTool.showError("data.error.receivingUpdate", e);
+@@ -460,6 +467,7 @@
+   private void handle(UpdateDataNamespaceMsg msg) {
+     try {
+       var dataStore = new DataStoreManager().getDefaultDataStoreForRemoteUpdate();
+       new GameDataImporter(dataStore).importData(msg.getData());
++      net.rptools.maptool.isolatedhost.IsolatedHost.hostNamespaceImported(msg);
+     } catch (ExecutionException | InterruptedException e) {
+       MapTool.showError("data.error.receivingUpdate", e);
 --- a/src/main/java/net/rptools/maptool/server/MapToolServer.java
 +++ b/src/main/java/net/rptools/maptool/server/MapToolServer.java
 @@ -225,6 +225,7 @@

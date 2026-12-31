@@ -11,6 +11,10 @@ try
 {
     using var plan = JsonDocument.Parse(File.ReadAllText(args.Single()));
     var configuration = plan.RootElement;
+    bool namespaceSetup = configuration.TryGetProperty("namespaceSetup", out var setup) && setup.GetBoolean();
+    bool firstWrite = configuration.TryGetProperty("firstWrite", out var first) && first.GetBoolean();
+    bool imageDictionary = configuration.TryGetProperty("imageDictionary", out var image) && image.GetBoolean();
+    int expectedWrites = imageDictionary ? 4 : firstWrite ? 3 : namespaceSetup ? 2 : 0;
     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(285));
     var token = deadline.Token;
     var hostInfo = Launch(configuration.GetProperty("host"));
@@ -75,13 +79,15 @@ try
                 && !state.GetProperty("executionReady").GetBoolean()
                 && !state.GetProperty("synchronizing").GetBoolean(), "passive runtime readiness");
             var maps = await Request(adapter, "list_maps", null, token);
-            Require(maps.GetArrayLength() == 4, "expected map inventory");
+            Require(maps.GetArrayLength() == (namespaceSetup ? 1 : 4), "expected map inventory");
             var advertised = await Request(adapter, "list_add_on_libraries", null, token);
             var item = advertised.GetProperty("libraries").EnumerateArray().Single();
             Require(item.GetProperty("namespace").GetString() == Namespace
                 && item.GetProperty("version").GetString() == "0.16.1"
                 && item.GetProperty("assetKey").GetString() == Asset, "exact advertisement");
 
+            if (!namespaceSetup)
+            {
             phase = "negative policy";
             var wrong = await adapter.RequestAsync("get_add_on_archive", new { @namespace = Namespace, assetKey = new string('0', 32) }, token);
             Require(!wrong.GetProperty("success").GetBoolean(), "wrong asset rejected");
@@ -93,6 +99,7 @@ try
             catch (InvalidOperationException error) when (error.Message == "Native mutation requests require the trusted authorization bridge.")
             {
                 Console.WriteLine("""{"event":"negative-policy","wrongAssetRejected":true,"mutationBlockedByHost":true}""");
+            }
             }
 
             phase = "authoritative snapshot comparison";
@@ -125,7 +132,26 @@ try
             var javaPid = proof.GetProperty("pid").GetInt32();
             await TcpState(host.Id, javaPid, port, true, true, token);
             Console.WriteLine(JsonSerializer.Serialize(new { @event = "asset-verified", hostPid = host.Id, javaPid,
-                port, received = transfer.GetProperty("receivedBytes").GetInt64(), mapCount = 4, proof }));
+                port, received = transfer.GetProperty("receivedBytes").GetInt64(), mapCount = maps.GetArrayLength(), proof }));
+            if (namespaceSetup)
+            {
+                Require(proof.GetProperty("libraryRegistered").GetBoolean()
+                    && proof.GetProperty("namespaceCommandCompleted").GetBoolean()
+                    && proof.GetProperty("markerCommandCompleted").GetBoolean()
+                    && proof.GetProperty("javascriptContextCreated").GetBoolean() == firstWrite
+                    && proof.GetProperty("unrelatedStateUnchanged").GetBoolean(), "sender setup boundary");
+                phase = "native host namespace application";
+                using var observation = CancellationTokenSource.CreateLinkedTokenSource(token);
+                observation.CancelAfter(TimeSpan.FromSeconds(15));
+                if (firstWrite) Require(proof.GetProperty("onFirstInitEntered").GetBoolean()
+                    && proof.GetProperty("firstWriteCompleted").GetBoolean()
+                    && proof.GetProperty("resolverRestored").GetBoolean(), "first native callback evidence");
+                for (int step = 1; step <= expectedWrites; step++)
+                {
+                    await AwaitReport(report, "setupReceived", host, observation.Token, step);
+                    await AwaitReport(report, "setupApplied", host, observation.Token, step);
+                }
+            }
 
             phase = "native disconnect";
             using var disconnectDeadline = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -140,9 +166,24 @@ try
         await host.StandardInput.WriteLineAsync("stop");
         await host.StandardInput.FlushAsync(token);
         var final = await AwaitReport(report, "shutdown", host, token);
-        Require(final.GetProperty("campaignUnchanged").GetBoolean() && final.GetProperty("datastoreUnchanged").GetBoolean()
+        Require(final.GetProperty("campaignUnchanged").GetBoolean()
             && final.GetProperty("assetRequests").GetInt32() == 1
-            && final.GetProperty("acceptedWrites").GetInt32() == 0, "authoritative preservation");
+            && final.GetProperty("acceptedWrites").GetInt32() == expectedWrites, "authoritative preservation");
+        if (namespaceSetup)
+            Require(final.GetProperty("namespaceReadback").GetString() == Namespace
+                && final.GetProperty("markerName").GetString() == "internal:needsInit"
+                && final.GetProperty("markerType").GetString() == "BOOLEAN"
+                && final.GetProperty("markerValue").GetBoolean()
+                && final.GetProperty("appliedWrites").GetInt32() == expectedWrites
+                && final.GetProperty("unrelatedDatastoreUnchanged").GetBoolean(), "independent host readback");
+        else Require(final.GetProperty("datastoreUnchanged").GetBoolean(), "authoritative datastore preservation");
+        if (firstWrite) Require(final.GetProperty("frameworkProperty").GetString() == "gameSystem"
+            && final.GetProperty("frameworkType").GetString() == "STRING"
+            && final.GetProperty("frameworkValue").GetString() == "pf2e", "host framework property readback");
+        if (imageDictionary) Require(proof.GetProperty("imageDictionaryType").GetString() == "JSON_OBJECT"
+            && final.GetProperty("imageDictionaryType").GetString() == "JSON_OBJECT"
+            && JsonElement.DeepEquals(proof.GetProperty("imageDictionary"), final.GetProperty("imageDictionary")),
+            "sender and host image dictionary comparison");
         await host.WaitForExitAsync(token);
         Require(host.ExitCode == 0, "host JVM exit");
         await TcpState(host.Id, 0, port, false, false, token);
@@ -210,7 +251,7 @@ static async Task<JsonElement> Request(NativeAdapterProcess adapter, string oper
     return reply.GetProperty("result");
 }
 
-static async Task<JsonElement> AwaitReport(string path, string name, Process host, CancellationToken token)
+static async Task<JsonElement> AwaitReport(string path, string name, Process host, CancellationToken token, int? step = null)
 {
     while (true)
     {
@@ -224,7 +265,9 @@ static async Task<JsonElement> AwaitReport(string path, string name, Process hos
                 try
                 {
                     using var doc = JsonDocument.Parse(line);
-                    if (doc.RootElement.GetProperty("type").GetString() == name) return doc.RootElement.Clone();
+                    if (doc.RootElement.GetProperty("type").GetString() == name &&
+                        (step is null || doc.RootElement.GetProperty("step").GetInt32() == step))
+                        return doc.RootElement.Clone();
                 }
                 catch (JsonException) { /* Observe a record written concurrently on the next pass. */ }
             }

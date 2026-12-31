@@ -6,10 +6,15 @@ import java.awt.EventQueue;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import javax.swing.Timer;
 import net.rptools.lib.MD5Key;
+import net.rptools.maptool.client.MapTool;
+import net.rptools.maptool.client.MapToolClient;
 import net.rptools.maptool.model.Asset;
+import net.rptools.maptool.model.Campaign;
+import net.rptools.maptool.model.library.LibraryManager;
 import net.rptools.maptool.model.library.addon.AddOnLibrary;
 import net.rptools.maptool.model.library.addon.AddOnLibraryImporter;
 import net.rptools.maptool.server.proto.*;
@@ -32,6 +37,9 @@ final class NativeLibraryAssets {
     private static final class Transfer {
         final NativeAddOns.Reference reference;
         final NativeConnectedFixtureClient connectedFixture;
+        final MapToolClient owner;
+        final Campaign campaign;
+        final long generation;
         final Timer timer;
         AssetConsumer consumer;
         Path directory;
@@ -40,12 +48,17 @@ final class NativeLibraryAssets {
         String state = "requested";
         String reason = "";
         NativeLibraryArchive archive;
+        String archiveSha256;
         AddOnLibrary library;
         Map<MD5Key, Asset> assets;
+        ConnectedNamespaceSetup namespaceSetup;
 
         Transfer(NativeAddOns.Reference reference) {
             this.reference = reference;
-            connectedFixture = net.rptools.maptool.client.MapTool.getClient() instanceof NativeConnectedFixtureClient fixture
+            owner = MapTool.getClient();
+            campaign = owner == null ? null : owner.getCampaign();
+            generation = StageOne.campaignGeneration();
+            connectedFixture = owner instanceof NativeConnectedFixtureClient fixture
                     ? fixture : null;
             timer = new Timer(TIMEOUT_MS, ignored -> fail(this, "timeout"));
             timer.setRepeats(false);
@@ -136,6 +149,62 @@ final class NativeLibraryAssets {
         return transfer.library;
     }
 
+    /** Entry point for the owned connected qualification, outside the passive IPC allowlist. */
+    static CompletableFuture<ConnectedNamespaceSetup.Result> setupNamespace(JsonObject parameters,
+            String campaignId, String expectedArchiveSha256) {
+        return setupNamespace(parameters, campaignId, expectedArchiveSha256, null);
+    }
+
+    static CompletableFuture<ConnectedNamespaceSetup.Result> setupNamespace(JsonObject parameters,
+            String campaignId, String expectedArchiveSha256, ConnectedNamespaceSetup.FirstWrite firstWrite) {
+        if (!EventQueue.isDispatchThread()) throw new IllegalStateException("Namespace setup must run on EDT");
+        var library = prepared(parameters);
+        var reference = resolve(parameters);
+        var transfer = transfers.get(reference.assetKey().toLowerCase(Locale.ROOT));
+        requireSetupOwner(transfer, library, campaignId);
+        if (transfer.namespaceSetup != null) throw new IllegalStateException("Namespace setup already attempted");
+        if (expectedArchiveSha256 == null || !expectedArchiveSha256.equalsIgnoreCase(transfer.archiveSha256))
+            throw new IllegalArgumentException("Prepared archive digest differs");
+        var manager = new LibraryManager();
+        if (manager.addOnLibraryExists(reference.namespace()))
+            throw new IllegalStateException("Library is already registered");
+        var setup = new ConnectedNamespaceSetup(library, reference.namespace(),
+                () -> requireSetupOwner(transfer, library, campaignId), firstWrite);
+        transfer.namespaceSetup = setup;
+        return setup.start(manager);
+    }
+
+    static boolean verifyNamespaceRegistration(AddOnLibrary library) {
+        return transfers.values().stream().anyMatch(transfer -> transfer.library == library
+                && transfer.namespaceSetup != null && transfer.namespaceSetup.verifyRegistration());
+    }
+
+    static boolean isNamespaceSetupSheetPhase(AddOnLibrary library) {
+        return transfers.values().stream().anyMatch(transfer -> transfer.library == library
+                && transfer.namespaceSetup != null && transfer.namespaceSetup.isSheetPhase());
+    }
+
+    static ConnectedNamespaceSetup namespaceSetup(AddOnLibrary library) {
+        return transfers.values().stream().filter(transfer -> transfer.library == library)
+                .map(transfer -> transfer.namespaceSetup).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    private static void requireSetupOwner(Transfer transfer, AddOnLibrary library, String campaignId) {
+        if (!EventQueue.isDispatchThread() || closed || transfer.library != library || transfer.owner == null
+                || transfer.owner != MapTool.getClient() || MapTool.isHostingServer()
+                || transfer.campaign == null || transfer.owner.getCampaign() != transfer.campaign
+                || !transfer.campaign.getId().toString().equals(campaignId)
+                || transfer.generation == 0 || transfer.generation != StageOne.campaignGeneration()
+                || !StageOne.passiveRuntimeReady() || StageOne.failure.get() != null
+                || StageOne.stopping.getCount() == 0 || NativeEvents.synchronizing()
+                || !"ready".equals(NativeGameData.status()) || !transfer.owner.getPlayer().isGM()
+                || transfer.owner.getState() != MapToolClient.State.Connected
+                || !transfer.owner.getConnection().isAlive()
+                || !"client".equals(System.getProperty("isolated.mode")))
+            throw new IllegalStateException("Connected namespace setup ownership unavailable");
+        validateReference(transfer, NativeAddOns.resolve(transfer.reference.namespace(), transfer.reference.assetKey()));
+    }
+
     static byte[] verifiedArchive(JsonObject parameters) {
         var library = prepared(parameters);
         return transfers.get(library.getAssetKey().toString().toLowerCase(Locale.ROOT))
@@ -200,6 +269,7 @@ final class NativeLibraryAssets {
         verificationWorker = Thread.ofVirtual().start(() -> {
             NativeLibraryArchive archive = null;
             AddOnLibrary library = null;
+            String archiveSha256 = null;
             var assets = new java.util.concurrent.ConcurrentHashMap<MD5Key, Asset>();
             try {
                 if (Files.size(file) == transfer.size) {
@@ -213,26 +283,31 @@ final class NativeLibraryAssets {
                             || !library.getNamespace().join().equals(transfer.reference.namespace())
                             || !library.getVersion().join().equals(transfer.reference.version()))
                         library = null;
+                    if (library != null)
+                        archiveSha256 = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(assets.get(library.getAssetKey()).getData()));
                 }
-            } catch (IOException | RuntimeException ignored) {
+            } catch (IOException | java.security.NoSuchAlgorithmException | RuntimeException ignored) {
                 // Return a bounded error without leaking paths or source text.
             } finally {
                 cleanup(transfer);
             }
             var verified = archive;
             var imported = library;
+            var verifiedSha256 = archiveSha256;
             EventQueue.invokeLater(() -> {
                 verifying = false;
                 if (active != transfer || closed) {
                     assets.clear();
                     return;
                 }
-                if (verified == null || imported == null) {
+                if (verified == null || imported == null || verifiedSha256 == null) {
                     assets.clear();
                     fail(transfer, "asset or archive verification failed");
                     return;
                 }
                 transfer.archive = verified;
+                transfer.archiveSha256 = verifiedSha256;
                 transfer.library = imported;
                 transfer.assets = assets;
                 transfer.state = "ready";
@@ -265,7 +340,9 @@ final class NativeLibraryAssets {
     }
 
     private static void invalidate(Transfer transfer, String state) {
+        if (transfer.namespaceSetup != null) transfer.namespaceSetup.dispose();
         transfer.archive = null;
+        transfer.archiveSha256 = null;
         transfer.library = null;
         if (transfer.assets != null) transfer.assets.clear();
         transfer.assets = null;
@@ -301,6 +378,13 @@ final class NativeLibraryAssets {
                     invalidate(transfer, "expired");
                 }
             }
+        }
+    }
+
+    static void campaignChanged() {
+        for (var transfer : transfers.values()) {
+            if (transfer.namespaceSetup != null && transfer.generation != StageOne.campaignGeneration())
+                transfer.namespaceSetup.dispose();
         }
     }
 

@@ -290,6 +290,15 @@ public final class StageOneTests {
             rejects(() -> NativeAdapter.execute(client, "list_macros", invalid));
             check(baseline.equals(campaign.toDto()), "campaign preserved");
             check(selection.equals(NativeAdapter.selection.state()), "selection preserved");
+            var functions = new JsonObject();
+            functions.addProperty("kind", "native");
+            var names = gson.toJsonTree(NativeAdapter.execute(client, "list_functions", functions))
+                    .getAsJsonObject().getAsJsonArray("functions");
+            functions.addProperty("name", "getLibProperty");
+            check(names.contains(gson.toJsonTree(NativeAdapter.execute(client, "inspect_function", functions))),
+                    "native callable round-trip");
+            functions.addProperty("name", "fixture.missing");
+            rejects(() -> NativeAdapter.execute(client, "inspect_function", functions));
             var inspect = new com.google.gson.JsonObject();
             inspect.addProperty("category", "token");
             inspect.addProperty("mapId", zone.getId().toString());

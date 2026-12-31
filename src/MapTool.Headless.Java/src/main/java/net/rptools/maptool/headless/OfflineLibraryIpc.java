@@ -52,12 +52,22 @@ final class OfflineLibraryIpc implements AutoCloseable {
         private final byte[] approval;
         private final byte[] macroApproval;
 
+        Path source() { return source; }
+
+        OfflineLibraryPreparation.Identity identity() { return identity; }
+
         private Authorization(Path source, OfflineLibraryPreparation.Identity identity, byte[] approval, byte[] macroApproval) {
             this.source = source;
             this.identity = identity;
             this.approval = approval;
             this.macroApproval = macroApproval;
         }
+    }
+
+    static Authorization authorizeApplication(String[] args, Map<String, String> env) {
+        if (env.containsKey(APPROVAL_ENV))
+            throw new IllegalArgumentException("Application mode permits passive library preparation only");
+        return authorize(args, env);
     }
 
     static Authorization authorize(String[] args, Map<String, String> env) {
@@ -333,7 +343,7 @@ final class OfflineLibraryIpc implements AutoCloseable {
         return response;
     }
 
-    private static Map<String, Object> summary(OfflineLibraryPreparation.Prepared prepared) {
+    static Map<String, Object> summary(OfflineLibraryPreparation.Prepared prepared) {
         var identity = prepared.identity();
         var name = prepared.library().getName().join().codePoints().limit(256).toArray();
         return Map.ofEntries(Map.entry("state", prepared.state()), Map.entry("prepared", true),

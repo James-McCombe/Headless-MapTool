@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package net.rptools.maptool.headless;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import com.google.gson.*;
 import java.awt.EventQueue;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.rptools.clientserver.ConnectionFactory;
 import net.rptools.clientserver.simple.connection.Connection;
 import net.rptools.maptool.client.*;
@@ -30,11 +33,23 @@ public final class NativeAdapter {
         int exit = 1;
         try {
             var env = System.getenv();
-            boolean offline = Configuration.offlineRequested(args, env);
+            boolean application = args.length >= 2 && "--mode".equals(args[0]) && "application".equals(args[1]);
+            boolean offline = !application && Configuration.offlineRequested(args, env);
             if (!offline && (env.containsKey(OfflineReviewedMacro.APPROVAL_ENV)
                     || env.containsKey(OfflineReviewedMacro.INVENTORY_APPROVAL_ENV)))
                 throw new IllegalArgumentException("Offline macro approval requires offline mode");
-            if (offline) {
+            if (application) {
+                Configuration.requireNoConnectionSettings(env);
+                requireIsolatedLauncher();
+                boolean blankCampaign = args.length >= 4 && "--startup".equals(args[2])
+                        && "blank-campaign".equals(args[3]);
+                if (blankCampaign) {
+                    var applicationArgs = Arrays.copyOfRange(args, 2, args.length);
+                    System.arraycopy(args, 0, applicationArgs, 0, 2);
+                    args = applicationArgs;
+                }
+                exit = runApplication(OfflineLibraryIpc.authorizeApplication(args, env), blankCampaign);
+            } else if (offline) {
                 requireIsolatedLauncher();
                 exit = runOffline(OfflineLibraryIpc.authorize(args, env));
             } else {
@@ -128,6 +143,279 @@ public final class NativeAdapter {
     private record OfflineLine(String value) {}
 
     private record OfflineRequest(String id, String operation, JsonObject parameters) {}
+
+    private static int runApplication(OfflineLibraryIpc.Authorization authorization, boolean blankCampaign)
+            throws Exception {
+        var data = OfflineBootstrap.requireEmptyDataDirectory();
+        try (var logging = NativeApplication.initialize();
+             var input = blankCampaign ? null : new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+            int windows = Window.getWindows().length;
+            if (windows != 0 || MapTool.getFrame() != null || MapTool.getClient() != null || MapTool.getServer() != null)
+                throw new IllegalStateException("Application mode requires a windowless runtime without a session");
+            Map<String, Object> status = Map.of("mode", "application", "state", "ApplicationReady", "connected", false,
+                    "executionReady", false, "windows", windows, "mapToolVersion", MapTool.getVersion());
+            var personal = blankCampaign ? new BlankPersonalSession() : null;
+            try (var libraries = new CampaignLibraryIpc(data, authorization)) {
+                if (blankCampaign) {
+                    var lines = new LinkedBlockingQueue<OfflineLine>(64);
+                    Thread.ofPlatform().daemon().name("application-input").start(() -> readOffline(lines));
+                    var installed = startBlankCampaign(data, libraries, status, lines, personal);
+                    if (installed == null) {
+                        event("application_startup", blankStartupStatus(status, "Cancelled"));
+                    } else {
+                        serveApplication(() -> lines.take().value(), data, libraries, installed, personal);
+                    }
+                } else {
+                    serveApplication(input::readLine, data, libraries, status, null);
+                }
+                return 0;
+            } finally {
+                // The library drain can still need the campaign and local player. Release them last.
+                EventQueue.invokeAndWait(() -> {
+                    try {
+                        if (personal != null) personal.close();
+                    } finally {
+                        if (MapTool.getCampaign() != null) MapTool.setCampaign(null, null);
+                    }
+                });
+            }
+        }
+    }
+
+    private static Map<String, Object> startBlankCampaign(Path data, CampaignLibraryIpc libraries,
+            Map<String, Object> status, BlockingQueue<OfflineLine> lines, BlankPersonalSession personal) throws Exception {
+        event("application_startup", blankStartupStatus(status, "Pending"));
+        var creating = blankStartupStatus(status, "Creating");
+        event("application_startup", creating);
+
+        // The owner can still read status or shut down while native preparation or the EDT is busy.
+        var stopping = new AtomicBoolean();
+        var completed = new OfflineLine(null); // Identity distinguishes this wakeup from control EOF.
+        var startup = new FutureTask<Map<String, Object>>(() -> {
+            var next = OfflineBootstrap.createCampaign(data);
+            var activation = blankStartupTurn(stopping, () -> {
+                libraries.invalidate();
+                var installed = BlankCampaignActivation.install(next);
+                if (!stopping.get()) personal.start(next, installed.zone());
+                return installed;
+            });
+            if (activation == null || stopping.get()) return null;
+
+            personal.awaitRoster();
+            blankStartupTurn(stopping, () -> {
+                activation.activate();
+                return null;
+            });
+            personal.awaitZone(false);
+            if (stopping.get()) return null;
+            activation.awaitImages(stopping::get);
+            blankStartupTurn(stopping, () -> {
+                activation.finish();
+                return null;
+            });
+            personal.awaitZone(true);
+            return blankStartupTurn(stopping, () -> {
+                personal.verifyLoaded(activation.zone());
+                return campaign(next);
+            });
+        }) {
+            @Override
+            protected void done() {
+                if (!stopping.get()) Uninterruptibles.putUninterruptibly(lines, completed);
+            }
+        };
+        Thread.ofPlatform().daemon().name("application-bootstrap").start(startup);
+        try {
+            while (true) {
+                var line = lines.take();
+                if (line == completed) {
+                    var summary = startup.get();
+                    event("campaign_initialized", summary);
+                    var installed = blankStartupStatus(status, "Installed");
+                    installed.put("mapLoadState", "Loaded");
+                    installed.put("personalSessionState", "Established");
+                    return installed;
+                }
+
+                var request = line.value() == null ? null : parseOffline(line.value());
+                if (line.value() == null || (request != null && request.operation().equals("shutdown"))) {
+                    stopping.set(true);
+                    if (request != null) acknowledgeApplicationShutdown(request.id());
+                    event("application_startup", blankStartupStatus(status, "Stopping"));
+                    return null;
+                }
+                if (request == null) continue;
+                if (request.operation().equals("get_status")) {
+                    send(Map.of("id", request.id(), "success", true, "result", creating));
+                } else {
+                    send(Map.of("id", request.id(), "success", false, "error",
+                            Map.of("code", "state_unavailable", "message", "Startup campaign is not installed")));
+                }
+            }
+        } catch (ExecutionException failure) {
+            var failed = blankStartupStatus(status, "Failed");
+            var cause = failure.getCause();
+            String failureCode = "campaign_preparation_failed";
+            if (cause instanceof ExecutionException && cause.getCause() instanceof BlankPersonalSession.StartupFailure sessionFailure) {
+                failureCode = sessionFailure.code;
+            } else if (cause instanceof BlankPersonalSession.StartupFailure sessionFailure) {
+                failureCode = sessionFailure.code;
+            } else if (cause instanceof BlankCampaignActivation.LoadFailure
+                    || (cause instanceof ExecutionException && cause.getCause() instanceof BlankCampaignActivation.LoadFailure)) {
+                failureCode = "map_load_failed";
+            } else if (cause instanceof ExecutionException) {
+                failureCode = "campaign_installation_failed";
+            }
+            failed.put("failureCode", failureCode);
+            event("application_startup", failed);
+            throw failure;
+        } catch (InterruptedException failure) {
+            var failed = blankStartupStatus(status, "Failed");
+            failed.put("failureCode", "startup_interrupted");
+            event("application_startup", failed);
+            throw failure;
+        } finally {
+            // A posted EDT turn cannot be cancelled by interrupting its waiter.
+            stopping.set(true);
+            personal.stopWaiting();
+            awaitBlankCampaignSettlement(startup);
+        }
+    }
+
+    private static <T> T blankStartupTurn(AtomicBoolean stopping, Callable<T> action) throws ExecutionException {
+        var turn = new FutureTask<>(() -> stopping.get() ? null : action.call());
+        EventQueue.invokeLater(turn);
+        return Uninterruptibles.getUninterruptibly(turn);
+    }
+
+    private static void awaitBlankCampaignSettlement(FutureTask<?> startup) {
+        try {
+            Uninterruptibles.getUninterruptibly(startup);
+        } catch (ExecutionException failure) {
+            // The completion path reports failure. This wait only protects resource ownership.
+            var cause = failure.getCause();
+            if (cause instanceof ExecutionException installation) cause = installation.getCause();
+            if (cause instanceof BlankPersonalSession.StartupFailure sessionFailure) {
+                System.err.println("Native personal session startup failed: " + sessionFailure.code);
+                cause = sessionFailure.getCause();
+            }
+            System.err.println("Native blank campaign startup failed: " + cause.getClass().getSimpleName());
+        }
+    }
+
+    private static Map<String, Object> blankStartupStatus(Map<String, Object> services, String campaignState) {
+        var status = new LinkedHashMap<>(services);
+        status.put("startupProfile", "blank-campaign");
+        status.put("campaignState", campaignState);
+        return status;
+    }
+
+    private static void serveApplication(Callable<String> readLine, Path data, CampaignLibraryIpc libraries,
+            Map<String, Object> status, BlankPersonalSession personal) throws Exception {
+        event("ready", status);
+        for (String line; (line = readLine.call()) != null;) {
+            var request = parseOffline(line);
+            if (request == null) continue;
+            if ("shutdown".equals(request.operation())) {
+                acknowledgeApplicationShutdown(request.id());
+                break;
+            }
+            if ("get_status".equals(request.operation())) {
+                send(Map.of("id", request.id(), "success", true, "result", status));
+            } else {
+                respondApplication(request, data, libraries, status, personal);
+            }
+        }
+    }
+
+    private static void acknowledgeApplicationShutdown(String id) {
+        send(Map.of("id", id, "success", true, "result", Map.of("accepted", true)));
+    }
+
+    private static void respondApplication(OfflineRequest request, java.nio.file.Path data,
+                                           CampaignLibraryIpc libraries, Map<String, Object> status,
+                                           BlankPersonalSession personal) throws Exception {
+        String id = request.id();
+        if ("create_campaign".equals(request.operation())) {
+            var parameters = request.parameters();
+            var expected = parameters.get("expectedCampaignId");
+            if (parameters.size() > (expected == null ? 0 : 1)
+                    || (expected != null && (!expected.isJsonPrimitive()
+                    || !expected.getAsJsonPrimitive().isString()))) {
+                send(offlineInvalidRequest(id));
+                return;
+            }
+            var current = MapTool.getCampaign();
+            if (current == null ? expected != null
+                    : expected == null || !current.getId().toString().equals(expected.getAsString())) {
+                send(Map.of("id", id, "success", false, "error", Map.of(
+                        "code", "state_unavailable", "message", "Active campaign identity does not match")));
+                return;
+            }
+            // Resource preparation can block on the image loader. Publish only the complete model on the EDT.
+            final Campaign next;
+            try {
+                next = OfflineBootstrap.createCampaign(data);
+            } catch (IOException | IllegalArgumentException failure) {
+                send(Map.of("id", id, "success", false, "error", Map.of(
+                        "code", "campaign_preparation_failed", "message", "Default campaign preparation failed")));
+                return;
+            }
+            EventQueue.invokeAndWait(() -> {
+                boolean replacing = MapTool.getCampaign() != null;
+                if (libraries.registrationBusy()) {
+                    send(Map.of("id", id, "success", false, "error", Map.of(
+                            "code", "registration_in_progress", "message", "Native registration has not settled")));
+                    return;
+                }
+                libraries.invalidate();
+                if (personal != null && MapTool.isPersonalServer()) {
+                    personal.close();
+                    status.put("personalSessionState", "Ended");
+                    status.remove("mapLoadState");
+                }
+                MapTool.setCampaign(next, null);
+                var result = campaign(next);
+                event(replacing ? "campaign_changed" : "campaign_initialized", result);
+                send(Map.of("id", id, "success", true, "result", result));
+            });
+            return;
+        }
+        EventQueue.invokeAndWait(() -> {
+            var campaign = MapTool.getCampaign();
+            Object result = null;
+            try {
+                if (CampaignLibraryIpc.handles(request.operation())) {
+                    libraries.respond(id, request.operation(), request.parameters(), NativeAdapter::send);
+                    return;
+                }
+                if (campaign != null) {
+                    result = switch (request.operation()) {
+                        case "get_campaign_info" -> campaign(campaign);
+                        case "list_maps" -> listMaps(campaign);
+                        case "list_tokens" -> listTokens(campaign, request.parameters());
+                        case "get_current_map" -> selection.state();
+                        case "list_macros", "inspect_macro", "list_functions", "inspect_function" -> {
+                            if (libraries.registrationBusy()) yield null;
+                            yield NativeMacroDiscovery.execute(request.operation(), campaign, selection.state(), request.parameters());
+                        }
+                        default -> null;
+                    };
+                }
+            } catch (RuntimeException invalid) {
+                send(offlineInvalidRequest(id));
+                return;
+            }
+            if (result == null) {
+                send(Map.of("id", id, "success", false, "error", Map.of(
+                        "code", "unsupported_operation", "message", "Operation unavailable in current application state")));
+            } else {
+                var response = Map.of("id", id, "success", true, "result", result);
+                if ("list_tokens".equals(request.operation())) sendObserverStatus(response);
+                else send(response);
+            }
+        });
+    }
 
     private static int runOffline(OfflineLibraryIpc.Authorization authorization) throws Exception {
         var data = OfflineBootstrap.requireEmptyDataDirectory();
@@ -245,6 +533,9 @@ public final class NativeAdapter {
                 case "get_campaign_info" -> campaign(campaign);
                 case "list_maps" -> listMaps(campaign);
                 case "list_tokens" -> listTokens(campaign, request.parameters());
+                case "list_macros", "inspect_macro", "list_functions", "inspect_function" ->
+                        NativeMacroDiscovery.execute(operation, campaign,
+                                Map.of("mapId", "", "tokenIds", List.of()), request.parameters());
                 default -> null;
             };
             if (result == null) {
@@ -265,10 +556,12 @@ public final class NativeAdapter {
     static int run(Configuration config) throws Exception {
         requireIsolatedLauncher();
         config.requireMutationMode();
-        var player = new LocalPlayer(config.username(), System.getenv("MAPTOOL_GM_PASSWORD"));
-        var connection = ConnectionFactory.getInstance().createConnection(player.getName(),
-                new RemoteServerConfig.Socket(config.host(), config.port()));
-        return run(config, player, connection);
+        try (var logging = NativeApplication.initialize()) {
+            var player = new LocalPlayer(config.username(), System.getenv("MAPTOOL_GM_PASSWORD"));
+            var connection = ConnectionFactory.getInstance().createConnection(player.getName(),
+                    new RemoteServerConfig.Socket(config.host(), config.port()));
+            return run(config, player, connection);
+        }
     }
 
     private static void requireIsolatedLauncher() {
@@ -505,13 +798,9 @@ public final class NativeAdapter {
                 "cancel_movement_path", "shutdown").contains(operation))
             throw new IllegalStateException("Map reconciliation pending");
         return switch (operation) {
-            case "list_macros" -> {
+            case "list_macros", "inspect_macro", "list_functions", "inspect_function" -> {
                 if (!client.getPlayer().isGM()) throw new IllegalStateException("GM session required");
-                yield NativeMacros.list(client.getCampaign(), selection.state(), parameters);
-            }
-            case "inspect_macro" -> {
-                if (!client.getPlayer().isGM()) throw new IllegalStateException("GM session required");
-                yield NativeMacros.inspect(client.getCampaign(), selection.state(), parameters);
+                yield NativeMacroDiscovery.execute(operation, client.getCampaign(), selection.state(), parameters);
             }
             case "list_add_on_libraries" -> {
                 if (!client.getPlayer().isGM()) throw new IllegalStateException("GM session required");

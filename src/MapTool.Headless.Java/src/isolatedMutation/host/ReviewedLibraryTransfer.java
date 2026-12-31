@@ -97,8 +97,32 @@ record ReviewedLibraryTransfer(Campaign campaign, DataStoreDto data, AddOnLibrar
         verifyUnregistered();
     }
 
+    ReviewedLibraryTransfer freshNamespaceBaseline() {
+        return new ReviewedLibraryTransfer(net.rptools.maptool.headless.VanillaFixture.createCampaign(),
+                net.rptools.maptool.headless.DatastoreFixture.data(false), advertisement, archive);
+    }
+
     static boolean isExactAssetRequest(byte[] bytes, Message message) {
         return REQUEST.equals(message) && Arrays.equals(REQUEST.toByteArray(), bytes);
+    }
+
+    void verifyImageReferences(com.google.gson.JsonObject observed) throws IOException {
+        var seen = new java.util.HashSet<String>();
+        try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                String path = entry.getName();
+                if (!path.endsWith(".png")) continue;
+                verify(path.startsWith("library/public/"), "Non-public image in reviewed archive");
+                String file = path.substring(path.lastIndexOf('/') + 1);
+                String key = file.substring(0, file.indexOf('.'));
+                verify(seen.add(key), "Ambiguous archive image key");
+                var uri = observed.get(key);
+                verify(uri != null && uri.isJsonPrimitive() && uri.getAsJsonPrimitive().isString()
+                        && ("lib://" + NS + "/" + path.substring("library/public/".length())).equals(uri.getAsString()),
+                        "Image dictionary does not match reviewed archive references");
+            }
+        }
+        verify(seen.size() == 83 && observed.size() == seen.size(), "Unexpected image dictionary size");
     }
 
     void record(JsonObject event, CampaignDto hosted, DataStoreDto hostedData, int assetRequests) throws Exception {
