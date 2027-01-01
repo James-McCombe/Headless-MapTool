@@ -7,6 +7,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
+import net.rptools.maptool.client.MapTool;
 import net.rptools.maptool.client.MapToolClient;
 import net.rptools.maptool.model.Campaign;
 import net.rptools.maptool.model.GUID;
@@ -19,7 +20,10 @@ final class NativeMutationRefresh {
     private static final int MAX_TIMEOUT_MS = 15_000;
     private static final long DRAIN_NS = TimeUnit.MILLISECONDS.toNanos(MAX_TIMEOUT_MS);
 
-    record Snapshot(ZoneDto zone, boolean activityCursorReset) {
+    record Snapshot(ZoneDto zone, boolean activityCursorReset, boolean orderedAfterWrites) {
+        Snapshot(ZoneDto zone, boolean activityCursorReset) {
+            this(zone, activityCursorReset, false);
+        }
         @Override public String toString() { return "Native map refresh snapshot"; }
     }
 
@@ -76,12 +80,28 @@ final class NativeMutationRefresh {
 
     static CompletableFuture<Snapshot> request(MapToolClient client, GUID mapId, int timeoutMillis,
                                                 BooleanSupplier healthy) {
+        return request(client, mapId, timeoutMillis, healthy, false);
+    }
+
+    static CompletableFuture<Snapshot> requestOwnedPersonal(MapToolClient client, GUID mapId,
+                                                            int timeoutMillis, BooleanSupplier healthy) {
+        requireModelThread();
+        var server = MapTool.getServer();
+        if (!NativeContext.headless() || client != MapTool.getClient()
+                || server == null || !server.isPersonalServer())
+            throw new IllegalStateException("Ordered refresh requires the owned personal server");
+        return request(client, mapId, timeoutMillis,
+                () -> healthy.getAsBoolean() && client == MapTool.getClient() && server == MapTool.getServer(), true);
+    }
+
+    private static CompletableFuture<Snapshot> request(MapToolClient client, GUID mapId, int timeoutMillis,
+                                                       BooleanSupplier healthy, boolean orderedAfterWrites) {
         requireModelThread();
         if (timeoutMillis <= 0 || timeoutMillis > MAX_TIMEOUT_MS)
             throw new IllegalArgumentException("Invalid native refresh deadline");
         if (NativeEvents.synchronizing()) throw new IllegalStateException("Map reconciliation pending");
         var scope = scope(client, mapId, healthy);
-        var pending = new Pending(client, mapId, scope, healthy, timeoutMillis);
+        var pending = new Pending(client, mapId, scope, healthy, timeoutMillis, orderedAfterWrites);
         NativeEvents.startMutationRefresh(pending);
         return pending.result;
     }
@@ -101,15 +121,18 @@ final class NativeMutationRefresh {
         final CompletableFuture<Snapshot> result = new CompletableFuture<>();
         final AtomicLong latestCandidate = new AtomicLong();
         final long deadline;
+        final boolean orderedAfterWrites;
         long sentAfter;
         boolean activityCursorReset;
         private String invalidReason;
 
-        Pending(MapToolClient client, GUID mapId, Scope scope, BooleanSupplier healthy, int timeoutMillis) {
+        Pending(MapToolClient client, GUID mapId, Scope scope, BooleanSupplier healthy, int timeoutMillis,
+                boolean orderedAfterWrites) {
             this.client = client;
             this.mapId = mapId;
             this.scope = scope;
             this.healthy = healthy;
+            this.orderedAfterWrites = orderedAfterWrites;
             campaign = client.getCampaign();
             originalZone = campaign.getZone(mapId);
             deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
@@ -138,7 +161,7 @@ final class NativeMutationRefresh {
         void publish(ZoneDto raw) {
             if (System.nanoTime() - deadline >= 0) invalidate("Native map refresh timed out");
             publishFailure();
-            result.complete(new Snapshot(raw, activityCursorReset));
+            result.complete(new Snapshot(raw, activityCursorReset, orderedAfterWrites));
         }
 
         boolean poll() {

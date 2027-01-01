@@ -5134,17 +5134,49 @@
  import net.rptools.maptool.model.*;
  import net.rptools.maptool.model.Zone.VisionType;
  import net.rptools.maptool.model.drawing.Drawable;
-@@ -252,6 +253,9 @@
+@@ -252,7 +253,10 @@
     */
    public void updateTokenProperty(
        Token token, Token.Update update, TokenPropertyValueDto... parameters) {
 -    Zone zone = token.getZoneRenderer().getZone();
-+    Zone zone = NativeTokenDeltas.consoleTokenUpdateZone(client, token);
++    Zone zone = NativeTokenDeltas.nativeTokenUpdateZone(client, token, update, Arrays.asList(parameters));
 +    if (zone == null) {
 +      zone = token.getZoneRenderer().getZone();
 +    }
      GUID tokenGUID = token.getId();
      GUID zoneGUID = zone.getId();
+ 
+@@ -454,9 +458,13 @@
+   }
+ 
+   public void exposeFoW(GUID zoneGUID, Area area, Set<GUID> selectedToks) {
+-    // Expose locally right away.
+-    client.getCampaign().getZone(zoneGUID).exposeArea(area, selectedToks);
+-    var msg = ExposeFowMsg.newBuilder().setZoneGuid(zoneGUID.toString()).setArea(Mapper.map(area));
++    // An ordered personal route applies the same native decoded operand on both ends.
++    boolean ordered = net.rptools.maptool.headless.NativeContext.orderedMovementExposure(zoneGUID, selectedToks);
++    var wireArea = ordered ? Mapper.map(area) : null;
++    client.getCampaign().getZone(zoneGUID)
++        .exposeArea(ordered ? Mapper.map(wireArea) : area, selectedToks);
++    var msg = ExposeFowMsg.newBuilder().setZoneGuid(zoneGUID.toString())
++        .setArea(ordered ? wireArea : Mapper.map(area));
+     msg.addAllTokenGuid(selectedToks.stream().map(g -> g.toString()).collect(Collectors.toList()));
+     makeServerCall(Message.newBuilder().setExposeFowMsg(msg).build());
+   }
+@@ -595,6 +603,13 @@
+             .setArea(Mapper.map(meta.getExposedAreaHistory()));
+     if (tokenExposedAreaGUID != null) {
+       msg.setTokenGuid(StringValue.of(tokenExposedAreaGUID.toString()));
++    }
++    if (net.rptools.maptool.headless.NativeContext.orderedMovementExposureMetadata(
++        zoneGUID, tokenExposedAreaGUID)) {
++      // Use the receiver's native decoding without adding a second fog event or publication.
++      var localHistory = meta.getExposedAreaHistory();
++      localHistory.reset();
++      localHistory.add(Mapper.map(msg.getArea()));
+     }
+     makeServerCall(Message.newBuilder().setUpdateExposedAreaMetaMsg(msg).build());
+   }
 --- a/net/rptools/maptool/client/functions/DrawingSetterFunctions.java
 +++ b/net/rptools/maptool/client/functions/DrawingSetterFunctions.java
 @@ -52,9 +52,8 @@
@@ -5855,18 +5887,59 @@
        return MapTool.getFrame().getCommandPanel().isGlobalImpersonatingToken();
 --- a/net/rptools/maptool/client/ui/zone/FogUtil.java
 +++ b/net/rptools/maptool/client/ui/zone/FogUtil.java
-@@ -24,6 +24,7 @@
+@@ -24,10 +24,13 @@
  import java.util.Map;
  import java.util.Set;
  import java.util.function.Consumer;
 +import java.util.function.Function;
++import java.util.function.Supplier;
  import javax.annotation.Nonnull;
  import javax.annotation.Nullable;
  import net.rptools.lib.CodeTimer;
-@@ -232,13 +233,29 @@
+ import net.rptools.lib.GeometryUtil;
++import net.rptools.maptool.client.AppPreferences;
+ import net.rptools.maptool.client.AppUtil;
+ import net.rptools.maptool.client.MapTool;
+ import net.rptools.maptool.client.ui.zone.renderer.ZoneRenderer;
+@@ -184,10 +187,16 @@
+    * @param tokenSet the set of GUID of the tokens
+    * @param exposeCurrentOnly show only the current vision be exposed, or the last path too?
+    */
+-  @SuppressWarnings("unchecked")
+   public static void exposeVisibleArea(
+       final ZoneRenderer renderer, Set<GUID> tokenSet, boolean exposeCurrentOnly) {
+-    final Zone zone = renderer.getZone();
++    exposeVisibleArea(renderer.getZone(), tokenSet, exposeCurrentOnly, renderer::flush,
++        token -> renderer.getZoneView().getVisibleArea(token, renderer.getPlayerView()));
++  }
++
++  @SuppressWarnings("unchecked")
++  private static void exposeVisibleArea(
++      Zone zone, Set<GUID> tokenSet, boolean exposeCurrentOnly, Consumer<Token> flush,
++      Function<Token, Area> calculateSight) {
+ 
+     for (GUID tokenGUID : tokenSet) {
+       Token token = zone.getToken(tokenGUID);
+@@ -219,59 +228,100 @@
+           tokenClone.setX(zp.x);
+           tokenClone.setY(zp.y);
+ 
+-          renderer.flush(tokenClone);
++          flush.accept(tokenClone);
+           Area tokenVision =
+-              renderer.getZoneView().getVisibleArea(tokenClone, renderer.getPlayerView());
++              calculateSight.apply(tokenClone);
+           if (tokenVision != null) {
+             Set<GUID> filteredToks = new HashSet<GUID>();
+             filteredToks.add(tokenClone.getId());
+             MapTool.serverCommand().exposeFoW(zone.getId(), tokenVision, filteredToks);
+           }
+         }
+-        renderer.flush(token);
++        flush.accept(token);
        } else {
-         renderer.flush(token);
-         Area tokenVision = renderer.getZoneView().getVisibleArea(token, renderer.getPlayerView());
+-        renderer.flush(token);
+-        Area tokenVision = renderer.getZoneView().getVisibleArea(token, renderer.getPlayerView());
 -        if (tokenVision != null) {
 -          Set<GUID> filteredToks = new HashSet<GUID>();
 -          filteredToks.add(token.getId());
@@ -5874,6 +5947,8 @@
 -        }
 -      }
 -    }
++        flush.accept(token);
++        Area tokenVision = calculateSight.apply(token);
 +        sendCurrentExposure(zone, token.getId(), tokenVision);
 +      }
 +    }
@@ -5897,10 +5972,95 @@
 +  private static boolean canExposeSight(Token token) {
 +    return token != null && token.getHasSight()
 +        && (!token.isVisibleOnlyToOwner() || AppUtil.playerOwns(token));
++  }
++
++  /** The native automatic-reveal selection used by the initiating drag. */
++  public static Set<GUID> movementExposureTokens(
++      Zone zone, Set<GUID> selected, boolean personalServer) {
++    if (!zone.hasFog() || selected == null || selected.isEmpty()) return Set.of();
++
++    var player = MapTool.getPlayer();
++    boolean ownerReveal;
++    boolean hasOwnerReveal;
++    boolean noOwnerReveal;
++    if (personalServer) {
++      ownerReveal =
++          hasOwnerReveal = noOwnerReveal = AppPreferences.autoRevealVisionOnGMMovement.get();
++    } else {
++      var policy = MapTool.getServerPolicy();
++      ownerReveal = policy.isAutoRevealOnMovement();
++      hasOwnerReveal = player.isGM() && ownerReveal;
++      noOwnerReveal = player.isGM() && policy.getGmRevealsVisionForUnownedTokens();
++    }
++
++    Set<GUID> eligible = new HashSet<>();
++    for (GUID id : selected) {
++      Token token = zone.getToken(id);
++      if (token == null || !AppUtil.playerOwns(token)) continue;
++      if ((ownerReveal && token.isOwner(player.getName()))
++          || (hasOwnerReveal && token.hasOwners())
++          || (noOwnerReveal && !token.hasOwners())) {
++        eligible.add(id);
++      }
++    }
++    return eligible;
    }
  
    public static void exposeVisibleAreaAtWaypoint(
-@@ -288,8 +305,12 @@
+       final ZoneRenderer renderer, Set<GUID> tokenSet, ZonePoint zp) {
+-    final Zone zone = renderer.getZone();
+-
+-    for (GUID tokenGUID : tokenSet) {
+-      Token token = zone.getToken(tokenGUID);
+-      if (token == null) {
+-        continue;
+-      }
+-      if (!token.getHasSight()) {
+-        continue;
+-      }
+-      if (token.isVisibleOnlyToOwner() && !AppUtil.playerOwns(token)) {
+-        continue;
+-      }
+-
+-      ZonePoint zpStart = new ZonePoint(token.getX(), token.getY());
++    exposeVisibleAreaAtWaypoint(
++        renderer.getZone(), tokenSet, zp, renderer::flush,
++        token -> renderer.getZoneView().getVisibleArea(token, renderer.getPlayerView()));
++  }
++
++  /** Sample the live token at the native drag anchor, then restore its position. */
++  public static void exposeVisibleAreaAtWaypoint(
++      Zone zone, Set<GUID> tokenSet, ZonePoint zp, Consumer<Token> flush,
++      Function<Token, Area> calculateSight) {
++    for (GUID id : tokenSet) {
++      Token token = zone.getToken(id);
++      if (!canExposeSight(token)) continue;
++
++      ZonePoint start = new ZonePoint(token.getX(), token.getY());
+       token.setX(zp.x);
+       token.setY(zp.y);
+-      renderer.flush(token);
+-
+-      Area tokenVision = renderer.getZoneView().getVisibleArea(token, renderer.getPlayerView());
+-      if (tokenVision != null) {
+-        Set<GUID> filteredToks = new HashSet<GUID>();
+-        filteredToks.add(token.getId());
+-        MapTool.serverCommand().exposeFoW(zone.getId(), tokenVision, filteredToks);
+-      }
+-
+-      token.setX(zpStart.x);
+-      token.setY(zpStart.y);
+-      renderer.flush(token);
++      flush.accept(token);
++      sendCurrentExposure(zone, token.getId(), calculateSight.apply(token));
++
++      token.setX(start.x);
++      token.setY(start.y);
++      flush.accept(token);
+     }
+   }
+ 
+@@ -288,8 +338,12 @@
     * @param renderer the ZoneRenderer
     */
    public static void exposePCArea(ZoneRenderer renderer) {
@@ -5914,7 +6074,7 @@
  
      String playerName = MapTool.getPlayer().getName();
      boolean isGM = MapTool.getPlayer().getRole() == Role.GM;
-@@ -306,9 +327,9 @@
+@@ -306,9 +360,9 @@
        tokenSet.add(token.getId());
      }
  
@@ -5927,7 +6087,7 @@
    }
  
    /**
-@@ -334,15 +355,23 @@
+@@ -334,15 +388,23 @@
     * @param renderer the ZoneRenderer
     */
    public static void exposeAllOwnedArea(ZoneRenderer renderer) {
@@ -5957,7 +6117,7 @@
    }
  
    /**
-@@ -351,7 +380,16 @@
+@@ -351,14 +413,40 @@
     * @param renderer the ZoneRenderer of the map.
     */
    public static void restoreFoW(final ZoneRenderer renderer) {
@@ -5975,6 +6135,123 @@
    }
  
    public static void exposeLastPath(final ZoneRenderer renderer, final Set<GUID> tokenSet) {
++    exposeLastPath(renderer.getZone(), tokenSet, renderer.getZoneView(),
++        renderer::getPlayerView, renderer::flush);
++  }
++
++  /** Final sight after the initiating client's native commit returns, including any veto. */
++  public static void exposeAfterMovement(
++      Zone zone, Set<GUID> tokenSet, ZoneView zoneView, Supplier<PlayerView> playerView,
++      Consumer<Token> flush) {
++    if (!zone.getWaypointExposureToggle()) {
++      exposeLastPath(zone, tokenSet, zoneView, playerView, flush);
++    }
++    exposeVisibleArea(zone, tokenSet, false, flush,
++        token -> zoneView.getVisibleArea(token, playerView.get()));
++  }
++
++  private static void exposeLastPath(
++      Zone zone, Set<GUID> tokenSet, ZoneView zoneView, Supplier<PlayerView> playerView,
++      Consumer<Token> flush) {
+     CodeTimer.using(
+         "exposeLastPath",
+         timer -> {
+-          final Zone zone = renderer.getZone();
+           final Grid grid = zone.getGrid();
+           GridCapabilities caps = grid.getCapabilities();
+ 
+@@ -382,7 +470,6 @@
+                 fullMeta.computeIfAbsent(exposedGUID, guid -> new ExposedAreaMetaData());
+ 
+             final Token tokenClone = new Token(token);
+-            final ZoneView zoneView = renderer.getZoneView();
+             final var visibleAreas = new ArrayList<Area>();
+ 
+             // Lee: get path according to zone's way point exposure toggle...
+@@ -401,7 +488,7 @@
+                   tokenClone.setY(zp.y);
+ 
+                   Area currVisionArea =
+-                      zoneView.getVisibleArea(tokenClone, renderer.getPlayerView());
++                      zoneView.getVisibleArea(tokenClone, playerView.get());
+                   if (currVisionArea != null) {
+                     visibleAreas.add(currVisionArea);
+                   }
+@@ -430,7 +517,7 @@
+             meta.addToExposedAreaHistory(visionArea);
+             timer.stop("Add to token exposed area");
+ 
+-            renderer.flush(tokenClone);
++            flush.accept(tokenClone);
+ 
+             filteredToks.clear();
+             filteredToks.add(token.getId());
+--- a/net/rptools/maptool/client/tool/PointerTool.java
++++ b/net/rptools/maptool/client/tool/PointerTool.java
+@@ -1862,51 +1862,18 @@
+      * @param p the ZonePoint to expose, or a null if exposing visible area and last path
+      */
+     private void exposeFoW(ZonePoint p) {
+-      // if has fog(required)
+-      // and ((isGM with pref set) OR serverPolicy allows auto reveal by players)
+-
+-      String name = MapTool.getPlayer().getName();
+-      boolean isGM = MapTool.getPlayer().isGM();
+-      boolean ownerReveal; // if true, reveal FoW if current player owns the token.
+-      boolean hasOwnerReveal; // if true, reveal FoW if token has an owner.
+-      boolean noOwnerReveal; // if true, reveal FoW if token has no owners.
+-
+-      if (MapTool.isPersonalServer()) {
+-        ownerReveal =
+-            hasOwnerReveal = noOwnerReveal = AppPreferences.autoRevealVisionOnGMMovement.get();
+-      } else {
+-        ownerReveal = MapTool.getServerPolicy().isAutoRevealOnMovement();
+-        hasOwnerReveal = isGM && MapTool.getServerPolicy().isAutoRevealOnMovement();
+-        noOwnerReveal = isGM && MapTool.getServerPolicy().getGmRevealsVisionForUnownedTokens();
+-      }
+-      if (renderer.getZone().hasFog() && (ownerReveal || hasOwnerReveal || noOwnerReveal)) {
+-        Set<GUID> exposeSet = new HashSet<GUID>();
+-        Zone zone = renderer.getZone();
+-        for (GUID tokenGUID : renderer.getOwnedTokens(renderer.getSelectedTokenSet())) {
+-          Token token = zone.getToken(tokenGUID);
+-          if (token == null) {
+-            continue;
+-          }
+-          if (ownerReveal && token.isOwner(name)) {
+-            exposeSet.add(tokenGUID);
+-          } else if (hasOwnerReveal && token.hasOwners()) {
+-            exposeSet.add(tokenGUID);
+-          } else if (noOwnerReveal && !token.hasOwners()) {
+-            exposeSet.add(tokenGUID);
+-          }
+-        }
+-
+-        if (p != null) {
+-          FogUtil.exposeVisibleAreaAtWaypoint(renderer, exposeSet, p);
+-          return;
+-        }
+-
+-        // Lee: fog exposure according to reveal type
+-        if (!zone.getWaypointExposureToggle()) {
+-          FogUtil.exposeLastPath(renderer, exposeSet);
+-        }
+-        FogUtil.exposeVisibleArea(renderer, exposeSet, false);
+-      }
++      Zone zone = renderer.getZone();
++      Set<GUID> exposeSet = FogUtil.movementExposureTokens(
++          zone, renderer.getSelectedTokenSet(), MapTool.isPersonalServer());
++      if (exposeSet.isEmpty()) return;
++
++      if (p != null) {
++        FogUtil.exposeVisibleAreaAtWaypoint(renderer, exposeSet, p);
++        return;
++      }
++
++      FogUtil.exposeAfterMovement(
++          zone, exposeSet, renderer.getZoneView(), renderer::getPlayerView, renderer::flush);
+     }
+ 
+     private boolean validateMove(
 --- a/net/rptools/maptool/client/AppActions.java
 +++ b/net/rptools/maptool/client/AppActions.java
 @@ -1552,9 +1552,7 @@
@@ -6092,6 +6369,22 @@
 +          }
          });
    }
+@@ -588,7 +591,14 @@
+   }
+ 
+   private void handle(String id, GetZoneMsg msg) {
+-    getZone(id, GUID.valueOf(msg.getZoneGuid()));
++    var zoneId = GUID.valueOf(msg.getZoneGuid());
++    if (Boolean.getBoolean("maptool.stageOne")
++        && server == MapTool.getServer() && server.isPersonalServer()) {
++      // Snapshot on the same model queue as writes from the personal DirectConnection.
++      EventQueue.invokeLater(() -> getZone(id, zoneId));
++    } else {
++      getZone(id, zoneId);
++    }
+   }
+ 
+   private void handle(String id, GetAssetMsg msg) {
 --- a/net/rptools/maptool/model/campaign/CampaignManager.java
 +++ b/net/rptools/maptool/model/campaign/CampaignManager.java
 @@ -33,7 +33,9 @@
@@ -6463,3 +6756,187 @@
    }
  
    /**
+--- a/net/rptools/maptool/client/ui/zone/renderer/ZoneRenderer.java
++++ b/net/rptools/maptool/client/ui/zone/renderer/ZoneRenderer.java
+@@ -31,7 +31,6 @@
+ import java.text.NumberFormat;
+ import java.util.*;
+ import java.util.List;
+-import java.util.stream.Collectors;
+ import javax.annotation.Nonnull;
+ import javax.annotation.Nullable;
+ import javax.imageio.ImageIO;
+@@ -39,7 +38,6 @@
+ import net.rptools.lib.CodeTimer;
+ import net.rptools.lib.MD5Key;
+ import net.rptools.maptool.client.*;
+-import net.rptools.maptool.client.functions.TokenMoveFunctions;
+ import net.rptools.maptool.client.swing.ImageLabel;
+ import net.rptools.maptool.client.swing.SwingUtil;
+ import net.rptools.maptool.client.swing.label.FlatImageLabelFactory;
+@@ -375,155 +373,16 @@
+     set.renderFinalPath();
+ 
+     MapTool.serverCommand().stopTokenMove(getZone().getId(), keyTokenId);
+-    Token keyToken = new Token(zone.getToken(keyTokenId), true);
+-
+-    /*
+-     * Lee: if the lead token is snapped-to-grid and has not moved, every follower should return to where they were. Flag set at PointerTool and StampTool's stopTokenDrag() Handling the rest here.
+-     */
+-    Set<GUID> selectionSet = set.getTokens();
+-
+-    boolean stg = false;
+-    if (set.getWalker() != null) {
+-      if (set.getWalker().getDistance() >= 0) {
+-        stg = true;
+-      }
+-    } else {
+-      stg = true;
+-    }
+-
+-    // Lee: check only matters for snap-to-grid
+-    if (stg) {
+-      CodeTimer.using(
+-          "ZoneRenderer.commitMoveSelectionSet",
+-          moveTimer -> {
+-            moveTimer.setThreshold(1);
+-
+-            moveTimer.start("setup");
+-
+-            var changedMaskTopologyTypes = EnumSet.noneOf(Zone.TopologyType.class);
+-
+-            Path<? extends AbstractPoint> path =
+-                set.getWalker() != null ? set.getWalker().getPath() : set.getGridlessPath();
+-            // Jamz: add final path render here?
+-
+-            List<GUID> filteredTokens = new ArrayList<>();
+-            moveTimer.stop("setup");
+-
+-            moveTimer.start("each-token");
+-            for (GUID tokenGUID : selectionSet) {
+-              Token token = zone.getToken(tokenGUID);
+-              // If the token has been deleted, the GUID will still be in the
+-              // set but getToken() will return null.
+-              if (token == null) {
+-                continue;
+-              }
+-
+-              var tokenPath = path.derive(zone.getGrid(), keyToken, token);
+-              token.setLastPath(tokenPath);
+-
+-              // This is the last *anchor* point.
+-              var lastPoint = tokenPath.getWayPointList().getLast();
+-              var endPoint =
+-                  switch (lastPoint) {
+-                    case CellPoint cp -> {
+-                      // Anchor at the cell center.
+-                      var grid = zone.getGrid();
+-                      var zp = grid.convert(cp);
+-                      var centerOffset = grid.getCenterOffset();
+-                      zp.x += (int) centerOffset.x;
+-                      zp.y += (int) centerOffset.y;
+-                      yield zp;
+-                    }
+-                    case ZonePoint zp -> zp;
+-                  };
+-              token.moveDragAnchorTo(zone, endPoint);
+-              log.debug("Token end pos: {}, {}", token.getX(), token.getY());
+-
+-              flush(token);
+-              MapTool.serverCommand().putToken(zone.getId(), token);
+-
+-              // Only add certain tokens to the list to process in the move Macro function(s).
+-              if (token.getLayer().supportsWalker() && token.isVisible()) {
+-                filteredTokens.add(tokenGUID);
+-              }
+-
+-              changedMaskTopologyTypes.addAll(token.getMaskTopologyTypes());
+-            }
+-            moveTimer.stop("each-token");
+-
+-            moveTimer.start("onTokenMove");
+-            if (!filteredTokens.isEmpty()) {
+-              // give onTokenMove a chance to reject each token's movement.
+-              // to avoid re-scanning for handlers on each token we pass in all the tokens at once
+-              List<Token> tokensToCheck =
+-                  filteredTokens.stream().map(zone::getToken).collect(Collectors.toList());
+-              List<Token> tokensDenied =
+-                  TokenMoveFunctions.callForIndividualTokenMoveVetoes(path, tokensToCheck);
+-              for (Token token : tokensDenied) {
+-                denyMovement(token);
+-              }
+-            }
+-            moveTimer.stop("onTokenMove");
+-
+-            moveTimer.start("onMultipleTokensMove");
+-            // Multiple tokens, the list of tokens, and call onMultipleTokensMove() macro function.
+-            if (filteredTokens.size() > 1) {
+-              // now determine if the macro returned false and if so, revert each token's move to
+-              // the last path.
+-              boolean moveDenied = TokenMoveFunctions.callForMultiTokenMoveVeto(filteredTokens);
+-              if (moveDenied) {
+-                for (GUID tokenGUID : filteredTokens) {
+-                  Token token = zone.getToken(tokenGUID);
+-                  denyMovement(token);
+-                }
+-              }
+-            }
+-            moveTimer.stop("onMultipleTokensMove");
+-
+-            moveTimer.start("updateTokenTree");
+-            MapTool.getFrame().updateTokenTree();
+-            moveTimer.stop("updateTokenTree");
+-
+-            if (!changedMaskTopologyTypes.isEmpty()) {
+-              zone.tokenMaskTopologyChanged(changedMaskTopologyTypes);
+-            }
+-          });
+-    } else {
+-      for (GUID tokenGUID : selectionSet) {
+-        denyMovement(zone.getToken(tokenGUID));
+-      }
+-    }
+-  }
+-
+-  /**
+-   * Undo the last movement.
+-   *
+-   * @param token the token for which we undo the movement
+-   */
+-  private void denyMovement(final Token token) {
+-    Path<?> path = token.getLastPath();
+-    if (path != null) {
+-      ZonePoint zp;
+-      if (path.getCellPath().getFirst() instanceof CellPoint) {
+-        zp = zone.getGrid().convert((CellPoint) path.getCellPath().getFirst());
+-      } else {
+-        zp = (ZonePoint) path.getCellPath().getFirst();
+-      }
+-      // Relocate
+-      token.setX(zp.x);
+-      token.setY(zp.y);
+-
+-      // Do it again to cancel out the last move position
+-      token.setX(zp.x);
+-      token.setY(zp.y);
+-
+-      // No more last path
+-      token.setLastPath(null);
+-      MapTool.serverCommand().putToken(zone.getId(), token);
+-
+-      // Cache clearing
+-      flush(token);
+-    }
++    var walker = set.getWalker();
++    boolean validPath = walker == null || walker.getDistance() >= 0;
++    net.rptools.maptool.headless.NativeMovementCommit.commit(
++        zone,
++        zone.getToken(keyTokenId),
++        set.getTokens(),
++        validPath ? (walker == null ? set.getGridlessPath() : walker.getPath()) : null,
++        validPath,
++        this::flush,
++        () -> MapTool.getFrame().updateTokenTree());
+   }
+ 
+   public boolean isTokenMoving(Token token) {

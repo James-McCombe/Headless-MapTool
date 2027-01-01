@@ -41,7 +41,13 @@ final class NativeMutation {
     // inputs used by the worker are still valid before successfully completing its future.
     record Operation(String name, String target, Function<ZoneDto, ByteString> observe,
                      Function<ZoneDto, CompletableFuture<ByteString>> propose, Consumer<Proposal> dispatch,
-                     Predicate<NativeMutationRefresh.Scope> eligible) {
+                     Predicate<NativeMutationRefresh.Scope> eligible,
+                     Function<NativeMutationRefresh.Snapshot, Reason> terminal) {
+        Operation(String name, String target, Function<ZoneDto, ByteString> observe,
+                  Function<ZoneDto, CompletableFuture<ByteString>> propose, Consumer<Proposal> dispatch,
+                  Predicate<NativeMutationRefresh.Scope> eligible) {
+            this(name, target, observe, propose, dispatch, eligible, null);
+        }
         Operation {
             if (name == null || name.isBlank() || target == null || target.isBlank())
                 throw new IllegalArgumentException("Explicit operation and target required");
@@ -68,7 +74,8 @@ final class NativeMutation {
 
     enum Reason {
         DENIED, REJECTED_APPROVAL, CANCELLED, EXPIRED, STALE, NO_CHANGE, REFRESH_FAILED,
-        PROPOSAL_TIMEOUT, DISPATCH_FAILED, VERIFICATION_TIMEOUT, VERIFICATION_MISMATCH, CLOSED, VERIFIED
+        PROPOSAL_TIMEOUT, DISPATCH_FAILED, VERIFICATION_TIMEOUT, VERIFICATION_MISMATCH, CLOSED, VERIFIED, VETO_HELD,
+        WAYPOINTS_CANCELLED
     }
 
     record Result(Outcome outcome, Reason reason, Proposal proposal, boolean activityCursorReset) {}
@@ -112,13 +119,24 @@ final class NativeMutation {
     }
 
     private NativeMutation(MapToolClient client) {
+        this(client, () -> NativeAdapter.pathPreviewAvailable(client), false);
+    }
+
+    /** Private qualification uses the same coordinator and native read barrier. */
+    static NativeMutation forOwnedPersonal(MapToolClient client, java.util.function.BooleanSupplier healthy) {
+        requireEdt();
+        return new NativeMutation(client, healthy, true);
+    }
+
+    private NativeMutation(MapToolClient client, java.util.function.BooleanSupplier healthy, boolean ordered) {
         this(new Source() {
             public NativeMutationRefresh.Scope scope(GUID mapId) {
-                return NativeMutationRefresh.scope(client, mapId);
+                return NativeMutationRefresh.scope(client, mapId, healthy);
             }
 
             public CompletableFuture<NativeMutationRefresh.Snapshot> refresh(GUID mapId, int timeoutMillis) {
-                return NativeMutationRefresh.request(client, mapId, timeoutMillis);
+                return ordered ? NativeMutationRefresh.requestOwnedPersonal(client, mapId, timeoutMillis, healthy)
+                        : NativeMutationRefresh.request(client, mapId, timeoutMillis, healthy);
             }
 
             public void cancel(CompletableFuture<NativeMutationRefresh.Snapshot> request) {
@@ -309,7 +327,7 @@ final class NativeMutation {
             if (pending != item) return;
             switch (item.phase) {
                 case BASELINE, RECHECK -> plan(item, snapshot.zone());
-                case VERIFYING -> verify(item, snapshot.zone());
+                case VERIFYING -> verify(item, snapshot);
                 default -> throw new IllegalStateException("Unexpected refresh phase");
             }
         } catch (RuntimeException | LinkageError failureDuringValidation) {
@@ -407,12 +425,23 @@ final class NativeMutation {
         if (pending == item) read(item, Math.min(readMillis, remaining(item)));
     }
 
-    private void verify(Pending item, ZoneDto zone) {
+    private void verify(Pending item, NativeMutationRefresh.Snapshot snapshot) {
         if (remaining(item) == 0) {
             finish(item, Outcome.UNCERTAIN, Reason.VERIFICATION_TIMEOUT);
             return;
         }
-        ByteString observed = Objects.requireNonNull(item.operation.observe().apply(zone));
+        if (item.operation.terminal() != null) {
+            var reason = item.operation.terminal().apply(snapshot);
+            if (!active(item, Phase.VERIFYING)) return;
+            if (remaining(item) == 0)
+                finish(item, Outcome.UNCERTAIN, Reason.VERIFICATION_TIMEOUT);
+            else if (reason == Reason.VERIFIED || reason == Reason.VETO_HELD || reason == Reason.WAYPOINTS_CANCELLED)
+                finish(item, Outcome.VERIFIED, reason);
+            else
+                finish(item, Outcome.UNCERTAIN, Reason.VERIFICATION_MISMATCH);
+            return;
+        }
+        ByteString observed = Objects.requireNonNull(item.operation.observe().apply(snapshot.zone()));
         if (!active(item, Phase.VERIFYING)) return;
         if (remaining(item) == 0) {
             finish(item, Outcome.UNCERTAIN, Reason.VERIFICATION_TIMEOUT);

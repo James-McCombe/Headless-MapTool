@@ -113,8 +113,32 @@ def scenarios = [
     zoneViewCompatibility: ['NativeZoneViewTests', null],
     identityCompatibility: ['NativeIdentityTests', null],
     fogSessionCompatibility: ['NativeFogSessionTests', null],
-    getTokensCompatibility: ['NativeGetTokensTests', null]
+    getTokensCompatibility: ['NativeGetTokensTests', null],
+    movementCommitCompatibility: ['NativeMovementCommitTests', null],
+    movementWaypointCompatibility: ['NativeMovementCommitTests', 'waypoints'],
+    movementFinalPathCompatibility: ['NativeMovementCommitTests', 'final-path'],
+    movementFinalWaypointsCompatibility: ['NativeMovementCommitTests', 'final-waypoints'],
+    movementSessionCompatibility: ['NativeMovementSessionTests', 'move'],
+    movementDisconnectCompatibility: ['NativeMovementSessionTests', 'disconnect'],
+    personalRouteAllow: ['NativeMovementCommitTests', 'allow'],
+    personalRouteVeto: ['NativeMovementCommitTests', 'veto'],
+    personalRouteDenied: ['NativeMovementCommitTests', 'denied'],
+    personalRouteDisconnect: ['NativeMovementCommitTests', 'disconnect'],
+    personalRouteStale: ['NativeMovementCommitTests', 'stale'],
+    personalRouteIntermediate: ['NativeMovementCommitTests', 'intermediate'],
+    personalRouteFogFull: ['NativeMovementCommitTests', 'fog-full'],
+    personalRouteFogFullVeto: ['NativeMovementCommitTests', 'fog-full-veto'],
+    personalRouteFogWaypoints: ['NativeMovementCommitTests', 'fog-waypoint-veto'],
+    personalRouteFogWaypointAllow: ['NativeMovementCommitTests', 'fog-waypoint-allow'],
+    personalRouteFogOff: ['NativeMovementCommitTests', 'fog-off'],
+    personalRouteFogBlind: ['NativeMovementCommitTests', 'fog-blind'],
+    personalRouteFogDenied: ['NativeMovementCommitTests', 'fog-denied'],
+    personalRouteFogChangedHandler: ['NativeMovementCommitTests', 'fog-changed-handler'],
+    personalRouteFogStaleMode: ['NativeMovementCommitTests', 'fog-stale'],
+    personalRouteFogDisconnect: ['NativeMovementCommitTests', 'fog-disconnect'],
+    personalRouteFogCancel: ['NativeMovementCommitTests', 'fog-cancel']
 ]
+def movementChecks = scenarios.keySet().findAll { it.startsWith('personalRoute') || it.startsWith('movement') }
 def probes = scenarios.collect { name, spec ->
     tasks.register(name, JavaExec) {
         group = 'verification'
@@ -128,19 +152,19 @@ def probes = scenarios.collect { name, spec ->
         systemProperty 'java.awt.headless', 'true'
         systemProperty 'maptool.stageOne', 'true'
         systemProperty 'polyglot.engine.WarnInterpreterOnly', 'false'
-        if (name in ['startupCompatibility', 'campaignCompatibility', 'fogExposureCompatibility', 'fogHistoryCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility']) {
+        if (name in ['startupCompatibility', 'campaignCompatibility', 'fogExposureCompatibility', 'fogHistoryCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility'] + movementChecks) {
             systemProperty 'java.security.manager', 'net.rptools.maptool.headless.IsolatedNetworkGuard'
             systemProperty 'isolated.mode', 'offline'
         }
         if (!(name in ['startupCompatibility', 'campaignCompatibility'])) {
             systemProperty 'java.util.prefs.PreferencesFactory', 'net.rptools.maptool.headless.IsolatedPreferencesFactory'
         }
-        if (name in ['fogExposureCompatibility', 'fogHistoryCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility']) {
+        if (name in ['fogExposureCompatibility', 'fogHistoryCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility'] + movementChecks) {
             jvmArgs '--add-opens=java.base/java.util=ALL-UNNAMED', '--add-opens=java.desktop/java.awt=ALL-UNNAMED'
         }
         doFirst {
             def session = Files.createTempDirectory(temporaryDir.toPath(), 'session-').toFile()
-            if (name in ['fogExposureCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility']) {
+            if (name in ['fogExposureCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility'] + movementChecks) {
                 jvmArgs "-Xlog:class+init=info:file=class-init.log"
             }
             workingDir session
@@ -152,7 +176,7 @@ def probes = scenarios.collect { name, spec ->
             systemProperty 'java.io.tmpdir', new File(session, 'tmp')
         }
         doLast {
-            if (name in ['fogExposureCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility']) {
+            if (name in ['fogExposureCompatibility', 'zoneViewCompatibility', 'identityCompatibility', 'fogSessionCompatibility', 'getTokensCompatibility'] + movementChecks) {
                 def log = new File(workingDir, 'class-init.log')
                 def forbidden = name == 'fogExposureCompatibility' ? 'ZoneView' : null
                 if (log.readLines().any { (forbidden != null && it.contains("Initializing 'net/rptools/maptool/client/ui/zone/${forbidden}'")) ||

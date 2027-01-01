@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.rptools.CaseInsensitiveHashMap;
 import net.rptools.maptool.client.MapTool;
 import net.rptools.maptool.client.MapToolClient;
@@ -25,19 +26,88 @@ import net.rptools.parser.ParserException;
 public final class NativeTokenDeltas {
     private static final int MAX_EFFECTS = 128;
     private static volatile Scope active;
+    private static final ThreadLocal<MovementPropertyTarget> movementPropertyTarget = new ThreadLocal<>();
+
+    private record MovementPropertyTarget(MapToolClient client, Campaign campaign, Zone zone, Token token,
+                                          MovementPropertyApproval approval) {}
+
+    /** One exact native property effect, or no property effect when name and value are null. */
+    static final class MovementPropertyApproval {
+        private final String name, value;
+        private final NativePersonalMovement.FogApproval fog;
+        private boolean consumed, denied;
+
+        MovementPropertyApproval(String name, String value, NativePersonalMovement.FogApproval fog) {
+            this.name = name;
+            this.value = value;
+            this.fog = fog;
+        }
+
+        void check(List<TokenPropertyValueDto> values) {
+            if (name == null || consumed || values.size() != 2
+                    || !values.get(0).hasStringValue() || !values.get(1).hasStringValue()
+                    || !name.equals(values.get(0).getStringValue())
+                    || !value.equals(values.get(1).getStringValue()))
+                throw new IllegalStateException("Unapproved movement callback property effect");
+            consumed = true;
+        }
+
+        void requireComplete() {
+            if (denied || consumed != (name != null))
+                throw new IllegalStateException("Incomplete approved movement callback effects");
+        }
+    }
+
+    /** Admit native property writes only for the existing single-token personal GM callback. */
+    static <T> T duringMovementVeto(Zone zone, Token token, Supplier<T> callback) {
+        return duringMovementVeto(zone, token, null, callback);
+    }
+
+    static <T> T duringMovementVeto(Zone zone, Token token, MovementPropertyApproval approval,
+                                   Supplier<T> callback) {
+        if (!NativeContext.headless() || !MapTool.isPersonalServer()) return callback.get();
+        var client = MapTool.getClient();
+        if (!EventQueue.isDispatchThread() || client == null || !client.getPlayer().isGM()
+                || !permitsMovementFog(zone, token, approval) || NativeContext.currentZone() != zone
+                || NativeContext.requireTokenZone(client.getCampaign(), token) != zone
+                || movementPropertyTarget.get() != null)
+            throw new IllegalStateException("Invalid native movement callback context");
+        if (approval != null && approval.fog != null) approval.fog.recheckCallback();
+        movementPropertyTarget.set(new MovementPropertyTarget(client, client.getCampaign(), zone, token, approval));
+        try {
+            return callback.get();
+        } finally {
+            movementPropertyTarget.remove();
+        }
+    }
 
     private NativeTokenDeltas() {}
 
-    /** Resolve the live owner for the native sender during an ordinary console line. */
-    public static Zone consoleTokenUpdateZone(MapToolClient client, Token token) {
-        if (!NativeContext.headless() || !NativeAdapter.isExecutingNativeLine()) return null;
+    private static boolean permitsMovementFog(Zone zone, Token token, MovementPropertyApproval approval) {
+        return !zone.hasFog() || (approval != null && approval.fog != null && approval.fog.permits(zone, token));
+    }
+
+    /** Resolve the live owner for the native sender in an authorized execution context. */
+    public static Zone nativeTokenUpdateZone(MapToolClient client, Token token, Token.Update update,
+                                             List<TokenPropertyValueDto> values) {
+        var target = movementPropertyTarget.get();
+        if (!NativeContext.headless() || (target == null && !NativeAdapter.isExecutingNativeLine())) return null;
         try {
             if (MapTool.getClient() != client || client.getState() != MapToolClient.State.Connected
                     || !client.getConnection().isAlive() || NativeEvents.synchronizing())
                 throw new IllegalStateException("Native token update requires an active session");
             // Each Headless calculation creates its view from the current model.
-            return NativeContext.requireTokenZone(client.getCampaign(), token);
+            var owner = NativeContext.requireTokenZone(client.getCampaign(), token);
+            if (target != null && (update != Token.Update.setProperty || token != target.token()
+                    || client != target.client() || client.getCampaign() != target.campaign()
+                    || owner != target.zone() || NativeContext.currentZone() != owner
+                    || !permitsMovementFog(owner, token, target.approval())
+                    || !MapTool.isPersonalServer() || !client.getPlayer().isGM()))
+                throw new IllegalStateException("Movement callback property write outside its token or personal GM scope");
+            if (target != null && target.approval() != null) target.approval().check(values);
+            return owner;
         } catch (IllegalStateException denied) {
+            if (target != null && target.approval() != null) target.approval().denied = true;
             // The pinned expression parser unwraps a ParserException from a command exception.
             throw new IllegalStateException(new ParserException(denied.getMessage()));
         }

@@ -46,6 +46,8 @@ final class NativeMutationIpc {
     private final List<String> roster;
     private final NativeMutation coordinator;
     private final Fixture fixture;
+    private final NativePersonalMovement personalMovement;
+    private boolean personalProposalUsed;
     private boolean retired;
     private Work active;
     private Work last;
@@ -62,6 +64,11 @@ final class NativeMutationIpc {
     }
 
     private NativeMutationIpc(MapToolClient client, Campaign campaign, GUID mapId, Fixture fixture) {
+        this(client, campaign, mapId, fixture, null);
+    }
+
+    private NativeMutationIpc(MapToolClient client, Campaign campaign, GUID mapId, Fixture fixture,
+                              NativePersonalMovement personalMovement) {
         this.client = client;
         this.campaign = campaign;
         this.generation = StageOne.campaignGeneration();
@@ -69,7 +76,9 @@ final class NativeMutationIpc {
         this.playerName = client.getPlayer().getName();
         this.roster = roster(client);
         this.fixture = fixture;
-        this.coordinator = NativeMutation.forClient(client);
+        this.personalMovement = personalMovement;
+        this.coordinator = personalMovement == null ? NativeMutation.forClient(client)
+                : NativeMutation.forOwnedPersonal(client, this::scopeValid);
     }
 
     static boolean handles(String operation) { return OPERATIONS.contains(operation); }
@@ -100,6 +109,14 @@ final class NativeMutationIpc {
             throw new IllegalStateException("Isolated fixture scope unavailable");
         }
         return ipc;
+    }
+
+    // Private entry for the reviewed disposable qualification. No controller or launch selector.
+    static NativeMutationIpc qualifyPersonalMovement(NativePersonalMovement movement) {
+        requireEdt();
+        if (!movement.healthy()) throw new IllegalStateException("Invalid personal movement qualification");
+        var client = movement.client();
+        return new NativeMutationIpc(client, client.getCampaign(), movement.mapId(), null, movement);
     }
 
     private static void requireEdt() {
@@ -140,6 +157,9 @@ final class NativeMutationIpc {
     }
 
     private boolean scopeValid() {
+        if (personalMovement != null)
+            return !retired && personalMovement.healthy() && StageOne.campaignGeneration() == generation
+                    && roster.equals(roster(client)) && !roster.isEmpty();
         if (retired || !NativeAdapter.pathPreviewAvailable(client) || !StageOne.passiveRuntimeReady()
                 || !NativeEvents.mutationPolicyAvailable() || StageOne.campaignGeneration() != generation
                 || client.getCampaign() != campaign || !NativeAddOns.isUnchangedEmptyHandshake()
@@ -215,6 +235,7 @@ final class NativeMutationIpc {
         NativeMutation.Operation nativeOperation;
         switch (name) {
             case "advance_initiative" -> {
+                if (personalMovement != null) throw new IllegalArgumentException("Movement qualification only");
                 keys(parameters, "requestKey", "operation", "mapId");
                 nativeOperation = fixture == null ? NativeInitiativeAdvance.operation(mapId, true, this::dispatch)
                         : fixture.operation(name, null, 0, 0);
@@ -226,8 +247,8 @@ final class NativeMutationIpc {
                 keys(to, "x", "y");
                 int x = coordinate(to, "x");
                 int y = coordinate(to, "y");
-                nativeOperation = fixture == null
-                        ? NativeTokenMovement.operation(client, mapId, token, x, y, true, this::dispatch)
+                nativeOperation = personalMovement != null ? personalMovement.operation(token, x, y)
+                        : fixture == null ? NativeTokenMovement.operation(client, mapId, token, x, y, true, this::dispatch)
                         : fixture.operation(name, token, x, y);
             }
             default -> throw new IllegalArgumentException("Unknown mutation operation");
@@ -235,11 +256,11 @@ final class NativeMutationIpc {
         return new NativeMutation.Operation(nativeOperation.name(), nativeOperation.target(),
                 zone -> nativeOperation.observe().apply(bounded(zone)),
                 zone -> nativeOperation.propose().apply(bounded(zone)), nativeOperation.dispatch(),
-                scope -> eligible(scope) && nativeOperation.eligible().test(scope));
+                scope -> eligible(scope) && nativeOperation.eligible().test(scope), nativeOperation.terminal());
     }
 
     private ZoneDto bounded(ZoneDto zone) {
-        if (!scopeValid() || !mapId.toString().equals(zone.getId()) || zone.getHasFog()
+        if (!scopeValid() || !mapId.toString().equals(zone.getId()) || (zone.getHasFog() && personalMovement == null)
                 || zone.getSerializedSize() > MAX_MAP_BYTES
                 || zone.getInitiative().getTokensCount() > MAX_INITIATIVE_ENTRIES
                 || zone.getInitiative().getSerializedSize() > MAX_INITIATIVE_BYTES)
@@ -260,10 +281,11 @@ final class NativeMutationIpc {
 
     private void prepare(UUID key, JsonObject parameters, Consumer<Object> reply) {
         observeScope();
-        if (retired || coordinator.frozen() || active != null
+        if (retired || coordinator.frozen() || active != null || personalProposalUsed
                 || last != null && last.key.equals(key))
             throw new IllegalStateException("Mutation unavailable");
         var operation = operation(parameters);
+        if (personalMovement != null) personalProposalUsed = true;
         var work = new Work(key);
         if (NativeEvents.synchronizing()) {
             // A previously cancelled GetZone still owns the uncorrelated read gate until
@@ -349,6 +371,7 @@ final class NativeMutationIpc {
         projected.put("expected", Base64.getEncoder().encodeToString(proposal.expected().toByteArray()));
         projected.put("proposed", Base64.getEncoder().encodeToString(proposal.proposed().toByteArray()));
         projected.put("expiresAtEpochMillis", proposal.expiresAtEpochMillis());
+        if (personalMovement != null) projected.put("personalMovement", personalMovement.review());
         projected.put("activityCursorReset", coordinator.activityCursorReset(proposal));
         if (fixture != null) projected.put("gameplay", active.evidence);
         if (proposal.operation().equals("move_token")) {

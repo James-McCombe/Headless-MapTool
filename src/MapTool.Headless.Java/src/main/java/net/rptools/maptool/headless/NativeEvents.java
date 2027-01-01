@@ -469,6 +469,10 @@ public final class NativeEvents {
                 var msg = message.getPutZoneMsg();
                 if (!msg.hasZone()) throw new IllegalArgumentException();
                 var z = Zone.fromDto(msg.getZone());
+                if (mutationRefresh != null && mutationRefresh.orderedAfterWrites && z.getId().equals(refreshingMap)) {
+                    // The native reveal choice is local gesture state and is absent from ZoneDto.
+                    z.setWaypointExposureToggle(mutationRefresh.originalZone.getWaypointExposureToggle());
+                }
                 boolean added = client.getCampaign().getZone(z.getId()) == null;
                 client.getCampaign().putZone(z);
                 NativeActivity.forgetMap(z.getId());

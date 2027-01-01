@@ -3,8 +3,10 @@ package net.rptools.maptool.headless;
 
 import java.awt.EventQueue;
 import java.util.List;
+import java.util.Set;
 import net.rptools.maptool.client.MapTool;
 import net.rptools.maptool.client.MapToolClient;
+import net.rptools.maptool.client.ui.zone.FogUtil;
 import net.rptools.maptool.client.ui.zone.PlayerView;
 import net.rptools.maptool.client.ui.zone.SelectionModel;
 import net.rptools.maptool.client.ui.zone.ZoneView;
@@ -17,6 +19,8 @@ import net.rptools.parser.ParserException;
 
 /** Native model access shared by adapted interpreter call sites and desktop renderers. */
 public final class NativeContext {
+    private static final ThreadLocal<NativePersonalMovement.FogApproval> movementFog = new ThreadLocal<>();
+
     private NativeContext() {}
 
     public static boolean headless() { return Boolean.getBoolean("maptool.stageOne"); }
@@ -150,6 +154,61 @@ public final class NativeContext {
         if (headless() && zone.getToken(token.getId()) != token) {
             throw new ParserException(I18N.getText("macro.function.general.unknownToken", functionName, token.getId()));
         }
+    }
+
+    /** Initiating-client reveal before a native waypoint toggle in an owned personal session. */
+    static void exposeMovementWaypoint(Zone zone, Set<GUID> selected, ZonePoint anchor)
+            throws ParserException {
+        var eligible = movementExposureTargets(zone, selected, "waypoint exposure");
+        if (eligible.isEmpty()) return;
+        var view = calculationView(zone, "waypoint exposure");
+        FogUtil.exposeVisibleAreaAtWaypoint(zone, eligible, anchor, view::flush,
+                token -> view.getVisibleArea(token, playerView(zone)));
+    }
+
+    /** Evaluate final reveal from the settled native token state on the initiating model thread. */
+    static void exposeAfterMovement(Zone zone, Set<GUID> selected) throws ParserException {
+        var eligible = movementExposureTargets(zone, selected, "final movement exposure");
+        if (eligible.isEmpty()) return;
+        var view = calculationView(zone, "final movement exposure");
+        FogUtil.exposeAfterMovement(zone, eligible, view, () -> playerView(zone), view::flush);
+    }
+
+    private static Set<GUID> movementExposureTargets(Zone zone, Set<GUID> selected, String operation)
+            throws ParserException {
+        if (!headless() || !MapTool.isPersonalServer() || !MapTool.getPlayer().isGM())
+            throw new IllegalStateException("Native movement exposure requires a Headless personal GM session");
+        requireFogWriteZone(zone, operation);
+        return FogUtil.movementExposureTokens(zone, selected, true);
+    }
+
+    static void exposeApprovedMovement(NativePersonalMovement.FogApproval approval, Zone zone,
+                                       GUID tokenId, ZonePoint waypoint) {
+        if (!EventQueue.isDispatchThread() || movementFog.get() != null)
+            throw new IllegalStateException("Invalid movement exposure scope");
+        movementFog.set(approval);
+        try {
+            if (waypoint == null) exposeAfterMovement(zone, Set.of(tokenId));
+            else exposeMovementWaypoint(zone, Set.of(tokenId), waypoint);
+        } catch (ParserException failure) {
+            throw new IllegalStateException("Native movement exposure did not complete", failure);
+        } finally {
+            movementFog.remove();
+        }
+    }
+
+    public static boolean orderedMovementExposure(GUID zone, Set<GUID> tokens) {
+        var approval = movementFog.get();
+        if (approval == null) return false;
+        if (!approval.permitsExposure(zone, tokens)) throw new IllegalStateException("Unapproved movement exposure target");
+        return true;
+    }
+
+    public static boolean orderedMovementExposureMetadata(GUID zone, GUID exposure) {
+        var approval = movementFog.get();
+        if (approval == null) return false;
+        if (!approval.permitsMetadata(zone, exposure)) throw new IllegalStateException("Unapproved movement exposure history");
+        return true;
     }
 
     public static Token headlessImpersonatedToken(Zone zone) {
