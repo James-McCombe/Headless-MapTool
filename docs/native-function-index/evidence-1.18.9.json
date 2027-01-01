@@ -674,6 +674,127 @@
       },
       "evidenceKind": "runtime"
     },
+    "native-personal-controlled-movement-property": {
+      "fixture": "Gradle personalRouteAllow, personalRouteVeto, personalRouteDenied and terminal readback tasks",
+      "fixtureVersion": "sha256:614CE6752C8C839B38F12BBB522690A9706A275EC147C1F934FF04379A8F1963",
+      "headlessArtifactSha256": "DD2C812AB965002426B2B87D0388E2FE634D6B31F2345C604A49471BACB957DD",
+      "evidence": "docs/HM-05.md#hm-051c-bounded-native-movement-integration",
+      "artifact": "artifacts/hm05-1c-gradle.log",
+      "aliases": [
+        "setProperty"
+      ],
+      "forms": {
+        "setProperty": [
+          "one approved native veto callback property survives restoration and is verified by ordered personal server readback",
+          "unreviewed property value in callback body rejected before attempted movement"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-personal-movement-callback-property": {
+      "fixture": "Gradle movementCommitCompatibility (NativeMovementCommitTests)",
+      "fixtureVersion": "sha256:CC1D9B476D3CCAB753599043F3FC8A05E6EC83CAB906807F24FA3B2B6E0A8FEE",
+      "headlessArtifactSha256": "F8CDF7306571D148C0749DBBC80EF301B1CD4C35B7F6C8FA5FA525DBDFC173F5",
+      "evidence": "docs/HM-05.md#hm-051a-controlled-route-and-callback-properties",
+      "artifact": "build/reports/compatibility.json",
+      "aliases": [
+        "setProperty"
+      ],
+      "forms": {
+        "setProperty": [
+          "single-token native veto callback property write in a fog-disabled personal GM session",
+          "ordered server publication between attempted movement and native restoration",
+          "cross-map and detached-token writes denied at native sender",
+          "ordinary native console property write remains available"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-bounded-fog-route": {
+      "fixture": "Gradle personalRouteFog* and movementCommitCompatibility (NativeMovementCommitTests)",
+      "fixtureVersion": "sha256:22CCB12C0947BB0FC2A6D7322F2EC6B2CD53FA0393EE63F48A455709A2D2F976",
+      "headlessArtifactSha256": "B0D50F032AF2D4CCAC7BEE77F4A1CD2D5A4655A4422AF1009E6FB0DC377E009D",
+      "evidence": "docs/HM-05.md#hm-054-bounded-fog-enabled-route",
+      "artifact": "artifacts/hm05-4-final.log",
+      "aliases": [
+        "getLastPath",
+        "moveToken",
+        "setProperty"
+      ],
+      "forms": {
+        "getLastPath": [
+          "native allowed-path readback and movement history cleared after a verified veto"
+        ],
+        "moveToken": [
+          "existing direct coordinates-only semantics on the integrated native route build"
+        ],
+        "setProperty": [
+          "the one reviewed native veto callback property survives restoration and final exposure in a fog-enabled disposable personal GM session",
+          "changed or unauthorized handler rejected before the native callback effect"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-final-exposure-movement-regression": {
+      "fixture": "Gradle movementFinalPathCompatibility, movementFinalWaypointsCompatibility and movementCommitCompatibility (NativeMovementCommitTests)",
+      "fixtureVersion": "sha256:636A2E7E8FE3D7AD51289D2BDF2CFD254F194339DC543B7815AE568037B3EF23",
+      "headlessArtifactSha256": "59A2A2A7956874040278F09B10AAC695BC5FC20DA7972B4CB754DC0559BA9692",
+      "evidence": "docs/HM-05.md#hm-053-native-final-movement-exposure",
+      "artifact": "artifacts/hm05-3-gradle.log",
+      "aliases": [
+        "getLastPath",
+        "moveToken"
+      ],
+      "forms": {
+        "getLastPath": [
+          "native route history after commitment on the build that separates final exposure from renderer presentation"
+        ],
+        "moveToken": [
+          "existing direct coordinates-only behavior after native veto on the final-exposure build"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-movement-waypoint-regression": {
+      "fixture": "Gradle movementWaypointCompatibility and movementCommitCompatibility (NativeMovementCommitTests)",
+      "fixtureVersion": "sha256:30CE74641DD4AFFFA1DD53D5BF1E184D454EF1F85732F4CE1D2372F56A270959",
+      "headlessArtifactSha256": "6B8FC2BE5C66BE0DD10E9998D6242B9C1B6FBD374FCC1FA097012AFE213B09D7",
+      "evidence": "docs/HM-05.md#hm-052-native-waypoint-exposure",
+      "artifact": "artifacts/hm05-2-gradle.log",
+      "aliases": [
+        "getLastPath",
+        "moveToken"
+      ],
+      "forms": {
+        "getLastPath": [
+          "native coordinate history after route commitment on the waypoint-capable build"
+        ],
+        "moveToken": [
+          "direct coordinate update after native veto preserves the direct path contract on the waypoint-capable build"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
+    "native-personal-movement-commit": {
+      "fixture": "Gradle movementCommitCompatibility (NativeMovementCommitTests)",
+      "fixtureVersion": "sha256:F010D98851EFF907B51B24DB8BDE72AA09C3AD55397449959D53E6E4C8711D8B",
+      "headlessArtifactSha256": "E74076E02F915BFFFE8CEE9C060CBED8DE5D8B51ACEE5001F765D84148F88317",
+      "evidence": "docs/HM-05.md#hm-051-native-movement-commit",
+      "artifact": "build/reports/compatibility.json",
+      "aliases": [
+        "getLastPath",
+        "moveToken"
+      ],
+      "forms": {
+        "getLastPath": [
+          "pixel-coordinate readback after native waypoint route commitment"
+        ],
+        "moveToken": [
+          "direct console coordinate update after native veto without routed history"
+        ]
+      },
+      "evidenceKind": "runtime"
+    },
     "native-movement-history": {
       "fixture": "MapTool.NativeSupervisor.Tests/startup.py --movement-history",
       "fixtureVersion": "sha256:A4D0CD5D458DED9AF9C394D0F30AB290067A9EFACF58FBE02518D3454FF00317",

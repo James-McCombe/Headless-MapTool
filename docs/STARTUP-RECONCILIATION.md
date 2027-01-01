@@ -2189,6 +2189,11 @@ Desktop movement-veto dispatch and live movement, lighting, and viewport
 behavior were outside this readback validation. Prior map-registration and
 route-validation evidence remains in its original records.
 
+Final gesture exposure is recorded separately from the movement-history reads.
+The [HM-05.3 native final exposure record](HM-05.md#hm-053-native-final-movement-exposure)
+traces the post-commit Desktop caller and the shared windowless calculation.
+The [HM-05.4 private integration](HM-05.md#hm-054-bounded-fog-enabled-route) combines the native stages using one owner grant and ordered readback. General fog-enabled admission remains restricted.
+
 ## Native token creation, copying, and removal
 
 The prior production artifact reached `TokenCopyDeleteFunctions` through

@@ -17,7 +17,7 @@ and [notice](../gradle/wrapper/NOTICE) accompany them.
    app directory, or falls back to a repository JAR.
 2. Supply the [RPTools source ZIP at the pinned revision](https://github.com/RPTools/maptool/archive/0016acbddd8958a588caa0c8faaee862420251e9.zip)
    or a directory with `src/main/java` beneath it. A sparse tree or ZIP
-   containing just the 82 original files named by the [overlay](../src/MapTool.Headless.Java/native-stage-one.patch)
+   containing just the 84 original files named by the [overlay](../src/MapTool.Headless.Java/native-stage-one.patch)
    and the five pinned [walker sources](../src/MapTool.Headless.Java/src/isolatedPathfinding/walker.patch)
    is sufficient. ZIPs may have one enclosing directory. Neither upstream
    Gradle nor a MapTool checkout is required. Only selected entries are
@@ -126,6 +126,9 @@ their session files. Failed probes can leave diagnostic files in build/tmp.
 
 | Task | Assertions |
 |---|---|
+| `movementFinalPathCompatibility`, `movementFinalWaypointsCompatibility` | Native final-exposure publication and ordered history readback for both modes, using allowed and vetoed terminal positions from the isolated personal GM fixture |
+| `personalRouteFog*` | Private one-time grant across fog-enabled waypoint edit, movement, native veto or cancellation, final reveal and ordered readback. Includes disabled reveal, blind token, changed callback or mode, and disconnect controls. |
+| `movementWaypointCompatibility` | Isolated personal GM reveal policy, reveal-before-toggle ordering, cancellation and removal, native veto preservation and ordered history readback |
 | `jar` | Verified inputs, Java compilation, deterministic package without nested JARs or stock walker replacements |
 | `startupCompatibility` | Actual JAR origins and version, passive built-ins, shared translator, native smileys, no implicit session, native Grasslands creation and guard counters |
 | `macroDiscovery` | Existing StageOneTests macros scenario with synthetic model, identity and selection checks |
