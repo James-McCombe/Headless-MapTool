@@ -18,7 +18,11 @@ settings and offline macro approvals. When the native services are ready,
 `connected: false`, `executionReady: false`, `windows: 0` and
 `mapToolVersion`. It creates no campaign or session.
 
-`get_status` returns the same data. `shutdown` acknowledges with
+`get_status` returns the same data. `ApplicationReady` is the
+application lifecycle state. The ordinary adapter keeps `executionReady`
+false because the field describes internal controlled execution
+authorization. Application commands use their own availability and
+authorization checks. `shutdown` acknowledges with
 `result.accepted: true` before application cleanup. EOF also shuts down
 the process. Verify its exit separately from the acknowledgment.
 The application can create and install the native basic campaign with
@@ -30,7 +34,9 @@ The adapter emits `campaign_initialized` for the first installation or
 `campaign_changed` for replacement, before returning the campaign summary.
 
 Once installed, `get_campaign_info`, `list_maps`, `list_tokens` with a
-map ID and `get_current_map` provide read access. Application status
+map ID and `get_current_map` provide read access. `get_current_map`
+returns the current `mapId` and the sorted IDs of selected tokens in
+`tokenIds`. Use `list_tokens` for map inventory. Application status
 continues to describe the shared runtime. Requests outside the application
 operations documented here return `unsupported_operation`. The installed campaign is transient. Explicit shutdown and EOF both start
 cleanup of the installed campaign. The readiness event and
@@ -63,8 +69,9 @@ the native local GM when its roster entry is applied. The final startup
 notifications follow native local admission, roster application, zone
 activation, local image decoding and both player-zone updates.
 The `ready` event and subsequent `get_status` retain `state: ApplicationReady`,
-`connected: false` (remote connection) and `executionReady: false` (IPC
-execution). The personal session uses a native in-process connection with
+`connected: false` (remote connection) and `executionReady: false`
+(internal controlled execution authorization). The personal session uses
+a native in-process connection with
 no listening socket or remote login. The zone and token phases remain
 internal to Java.
 

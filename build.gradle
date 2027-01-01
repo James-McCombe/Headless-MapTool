@@ -66,7 +66,8 @@ sourceSets {
     main.java.srcDirs = ["$module/src/main/java", "$module/src/isolatedPathfinding/java", overlay]
     compatibility.java.srcDirs = ["$module/src/test/java", "$module/src/isolatedPathfinding/test",
                          "$module/src/isolatedHost/java", 'src/compatibility/java']
-    compatibility.java.include 'net/**/*.java', 'IsolatedPreferencesFactory.java', 'IsolatedNetworkGuard.java'
+    compatibility.java.include 'net/**/*.java', 'IsolatedPreferencesFactory.java', 'IsolatedNetworkGuard.java',
+                         'CampaignPreflight.java', 'ReviewedFixtureProfile.java', 'HostCopyFields.java'
 }
 dependencies {
     implementation engine

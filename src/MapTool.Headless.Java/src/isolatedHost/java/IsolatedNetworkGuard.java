@@ -28,6 +28,8 @@ public final class IsolatedNetworkGuard extends SecurityManager {
     private boolean abortClientConnectionForTest;
     private boolean bound;
     private volatile boolean gameplayIoBlocked;
+    private volatile ArchiveAttempt archiveAttempt;
+    private boolean archivePublished;
     private final java.util.concurrent.atomic.AtomicInteger gameplayDenied = new java.util.concurrent.atomic.AtomicInteger();
 
     static AutoCloseable blockGameplayIo() {
@@ -178,6 +180,114 @@ public final class IsolatedNetworkGuard extends SecurityManager {
         }
     }
 
+    /** Test-only scope for the one owner-approved HM-04.3 destination. */
+    static ArchiveAttempt beginArchiveSave(boolean failZipCreation) throws java.io.IOException {
+        requireMode("offline");
+        return ((IsolatedNetworkGuard) System.getSecurityManager()).beginApprovedSave(failZipCreation);
+    }
+
+    private synchronized ArchiveAttempt beginApprovedSave(boolean failZipCreation) throws java.io.IOException {
+        Path approved = Path.of("F:\\GitHub\\Headless MapTool\\artifacts\\hm04-3-save-validation"
+                + "\\session\\output\\hm04-3-validation.cmpgn");
+        if (archiveAttempt != null || !root.toString().equals(approved.getParent().getParent().toString())) {
+            throw new SecurityException("Expected the approved disposable save session");
+        }
+        var attempt = new ArchiveAttempt(this, approved, root.resolve("data/tmp"), failZipCreation);
+        attempt.checkLocations();
+        if (java.nio.file.Files.exists(approved, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new java.nio.file.FileAlreadyExistsException(approved.toString());
+        }
+        if (archivePublished) throw new SecurityException("Archive publication already completed");
+        archiveAttempt = attempt;
+        return attempt;
+    }
+
+    static void moveToNewFile(Path stage, Path destination) throws java.io.IOException {
+        // On Windows ATOMIC_MOVE uses replacement semantics. Use neither option.
+        java.nio.file.Files.move(stage, destination);
+    }
+
+    static final class ArchiveAttempt implements AutoCloseable {
+        private final IsolatedNetworkGuard guard;
+        private final Path approved;
+        private final Path staging;
+        private final boolean failZipCreation;
+        private final Thread worker = Thread.currentThread();
+        private String stageId;
+        private boolean publishing;
+        private boolean usedPublicationCheck;
+
+        private ArchiveAttempt(IsolatedNetworkGuard guard, Path approved, Path staging, boolean failZipCreation) {
+            this.guard = guard;
+            this.approved = approved;
+            this.staging = staging;
+            this.failZipCreation = failZipCreation;
+        }
+
+        private void checkLocations() throws java.io.IOException {
+            if (!staging.toString().equals(staging.toRealPath().toString())
+                    || !approved.getParent().toString().equals(approved.getParent().toRealPath().toString())
+                    || !java.nio.file.Files.getFileStore(staging)
+                            .equals(java.nio.file.Files.getFileStore(approved.getParent()))) {
+                throw new SecurityException("Archive staging and output must use canonical same-volume directories");
+            }
+        }
+
+        void publish(Path stage) throws java.io.IOException {
+            checkLocations();
+            if (Thread.currentThread() != worker || guard.archiveAttempt != this || stageId == null
+                    || usedPublicationCheck || !stage.toString().equals(staging.resolve(stageId + ".pak").toString())
+                    || !stage.toString().equals(stage.toRealPath().toString())
+                    || !java.nio.file.Files.isRegularFile(stage, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                throw new SecurityException("Expected this worker's closed native stage");
+            }
+            publishing = true;
+            try {
+                moveToNewFile(stage, approved);
+                guard.archivePublished = true;
+            } finally {
+                publishing = false;
+            }
+        }
+
+        private boolean permits(FilePermission file, Path target) {
+            if (!file.getName().equals(target.toString())) return false;
+            if (target.toString().equals(approved.toString())) {
+                if (!publishing || usedPublicationCheck || !file.getActions().equals("write")) return false;
+                usedPublicationCheck = true;
+                return true;
+            }
+            if (!target.startsWith(staging) || target.equals(staging)) return false;
+            var relative = staging.relativize(target);
+            String entry = relative.getName(0).toString();
+            if (stageId == null && relative.getNameCount() == 1 && entry.matches("[0-9A-F]{32}\\.tmp")
+                    && file.getActions().equals("write")
+                    && !java.nio.file.Files.exists(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                stageId = entry.substring(0, 32);
+            }
+            if (stageId == null) return false;
+            boolean zip = entry.equals(stageId + ".pak") && relative.getNameCount() == 1;
+            if (!entry.equals(stageId + ".tmp") && !zip) return false;
+            if (zip && failZipCreation && !publishing) return false;
+            for (Path current = target; current != null && current.startsWith(staging); current = current.getParent()) {
+                if (!java.nio.file.Files.exists(current, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+                try {
+                    if (!current.toString().equals(current.toRealPath().toString())) return false;
+                } catch (java.io.IOException failure) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public void close() {
+            if (Thread.currentThread() != worker || guard.archiveAttempt != this)
+                throw new IllegalStateException("Archive grant belongs to the save worker");
+            guard.archiveAttempt = null;
+        }
+    }
+
     @Override public void checkPermission(Permission permission) {
         if (permission instanceof SocketPermission socket) {
             countOfflineNetworkCheck("checkPermission(SocketPermission)", socket.getName(), -1, socket.getActions(), false);
@@ -206,6 +316,12 @@ public final class IsolatedNetworkGuard extends SecurityManager {
                     // Libraries may query wildcard Java FilePermissions, including <<ALL FILES>>.
                     countProtectedWrite(ProtectedWriteCategory.NONLITERAL, actions, file.getName(), null);
                     throw new SecurityException("Nonliteral file permission denied");
+                }
+                var attempt = archiveAttempt;
+                if (attempt != null && attempt.worker == Thread.currentThread()) {
+                    if (attempt.permits(file, target)) return;
+                    countProtectedWrite(ProtectedWriteCategory.CAMPAIGN_FILE, actions, file.getName(), target);
+                    throw new SecurityException("Archive worker write outside the approved stage or publication");
                 }
                 if (!target.startsWith(root) || target.toString().toLowerCase(java.util.Locale.ROOT)
                         .endsWith(".cmpgn")) {

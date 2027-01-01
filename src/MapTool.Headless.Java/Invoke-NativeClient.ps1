@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $buildPath = 'artifacts/native-headless'
 $productionBuild = $Action -eq 'BuildProduction'
-$upstreamOverlaySha256 = '3589FA7429ED8C958180B5A109C05E410FF93D6C49566F9996DCB32C1BA1043E'
+$upstreamOverlaySha256 = '86BDC03D75F8E0891AD2797CDE033123346C8EA505C47089B51C95176A6B2060'
 $livePhases = @{ LiveObserve = 'observe'; LiveRun = 'run'; LiveVerify = 'verify' }
 $livePhase = $livePhases[$Action]
 $restrictedOffline = $Action -in @('TestMutationSafety', 'TestInitiativeAdvance', 'TestTokenMovement', 'TestGameplay', 'TestLauncher', 'ExportProbe')

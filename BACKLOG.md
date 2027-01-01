@@ -21,9 +21,12 @@ These items carry no implementation or release authorization. The owner chooses 
 
 | Item | Remaining work |
 |---|---|
-| Independent interactive UAT launcher | Implemented and automatically validated for guarded blank-campaign and services-only startup, with verified artifacts, isolated logs and RuntimeOwner cleanup. Owner UAT deferred. Campaign archives and connected-server attachment remain separate. [Launch procedure](README.md#independent-interactive-uat-on-windows) |
-| Native campaign archives | Separate frame-dependent save and load callbacks, preserve the protected-write guard, and qualify an explicitly authorized disposable archive round trip. |
-| Fog-enabled controlled route movement | Reuse native initiating-client waypoint exposure, movement vetoes and final reveal in their existing order. Retain the current route restriction pending acceptance. |
+| Independent interactive UAT launcher | Implemented and automatically validated for guarded blank-campaign, services-only and reviewed campaign-archive startup, with verified artifacts, isolated logs and RuntimeOwner cleanup. The owner accepted all three scenarios. Connected-server attachment remains separate. [Launch procedure](README.md#independent-interactive-uat-on-windows) |
+| Fog-enabled controlled route movement | Recommended next milestone, subject to owner approval. Reuse native initiating-client waypoint exposure, movement vetoes and final reveal in their existing order. Retain the current route restriction pending acceptance. |
+| Embedded add-on callback settlement | Qualify native callback ordering, authorization and completion across archive activation. |
+| General-purpose campaign archive loading | Extend the two reviewed content identities only after defining and validating the wider import boundary. HM-04 provides [accepted native persistence and launcher evidence](docs/HM-04.md#milestone-closure-and-checkpoint). |
+| General-purpose campaign save authorization | Qualify destination and staging authorization beyond the single HM-04 disposable fixture. |
+| Campaign archive overwrite support | Establish explicit overwrite authorization and validate preservation under publication failures. |
 | Independently authenticated Player acceptance | Qualify native policies and readback from actual authenticated Player sessions on an authorized disposable host. |
 | Rendered Desktop comparison | Compare genuine Desktop viewport membership against the scoped Headless behavior. Preserve the distinction between sight, fog history and view membership. |
 

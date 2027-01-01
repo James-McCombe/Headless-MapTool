@@ -45,14 +45,24 @@ public final class NativeAdapter {
             if (application) {
                 Configuration.requireNoConnectionSettings(env);
                 requireIsolatedLauncher();
-                boolean blankCampaign = args.length >= 4 && "--startup".equals(args[2])
-                        && "blank-campaign".equals(args[3]);
-                if (blankCampaign) {
-                    var applicationArgs = Arrays.copyOfRange(args, 2, args.length);
+                String profile = null;
+                Path archive = null;
+                if (args.length >= 4 && "--startup".equals(args[2])) {
+                    profile = args[3];
+                    int consumed = 2;
+                    if ("campaign-archive".equals(profile)) {
+                        if (args.length < 6 || !"--campaign".equals(args[4]))
+                            throw new IllegalArgumentException("Campaign archive startup requires --campaign");
+                        archive = Path.of(args[5]);
+                        consumed = 4;
+                    } else if (!"blank-campaign".equals(profile)) {
+                        throw new IllegalArgumentException("Unknown application startup profile");
+                    }
+                    var applicationArgs = Arrays.copyOfRange(args, consumed, args.length);
                     System.arraycopy(args, 0, applicationArgs, 0, 2);
                     args = applicationArgs;
                 }
-                exit = runApplication(OfflineLibraryIpc.authorizeApplication(args, env), blankCampaign);
+                exit = runApplication(OfflineLibraryIpc.authorizeApplication(args, env), profile, archive);
             } else if (offline) {
                 requireIsolatedLauncher();
                 exit = runOffline(OfflineLibraryIpc.authorize(args, env));
@@ -148,24 +158,24 @@ public final class NativeAdapter {
 
     private record OfflineRequest(String id, String operation, JsonObject parameters) {}
 
-    private static int runApplication(OfflineLibraryIpc.Authorization authorization, boolean blankCampaign)
+    private static int runApplication(OfflineLibraryIpc.Authorization authorization, String profile, Path archive)
             throws Exception {
         var data = OfflineBootstrap.requireEmptyDataDirectory();
         try (var logging = NativeApplication.initialize();
-             var input = blankCampaign ? null : new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+             var input = profile != null ? null : new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
             int windows = Window.getWindows().length;
             if (windows != 0 || MapTool.getFrame() != null || MapTool.getClient() != null || MapTool.getServer() != null)
                 throw new IllegalStateException("Application mode requires a windowless runtime without a session");
             Map<String, Object> status = Map.of("mode", "application", "state", "ApplicationReady", "connected", false,
                     "executionReady", false, "windows", windows, "mapToolVersion", MapTool.getVersion());
-            var personal = blankCampaign ? new BlankPersonalSession() : null;
+            var personal = profile != null ? new BlankPersonalSession() : null;
             try (var libraries = new CampaignLibraryIpc(data, authorization)) {
-                if (blankCampaign) {
+                if (profile != null) {
                     var lines = new LinkedBlockingQueue<OfflineLine>(64);
                     Thread.ofPlatform().daemon().name("application-input").start(() -> readOffline(lines));
-                    var installed = startBlankCampaign(data, libraries, status, lines, personal);
+                    var installed = startPersonalCampaign(data, libraries, status, lines, personal, profile, archive);
                     if (installed == null) {
-                        event("application_startup", blankStartupStatus(status, "Cancelled"));
+                        event("application_startup", startupStatus(status, profile, "Cancelled"));
                     } else {
                         serveApplication(() -> lines.take().value(), data, libraries, installed, personal);
                     }
@@ -188,8 +198,14 @@ public final class NativeAdapter {
 
     private static Map<String, Object> startBlankCampaign(Path data, CampaignLibraryIpc libraries,
             Map<String, Object> status, BlockingQueue<OfflineLine> lines, BlankPersonalSession personal) throws Exception {
-        event("application_startup", blankStartupStatus(status, "Pending"));
-        var creating = blankStartupStatus(status, "Creating");
+        return startPersonalCampaign(data, libraries, status, lines, personal, "blank-campaign", null);
+    }
+
+    private static Map<String, Object> startPersonalCampaign(Path data, CampaignLibraryIpc libraries,
+            Map<String, Object> status, BlockingQueue<OfflineLine> lines, BlankPersonalSession personal,
+            String profile, Path archive) throws Exception {
+        event("application_startup", startupStatus(status, profile, "Pending"));
+        var creating = startupStatus(status, profile, "Creating");
         event("application_startup", creating);
 
         // The owner can still read status or shut down while native preparation or the EDT is busy.
@@ -218,10 +234,13 @@ public final class NativeAdapter {
                 return null;
             });
             personal.awaitZone(true);
-            return blankStartupTurn(stopping, () -> {
+            var initialized = blankStartupTurn(stopping, () -> {
                 personal.verifyLoaded(activation.zone());
                 return campaign(next);
             });
+            if (archive == null || stopping.get()) return initialized;
+            event("application_startup", startupStatus(status, profile, "Activating"));
+            return CampaignArchiveStartup.activate(archive, personal, libraries, next.getId(), stopping);
         }) {
             @Override
             protected void done() {
@@ -234,8 +253,8 @@ public final class NativeAdapter {
                 var line = lines.take();
                 if (line == completed) {
                     var summary = startup.get();
-                    event("campaign_initialized", summary);
-                    var installed = blankStartupStatus(status, "Installed");
+                    if (archive == null) event("campaign_initialized", summary);
+                    var installed = startupStatus(status, profile, "Installed");
                     installed.put("mapLoadState", "Loaded");
                     installed.put("personalSessionState", "Established");
                     return installed;
@@ -245,7 +264,7 @@ public final class NativeAdapter {
                 if (line.value() == null || (request != null && request.operation().equals("shutdown"))) {
                     stopping.set(true);
                     if (request != null) acknowledgeApplicationShutdown(request.id());
-                    event("application_startup", blankStartupStatus(status, "Stopping"));
+                    event("application_startup", startupStatus(status, profile, "Stopping"));
                     return null;
                 }
                 if (request == null) continue;
@@ -257,10 +276,12 @@ public final class NativeAdapter {
                 }
             }
         } catch (ExecutionException failure) {
-            var failed = blankStartupStatus(status, "Failed");
+            var failed = startupStatus(status, profile, "Failed");
             var cause = failure.getCause();
             String failureCode = "campaign_preparation_failed";
-            if (cause instanceof ExecutionException && cause.getCause() instanceof BlankPersonalSession.StartupFailure sessionFailure) {
+            if (cause instanceof CampaignArchiveStartup.Failure archiveFailure) {
+                failureCode = archiveFailure.code;
+            } else if (cause instanceof ExecutionException && cause.getCause() instanceof BlankPersonalSession.StartupFailure sessionFailure) {
                 failureCode = sessionFailure.code;
             } else if (cause instanceof BlankPersonalSession.StartupFailure sessionFailure) {
                 failureCode = sessionFailure.code;
@@ -274,7 +295,7 @@ public final class NativeAdapter {
             event("application_startup", failed);
             throw failure;
         } catch (InterruptedException failure) {
-            var failed = blankStartupStatus(status, "Failed");
+            var failed = startupStatus(status, profile, "Failed");
             failed.put("failureCode", "startup_interrupted");
             event("application_startup", failed);
             throw failure;
@@ -286,7 +307,7 @@ public final class NativeAdapter {
         }
     }
 
-    private static <T> T blankStartupTurn(AtomicBoolean stopping, Callable<T> action) throws ExecutionException {
+    static <T> T blankStartupTurn(AtomicBoolean stopping, Callable<T> action) throws ExecutionException {
         var turn = new FutureTask<>(() -> stopping.get() ? null : action.call());
         EventQueue.invokeLater(turn);
         return Uninterruptibles.getUninterruptibly(turn);
@@ -303,18 +324,23 @@ public final class NativeAdapter {
                 System.err.println("Native personal session startup failed: " + sessionFailure.code);
                 cause = sessionFailure.getCause();
             }
-            System.err.println("Native blank campaign startup failed: " + cause.getClass().getSimpleName());
+            if (cause instanceof CampaignArchiveStartup.Failure archiveFailure) {
+                System.err.println("Native archive startup failed: " + archiveFailure.code);
+                cause = archiveFailure.getCause();
+            }
+            if (cause != null)
+                System.err.println("Native personal campaign startup failed: " + cause.getClass().getSimpleName());
         }
     }
 
-    private static Map<String, Object> blankStartupStatus(Map<String, Object> services, String campaignState) {
+    private static Map<String, Object> startupStatus(Map<String, Object> services, String profile, String campaignState) {
         var status = new LinkedHashMap<>(services);
         status.put("state", switch (campaignState) {
             case "Installed" -> "ApplicationReady";
             case "Failed", "Cancelled" -> "ApplicationFailed";
             default -> "ApplicationStarting";
         });
-        status.put("startupProfile", "blank-campaign");
+        status.put("startupProfile", profile);
         status.put("campaignState", campaignState);
         return status;
     }

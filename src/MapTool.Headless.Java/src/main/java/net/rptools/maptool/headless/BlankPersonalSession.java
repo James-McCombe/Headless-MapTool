@@ -14,7 +14,10 @@ import net.rptools.maptool.client.MapTool;
 import net.rptools.maptool.client.MapToolClient;
 import net.rptools.maptool.events.MapToolEventBus;
 import net.rptools.maptool.model.Campaign;
+import net.rptools.maptool.model.AssetManager;
+import net.rptools.maptool.model.GUID;
 import net.rptools.maptool.model.Zone;
+import net.rptools.maptool.model.campaign.CampaignManager;
 import net.rptools.maptool.model.player.PersonalServerPlayerDatabase;
 import net.rptools.maptool.model.player.Player;
 import net.rptools.maptool.model.player.PlayerZoneListener;
@@ -29,13 +32,16 @@ final class BlankPersonalSession {
     private final CompletableFuture<Void> stopped = new CompletableFuture<>();
     private final CompletableFuture<Void> disconnected = new CompletableFuture<>();
     private DirectConnection.Pair direct;
+    private MapToolClient sessionClient;
     private MessageHandler statusObserver;
     private PlayerZoneListener zoneListener;
+    private CompletableFuture<Void> replacement;
 
     void start(Campaign campaign, Zone zone) throws StartupFailure {
         try {
             MapTool.startHeadlessPersonalServer(campaign, this::observeConnection);
             var client = MapTool.getClient();
+            sessionClient = client;
             var server = MapTool.getServer();
             var player = client.getPlayer();
             if (server.getState() != MapToolServer.State.Started || !server.isPersonalServer()
@@ -126,6 +132,12 @@ final class BlankPersonalSession {
     }
 
     void verifyLoaded(Zone zone) throws StartupFailure {
+        requireLoaded(zone);
+        direct.serverSide().removeMessageHandler(statusObserver);
+        statusObserver = null;
+    }
+
+    private void requireLoaded(Zone zone) throws StartupFailure {
         var player = MapTool.getPlayer();
         if (Window.getWindows().length != 0 || disconnected.isCompletedExceptionally()
                 || !hasLocalRoster() || !onLoadedMap(player, zone)
@@ -133,12 +145,102 @@ final class BlankPersonalSession {
             throw new StartupFailure("personal_player_zone_failed", new IllegalStateException(
                     "Local player and roster must both be on the loaded startup map"));
         }
-        direct.serverSide().removeMessageHandler(statusObserver);
-        statusObserver = null;
+    }
+
+    /**
+     * Replace the campaign of this personal GM session with a reviewed, callback-free model.
+     * The caller provisions the archive assets and holds native operation admission until
+     * the returned completion settles. This is not an IPC operation.
+     */
+    CompletableFuture<Void> replaceCampaign(CampaignLibraryIpc libraries, GUID expectedCampaignId,
+                                            Campaign next, GUID savedZoneId) {
+        var client = MapTool.getClient();
+        var server = MapTool.getServer();
+        if (!EventQueue.isDispatchThread() || direct == null || replacement != null || zoneListener == null
+                || client == null || client != sessionClient
+                || !client.getConnection().isAlive() || server == null || !server.isPersonalServer()
+                || !hasLocalRoster() || !MapTool.getPlayer().getLoaded()
+                || !client.getCampaign().getId().equals(expectedCampaignId)
+                || libraries.registrationBusy()) {
+            throw new IllegalStateException("Campaign replacement requires the settled personal GM session on the EDT");
+        }
+        if (next.getId().equals(expectedCampaignId) || !next.getRemoteRepositoryList().isEmpty()
+                || next.getZones().stream().flatMap(zone -> zone.getAllTokens().stream())
+                        .anyMatch(token -> token.getName().regionMatches(true, 0, "Lib:", 0, 4))) {
+            throw new IllegalArgumentException("Expected a distinct callback-free local campaign");
+        }
+        var zone = MapTool.resolveInitialZone(next, savedZoneId, true);
+        if (zone == null || next.getAllAssetIds().stream().anyMatch(id -> {
+            var asset = id != null && AssetManager.hasAssetInMemory(id) ? AssetManager.getAsset(id) : null;
+            return asset == null || asset.getData() == null || asset.getData().length == 0;
+        })) {
+            throw new IllegalArgumentException("Replacement campaign requires a map and all referenced assets locally");
+        }
+
+        var received = new CompletableFuture<Void>();
+        var result = new CompletableFuture<Void>();
+        String playerName = client.getPlayer().getName();
+        MessageHandler observer = (id, bytes) -> {
+            try {
+                var message = Message.parseFrom(bytes);
+                if (!message.hasUpdatePlayerStatusMsg()) return;
+                var status = message.getUpdatePlayerStatusMsg();
+                if (status.getLoaded() && playerName.equals(status.getPlayer())
+                        && zone.getId().toString().equals(status.getZoneGuid())) {
+                    // The native handler has applied the loaded status on this receive turn.
+                    // The preceding SetCampaign had already queued server adoption on the EDT.
+                    EventQueue.invokeLater(() -> received.complete(null));
+                }
+            } catch (InvalidProtocolBufferException failure) {
+                EventQueue.invokeLater(() -> received.completeExceptionally(failure));
+            }
+        };
+        replacement = result;
+        direct.serverSide().addMessageHandler(observer);
+        result.whenComplete((ignored, failure) -> {
+            direct.serverSide().removeMessageHandler(observer);
+            replacement = null;
+        });
+        try {
+            libraries.invalidate();
+            new CampaignManager().clearCampaignData();
+            MapTool.serverCommand().setCampaign(next);
+            MapTool.installHeadlessPersonalCampaign(next);
+            var images = NativeAdapter.selection.activateReplacement(client, zone);
+            CompletableFuture.anyOf(images.thenCompose(ignored -> received), disconnected)
+                    .whenCompleteAsync((ignored, failure) -> {
+                        if (result.isDone()) return;
+                        if (failure != null) {
+                            result.completeExceptionally(failure);
+                            return;
+                        }
+                        try {
+                            requireLoaded(zone);
+                            if (MapTool.getServer() != server || client.getCampaign() != next
+                                    || !server.getCampaign().getId().equals(next.getId())
+                                    || server.getCampaign().getZone(zone.getId()) == null
+                                    || NativeContext.currentZone() != zone) {
+                                throw new IllegalStateException("Personal campaign replacement did not settle");
+                            }
+                            NativeAdapter.event("campaign_changed", NativeAdapter.campaign(client));
+                            result.complete(null);
+                        } catch (Exception failureToSettle) {
+                            result.completeExceptionally(failureToSettle);
+                        }
+                    }, EventQueue::invokeLater);
+        } catch (RuntimeException | LinkageError failure) {
+            result.completeExceptionally(failure);
+        }
+        return result;
     }
 
     private static boolean onLoadedMap(Player player, Zone zone) {
         return zone.getId().equals(player.getZoneId()) && player.getLoaded();
+    }
+
+    boolean awaitStartupReplacement(CompletableFuture<Void> transition) throws ExecutionException {
+        Uninterruptibles.getUninterruptibly(CompletableFuture.anyOf(transition, stopped));
+        return !stopped.isDone();
     }
 
     void stopWaiting() {
@@ -146,6 +248,7 @@ final class BlankPersonalSession {
     }
 
     void close() {
+        if (replacement != null) replacement.completeExceptionally(new IllegalStateException("Personal session closed"));
         if (zoneListener != null) {
             new MapToolEventBus().getMainEventBus().unregister(zoneListener);
             zoneListener = null;
@@ -155,6 +258,7 @@ final class BlankPersonalSession {
             statusObserver = null;
         }
         MapTool.closeHeadlessPersonalServer();
+        sessionClient = null;
     }
 
     static final class StartupFailure extends Exception {

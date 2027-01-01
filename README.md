@@ -37,16 +37,18 @@ dotnet build '..\Maptool MCP\src\MapTool.Console\MapTool.Console.csproj' -c Rele
 ```
 
 Use the [Gradle input setup](docs/GRADLE.md#inputs) for first-time cache
-and wrapper preparation. Launch either scenario from the Headless checkout.
+and wrapper preparation. Launch one scenario at a time from the Headless checkout.
 
 ```powershell
 $engineJar = 'F:\Headless-Runtimes\maptool\1.18.9\assets\23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9\MapTool-1.18.9.jar'
 py -3 .\scripts\launch-uat.py --help
 py -3 .\scripts\launch-uat.py --scenario blank-campaign --java-home $env:JAVA_HOME --engine-jar $engineJar
 py -3 .\scripts\launch-uat.py --scenario services-only --java-home $env:JAVA_HOME --engine-jar $engineJar
+$campaign = 'F:\GitHub\Maptool MCP\TestCampaign.cmpgn'
+py -3 .\scripts\launch-uat.py --scenario campaign-archive --campaign $campaign --java-home $env:JAVA_HOME --engine-jar $engineJar
 ```
 
-Run the second scenario after closing the first. Use the path options in
+Use the path options in
 `--help` for a different checkout or build location. The launcher uses
 trusted local build outputs and checks the JARs against the pinned engine
 lock and the matching Gradle report.
@@ -69,6 +71,29 @@ check for application mode with no established campaign or connection.
 Enter `detach` to finish. During startup, an initial campaign query can
 show `state_unavailable` until Java is ready.
 
+For campaign archives, wait for the startup progress and Java's
+`ApplicationReady`. Enter these commands one at a time.
+
+```text
+get_status
+get_campaign_info
+list_maps
+get_current_map
+[r: getTokens('json')]
+detach
+```
+
+Expect campaign `TestCampaign`, two maps, saved selection on `Map2` and
+three token IDs from `getTokens('json')`. In `get_current_map`, the
+`tokenIds` array holds the current selection, so a newly opened map can
+have an empty selection. Use `list_tokens <mapId>` for map inventory. The reviewed HM-04.3 save is also supported
+at `artifacts\hm04-3-save-validation\session\output\hm04-3-validation.cmpgn`.
+Pass its path as `--campaign` to test the saved version, where Map2's
+player alias is `HM-04.3 saved witness`. Java verifies the content identity
+of either reviewed archive before native decoding. The source can be
+selected from any local path. Startup reports an error for missing,
+malformed or unreviewed inputs. Campaign sources are opened read-only.
+
 Each run prints its own `artifacts/interactive-uat/<session-id>/` directory.
 Look in `logs/` for Java application logs, `owner.stderr.log` for owner
 diagnostics, `artifacts/native-headless/lifecycle/` within the session for
@@ -79,9 +104,11 @@ result. Ctrl+C requests the same owner stop. A failure or incomplete
 shutdown returns a nonzero exit and points to the logs.
 
 The launcher supports guarded local sessions with disposable data.
-Connected GM, authenticated Player, campaign archive loading and scripted
-regression fixtures are deferred. Automated checks passed for both presets,
-repeated isolation, early admission and cleanup. The owner deferred interactive UAT while working remotely. [Validation evidence](docs/DEVELOPMENT-DIRECTION-2026-12.md#launcher-validation)
+The archive scenario is limited to the two reviewed, callback-free MapTool
+1.18.9 archives in a personal GM session. Connected GM, authenticated
+Player, embedded callbacks, and archive save or overwrite through the
+launcher remain deferred. The owner independently accepted all three
+launcher scenarios. [Owner UAT and status semantics](docs/HM-04.md#hm-045a-owner-uat-and-status-consistency)
 
 ### Existing production artifact workflow
 

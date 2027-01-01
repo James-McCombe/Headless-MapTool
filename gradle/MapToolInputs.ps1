@@ -37,7 +37,8 @@ try {
         foreach ($line in Get-Content -LiteralPath $diff) {
             if (!$line.StartsWith('--- a/')) { continue }
             $name = $line.Substring(6)
-            if ($name -cnotmatch '^net/rptools/maptool/([a-zA-Z0-9_]+/)*[a-zA-Z0-9_]+\.java$') {
+            $packedFile = $diff -eq $patch -and $name -ceq 'net/rptools/lib/io/PackedFile.java'
+            if (!$packedFile -and $name -cnotmatch '^net/rptools/maptool/([a-zA-Z0-9_]+/)*[a-zA-Z0-9_]+\.java$') {
                 throw "Unexpected upstream path: $name"
             }
             if ($archive) {

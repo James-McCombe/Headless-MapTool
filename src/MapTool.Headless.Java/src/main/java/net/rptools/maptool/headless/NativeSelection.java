@@ -57,6 +57,16 @@ final class NativeSelection {
     }
 
     void activateRegisteredZone(MapToolClient client, Zone zone) {
+        registrationLoad = activateZone(client, zone, false);
+    }
+
+    CompletableFuture<Void> activateReplacement(MapToolClient client, Zone zone) {
+        models.clear();
+        campaign = client.getCampaign();
+        return activateZone(client, zone, true);
+    }
+
+    private CompletableFuture<Void> activateZone(MapToolClient client, Zone zone, boolean replacement) {
         var expectedCampaign = client.getCampaign();
         var old = current;
         var bus = new MapToolEventBus().getMainEventBus();
@@ -65,7 +75,7 @@ final class NativeSelection {
         var loaded = new CompletableFuture<Void>();
 
         bus.post(new ZoneLoading(zone));
-        ImageManager.flush(assets);
+        if (!replacement) ImageManager.flush(assets);
         switchTo(zone);
         if (old != null && old != zone) bus.post(new ZoneDeactivated(old));
         bus.post(new ZoneActivated(zone));
@@ -80,7 +90,7 @@ final class NativeSelection {
             }
             try {
                 bus.post(new ZoneLoaded(zone));
-                ZoneLoadedListener.dispatch(zone);
+                if (!replacement) ZoneLoadedListener.dispatch(zone);
                 loaded.complete(null);
             } catch (RuntimeException | LinkageError failure) {
                 loaded.completeExceptionally(failure);
@@ -90,16 +100,23 @@ final class NativeSelection {
         for (var asset : assets) {
             var image = ImageManager.getImage(asset, (img, flags, x, y, width, height) -> {
                 EventQueue.invokeLater(() -> {
+                    if (replacement && img == ImageManager.BROKEN_IMAGE) {
+                        loaded.completeExceptionally(new IllegalStateException("Replacement map image did not decode"));
+                        return;
+                    }
                     waiting.remove(asset);
                     finish.run();
                 });
                 return false;
             });
+            if (replacement && image == ImageManager.BROKEN_IMAGE) {
+                loaded.completeExceptionally(new IllegalStateException("Replacement map image did not decode"));
+            }
             if (image != ImageManager.TRANSFERING_IMAGE) waiting.remove(asset);
         }
-        registrationLoad = loaded;
         // Like the desktop loaded event, this runs after the registration turn.
         if (waiting.isEmpty()) EventQueue.invokeLater(finish);
+        return loaded;
     }
 
     CompletableFuture<Void> takeRegistrationLoad() {

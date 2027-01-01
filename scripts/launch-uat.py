@@ -17,13 +17,18 @@ import uuid
 
 HEADLESS = Path(__file__).resolve().parents[1]
 MODULE = HEADLESS / "src/MapTool.Headless.Java"
-PRESETS = {"blank-campaign": ["--startup", "blank-campaign"], "services-only": []}
+PRESETS = {
+    "blank-campaign": ["--startup", "blank-campaign"],
+    "services-only": [],
+    "campaign-archive": ["--startup", "campaign-archive"],
+}
 
 
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", choices=PRESETS, default="blank-campaign",
-                        help="start Default / Grasslands (default) or only native application services")
+                        help="start Default / Grasslands, native application services, or a reviewed campaign archive")
+    parser.add_argument("--campaign", type=Path, help="existing reviewed .cmpgn file for campaign-archive")
     parser.add_argument("--java-home", type=Path, default=os.getenv("JAVA_HOME"),
                         help="Java 21 JDK directory (default: JAVA_HOME)")
     parser.add_argument("--engine-jar", type=Path, required=True, help="pinned standalone MapTool 1.18.9 JAR")
@@ -38,6 +43,8 @@ def arguments():
     args = parser.parse_args()
     if args.java_home is None:
         parser.error("set JAVA_HOME or provide --java-home")
+    if (args.scenario == "campaign-archive") != (args.campaign is not None):
+        parser.error("--campaign is required for campaign-archive and only valid for that scenario")
     return args
 
 
@@ -103,7 +110,7 @@ def isolated_environment(run, java):
     }
 
 
-def session(scenario, java, owner_exe, console_exe, classpath, identity):
+def session(scenario, campaign, java, owner_exe, console_exe, classpath, identity):
     session_id = uuid.uuid4().hex
     run = HEADLESS / "artifacts/interactive-uat" / session_id
     run.mkdir(parents=True)
@@ -114,10 +121,17 @@ def session(scenario, java, owner_exe, console_exe, classpath, identity):
 
     env = isolated_environment(run, java)
     pipe = "maptool-uat-" + session_id
+    # The native XStream campaign model contains Java2D fog geometry.
+    archive_opens = [] if campaign is None else [
+        "--add-opens=java.base/java.lang=ALL-UNNAMED",
+        "--add-opens=java.desktop/java.awt.geom=ALL-UNNAMED",
+        "--add-opens=java.desktop/sun.awt.geom=ALL-UNNAMED",
+    ]
     command = [
         str(owner_exe), pipe, "--concurrent", "--", str(java),
         "-Djava.awt.headless=true", "-Dmaptool.stageOne=true", "-Duser.language=en",
         "--add-opens=java.base/java.util=ALL-UNNAMED", "--add-opens=java.desktop/java.awt=ALL-UNNAMED",
+        *archive_opens,
         f"-Duser.home={run / 'home'}", f"-Djava.io.tmpdir={run / 'tmp'}",
         f"-DMAPTOOL_DATADIR={run / 'data'}", f"-DMAPTOOL_LOGDIR={run / 'logs'}",
         f"-Disolated.root={run}", "-Disolated.mode=offline",
@@ -126,6 +140,8 @@ def session(scenario, java, owner_exe, console_exe, classpath, identity):
         "-cp", classpath, "net.rptools.maptool.headless.NativeAdapter", "--mode", "application",
         *PRESETS[scenario],
     ]
+    if campaign is not None:
+        command.extend(("--campaign", str(campaign)))
     with (run / "owner.stderr.log").open("wb") as log:
         owner = subprocess.Popen(command, cwd=run, env=env, creationflags=subprocess.CREATE_NO_WINDOW,
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
@@ -142,8 +158,8 @@ def attach(owner, console_exe, pipe, run, env):
     def read_owner():
         try:
             for line in owner.stdout:
-                event = json.loads(line).get("event")
-                messages.put((event, None))
+                frame = json.loads(line)
+                messages.put((frame.get("event"), frame.get("failureCode")))
         except (OSError, ValueError):
             messages.put(("owner_output_failed", None))
         finally:
@@ -164,11 +180,13 @@ def attach(owner, console_exe, pipe, run, env):
             send_owner("grant-operate " + grant)
             deadline = time.monotonic() + 35
             while True:
-                event, _ = messages.get(timeout=max(0, deadline - time.monotonic()))
+                event, code = messages.get(timeout=max(0, deadline - time.monotonic()))
                 if event == "operate_grant_ready":
                     break
                 if event == "owner_ready":
                     ready = True
+                elif event == "owner_startup_failed":
+                    raise RuntimeError(f"Native application startup failed ({code}).")
                 elif event in ("operate_grant_rejected", "owner_closed", "owner_output_failed"):
                     raise RuntimeError(f"Could not provision console attachment ({event}).")
 
@@ -185,6 +203,8 @@ def attach(owner, console_exe, pipe, run, env):
             if event == "owner_ready":
                 ready = True
                 print("ApplicationReady (Java).", flush=True)
+            elif event == "owner_startup_failed":
+                raise RuntimeError(f"Native application startup failed ({code}).")
             elif event == "console_exited":
                 if code != 0:
                     raise RuntimeError(f"Interactive console exited with code {code}.")
@@ -224,9 +244,11 @@ def attach(owner, console_exe, pipe, run, env):
                 reader.join(timeout=2)
                 owner.stdout.close()
 
-        if owner.returncode != 0:
+        if owner.returncode is None:
             result = 1
-            print(f"RuntimeOwner shutdown unconfirmed (exit {owner.returncode}).", file=sys.stderr)
+        elif owner.returncode != 0:
+            result = 1
+            print(f"RuntimeOwner exited with status {owner.returncode}. See the lifecycle logs.", file=sys.stderr)
         else:
             print("RuntimeOwner confirmed shutdown and Java exit.", flush=True)
         print(f"Session logs: {run}", flush=True)
@@ -239,12 +261,15 @@ def main():
         print("The interactive UAT launcher requires Windows.", file=sys.stderr)
         return 2
     try:
+        campaign = args.campaign.resolve(strict=True) if args.campaign is not None else None
+        if campaign is not None and not campaign.is_file():
+            raise ValueError("--campaign must name an existing campaign file.")
         inputs = verify_inputs(args)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"UAT preflight failed: {error}", file=sys.stderr)
         return 2
     try:
-        return session(args.scenario, *inputs)
+        return session(args.scenario, campaign, *inputs)
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"UAT failed: {error}", file=sys.stderr)
         return 1

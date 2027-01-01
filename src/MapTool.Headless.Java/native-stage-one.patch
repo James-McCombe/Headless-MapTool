@@ -242,13 +242,39 @@
  
      // Install new campaign
      ZoneRenderer currRenderer = null;
-@@ -971,6 +1065,77 @@
+@@ -971,6 +1065,101 @@
      MapTool.getFrame().getCampaignPanel().reset();
      MapTool.getFrame().getGmPanel().reset();
      UserDefinedMacroFunctions.getInstance().handleCampaignLoadMacroEvent();
 +  }
 +
-+  private static @Nullable Zone resolveInitialZone(
++  /** Publish the prepared model of an existing windowless personal session. */
++  public static void installHeadlessPersonalCampaign(Campaign next) {
++    if (!Boolean.getBoolean("maptool.stageOne") || clientFrame != null
++        || !EventQueue.isDispatchThread() || client == null || !isPersonalServer()
++        || !client.getPlayer().isGM()) {
++      throw new IllegalStateException("Expected a windowless personal GM session on the EDT");
++    }
++    var retiredImages = new java.util.HashSet<>(client.getCampaign().getAllAssetIds());
++    retiredImages.removeAll(next.getAllAssetIds());
++    client.setCampaign(next);
++    detachedCampaign = next;
++    headlessChatIdentity = null;
++    LibraryManager.reconcilePassiveTokens();
++    retiredImages.stream().filter(Objects::nonNull).forEach(ImageManager::flushImage);
++    for (Zone zone : next.getZones()) {
++      publishCampaignZone(zone);
++    }
++    AssetManager.updateRepositoryList();
++  }
++
++  private static void publishCampaignZone(Zone zone) {
++    var bus = new MapToolEventBus().getMainEventBus();
++    bus.post(new ZoneAdded(zone));
++    bus.post(new TokensAdded(zone, zone.getAllTokens()));
++  }
++
++  public static @Nullable Zone resolveInitialZone(
 +      Campaign campaign, @Nullable GUID defaultZoneId, boolean includeHidden) {
 +    // Find the map to place the player on first. If `defaultZoneId` was provided and is a
 +    // visible map, use it. Otherwise fall back to the campaign's configured landing map. If that is
@@ -310,17 +336,15 @@
 +    LibraryManager.reconcilePassiveTokens();
 +    retiredImages.stream().filter(Objects::nonNull).forEach(net.rptools.maptool.util.ImageManager::flushImage);
 +    if (campaign != null) {
-+      var bus = new MapToolEventBus().getMainEventBus();
 +      for (var zone : campaign.getZones()) {
-+        bus.post(new ZoneAdded(zone));
-+        bus.post(new TokensAdded(zone, zone.getAllTokens()));
++        publishCampaignZone(zone);
 +      }
 +    }
 +    return initialZone;
    }
  
    public static AssetTransferManager getAssetTransferManager() {
-@@ -998,47 +1163,93 @@
+@@ -998,47 +1187,93 @@
        ServerSidePlayerDatabase playerDatabase,
        LocalPlayer player)
        throws IOException {
@@ -438,7 +462,7 @@
        throw e;
      }
      if (!server.isPersonalServer()) {
-@@ -1047,8 +1258,11 @@
+@@ -1047,8 +1282,11 @@
      }
  
      // Adopt the local connection, no handshake required.
@@ -450,7 +474,7 @@
      // Update the client, including running onCampaignLoad.
      EventQueue.invokeLater(
          () -> {
-@@ -1080,6 +1294,24 @@
+@@ -1080,6 +1318,24 @@
  
      server.stop();
      getFrame().getConnectionPanel().stopHosting();
@@ -475,7 +499,7 @@
    }
  
    public static List<Player> getPlayerList() {
-@@ -1114,8 +1346,13 @@
+@@ -1114,8 +1370,13 @@
  
    public static void removeZone(Zone zone) {
      MapTool.serverCommand().removeZone(zone.getId());
@@ -490,7 +514,7 @@
  
      // Now we have fire off adding the tokens in the zone
      new MapToolEventBus().getMainEventBus().post(new TokensRemoved(zone, zone.getAllTokens()));
-@@ -1135,7 +1372,25 @@
+@@ -1135,7 +1396,25 @@
          zoneToRemove = singleZone;
        }
      }
@@ -516,7 +540,7 @@
      serverCommand().putZone(zone);
  
      // Now that clients know about the new zone, we can delete the single empty zone. Otherwise
-@@ -1149,6 +1404,12 @@
+@@ -1149,6 +1428,12 @@
      // Now we have fire off adding the tokens in the zone
      new MapToolEventBus().getMainEventBus().post(new TokensAdded(zone, zone.getAllTokens()));
  
@@ -529,7 +553,7 @@
      // Show the new zone
      if (changeZone) {
        clientFrame.setCurrentZoneRenderer(ZoneRendererFactory.newRenderer(zone));
-@@ -1166,6 +1427,23 @@
+@@ -1166,6 +1451,23 @@
    }
  
    public static void startPersonalServer(Campaign campaign)
@@ -553,7 +577,7 @@
        throws IOException, NoSuchAlgorithmException, InvalidKeySpecException {
      var player = new LocalPlayer();
      startServer(
-@@ -1175,7 +1453,8 @@
+@@ -1175,7 +1477,8 @@
          new ServerPolicy(),
          campaign,
          PlayerDatabaseFactory.getPersonalServerPlayerDatabase(player),
@@ -563,7 +587,7 @@
    }
  
    private static void setUpClient(@Nonnull MapToolClient client) {
-@@ -1409,7 +1688,8 @@
+@@ -1409,7 +1712,8 @@
    }
  
    public static boolean useToolTipsForUnformatedRolls() {
@@ -573,7 +597,7 @@
        return AppPreferences.useToolTipForInlineRoll.get();
      } else {
        return getServerPolicy().getUseToolTipsForDefaultRollFormat();
-@@ -1671,9 +1951,7 @@
+@@ -1671,9 +1975,7 @@
  
      // Protocol handlers
      // cp:// is registered by the RPTURLStreamHandlerFactory constructor (why?)
@@ -1142,6 +1166,17 @@
              case ALL: // Show FoW for ANY Token I own
                return t.getHasSight() && AppUtil.playerOwns(t);
              case NPC: // Show FoW for only NPC Tokens I own
+@@ -2004,7 +2014,9 @@
+ 
+   public void optimize() {
+     log.debug("Optimizing Map " + getName());
+-    MapTool.getFrame().setStatusMessage(I18N.getText("Zone.status.optimizing", getName()));
++    if (!Boolean.getBoolean("maptool.stageOne") || MapTool.getFrame() != null) {
++      MapTool.getFrame().setStatusMessage(I18N.getText("Zone.status.optimizing", getName()));
++    }
+     collapseDrawables();
+   }
+ 
 --- a/net/rptools/maptool/client/ui/zone/SelectionModel.java
 +++ b/net/rptools/maptool/client/ui/zone/SelectionModel.java
 @@ -131,6 +131,14 @@
@@ -6057,3 +6092,374 @@
 +          }
          });
    }
+--- a/net/rptools/maptool/model/campaign/CampaignManager.java
++++ b/net/rptools/maptool/model/campaign/CampaignManager.java
+@@ -33,7 +33,9 @@
+    * campaign is about to be loaded, sent from the server, or a new campaign is created.
+    */
+   public void clearCampaignData() {
+-    MapTool.getFrame().getOverlayPanel().removeAllOverlays();
++    if (!Boolean.getBoolean("maptool.stageOne") || MapTool.getFrame() != null) {
++      MapTool.getFrame().getOverlayPanel().removeAllOverlays();
++    }
+     JSScriptEngine.resetContexts();
+     new LibraryManager().deregisterAllLibraries();
+     new DataStoreManager().getDefaultDataStoreForRemoteUpdate().clear();
+--- a/net/rptools/lib/io/PackedFile.java
++++ b/net/rptools/lib/io/PackedFile.java
+@@ -103,6 +103,7 @@
+   private final File tmpFile; // Temporary directory where changes are kept
+ 
+   private boolean dirty;
++  private boolean newStage;
+   private boolean propsLoaded;
+ 
+   private Map<String, Object> propertyMap = new HashMap<String, Object>();
+@@ -139,9 +140,13 @@
+   }
+ 
+   public PackedFile(File file) {
++    this(file, new File(tmpDir, new GUID() + ".tmp"));
++  }
++
++  private PackedFile(File file, File stagingTree) {
+     this.file = file;
+     dirty = !file.exists();
+-    tmpFile = new File(tmpDir, new GUID() + ".tmp");
++    tmpFile = stagingTree;
+   }
+ 
+   /**
+@@ -284,53 +289,8 @@
+           zout.setLevel(Deflater.BEST_COMPRESSION); // fast compression
+ 
+           try {
+-            saveTimer.start(CONTENT_FILE);
+-            if (hasFile(CONTENT_FILE)) {
+-              saveEntry(zout, CONTENT_FILE);
+-            }
+-            saveTimer.stop(CONTENT_FILE);
+-
+-            saveTimer.start(PROPERTY_FILE);
+-            if (getPropertyMap().isEmpty()) {
+-              removeFile(PROPERTY_FILE);
+-            } else {
+-              zout.putNextEntry(new ZipEntry(PROPERTY_FILE));
+-              xstream.toXML(getPropertyMap(), zout);
+-              zout.closeEntry();
+-            }
+-            saveTimer.stop(PROPERTY_FILE);
+-
+-            // Now put each file
+-            saveTimer.start("addFiles");
+-            addedFileSet.remove(CONTENT_FILE);
+-            for (String path : addedFileSet) {
+-              saveEntry(zout, path);
+-            }
+-            saveTimer.stop("addFiles");
+-
+-            // Copy the rest of the zip entries over
+-            saveTimer.start("copyFiles");
+-            if (file.exists()) {
+-              Enumeration<? extends ZipEntry> entries = zFile.entries();
+-              while (entries.hasMoreElements()) {
+-                ZipEntry entry = entries.nextElement();
+-                if (!entry.isDirectory()
+-                    && !addedFileSet.contains(entry.getName())
+-                    && !removedFileSet.contains(entry.getName())
+-                    && !CONTENT_FILE.equals(entry.getName())
+-                    && !PROPERTY_FILE.equals(entry.getName())) {
+-                  zout.putNextEntry(entry);
+-                  try (InputStream is = getFileAsInputStream(entry.getName())) {
+-                    // When copying, always use an InputStream
+-                    IOUtils.copy(is, zout);
+-                  }
+-                  zout.closeEntry();
+-                } else if (entry.isDirectory()) {
+-                  zout.putNextEntry(entry);
+-                  zout.closeEntry();
+-                }
+-              }
+-            }
++            writeEntries(zout, saveTimer, true);
++
+             try {
+               if (zFile != null) {
+                 zFile.close();
+@@ -390,6 +350,84 @@
+             saveTimer.stop("cleanup");
+           }
+         });
++  }
++
++  /** Reserve fresh native staging in the application's PackedFile work directory. */
++  public static PackedFile newArchiveStage() throws IOException {
++    var root = tmpDir.toPath().toAbsolutePath();
++    if (!root.toString().equals(root.toRealPath().toString())) {
++      throw new IOException("PackedFile staging requires its canonical work directory");
++    }
++    var id = new GUID().toString();
++    var packed = new PackedFile(root.resolve(id + ".pak").toFile(),
++        root.resolve(id + ".tmp").toFile());
++    java.nio.file.Files.createDirectory(packed.tmpFile.toPath());
++    packed.newStage = true;
++    return packed;
++  }
++
++  /** Create a staged ZIP exclusively and propagate write and close failures. */
++  public void saveNewStage() throws IOException {
++    if (!newStage || !dirty) throw new IllegalStateException("Expected a fresh archive stage");
++    CodeTimer.using("PackedFile.saveNewStage", timer -> {
++      try (var out = new ZipOutputStream(new BufferedOutputStream(java.nio.file.Files.newOutputStream(
++          file.toPath(), java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE)))) {
++        out.setLevel(Deflater.BEST_COMPRESSION);
++        writeEntries(out, timer, false);
++      }
++    });
++    dirty = false;
++  }
++
++  private void writeEntries(ZipOutputStream zout, CodeTimer saveTimer, boolean copyOriginal)
++      throws IOException {
++    saveTimer.start(CONTENT_FILE);
++    if (hasFile(CONTENT_FILE)) {
++      saveEntry(zout, CONTENT_FILE);
++    }
++    saveTimer.stop(CONTENT_FILE);
++
++    saveTimer.start(PROPERTY_FILE);
++    if (getPropertyMap().isEmpty()) {
++      removeFile(PROPERTY_FILE);
++    } else {
++      zout.putNextEntry(new ZipEntry(PROPERTY_FILE));
++      xstream.toXML(getPropertyMap(), zout);
++      zout.closeEntry();
++    }
++    saveTimer.stop(PROPERTY_FILE);
++
++    // Now put each file
++    saveTimer.start("addFiles");
++    addedFileSet.remove(CONTENT_FILE);
++    for (String path : addedFileSet) {
++      saveEntry(zout, path);
++    }
++    saveTimer.stop("addFiles");
++
++    // Copy the rest of the zip entries over
++    saveTimer.start("copyFiles");
++    if (copyOriginal && file.exists()) {
++      Enumeration<? extends ZipEntry> entries = zFile.entries();
++      while (entries.hasMoreElements()) {
++        ZipEntry entry = entries.nextElement();
++        if (!entry.isDirectory()
++            && !addedFileSet.contains(entry.getName())
++            && !removedFileSet.contains(entry.getName())
++            && !CONTENT_FILE.equals(entry.getName())
++            && !PROPERTY_FILE.equals(entry.getName())) {
++          zout.putNextEntry(entry);
++          try (InputStream is = getFileAsInputStream(entry.getName())) {
++            // When copying, always use an InputStream
++            IOUtils.copy(is, zout);
++          }
++          zout.closeEntry();
++        } else if (entry.isDirectory()) {
++          zout.putNextEntry(entry);
++          zout.closeEntry();
++        }
++      }
++    }
+   }
+ 
+   private void saveEntry(ZipOutputStream zout, String path) throws IOException {
+@@ -513,7 +551,7 @@
+     }
+ 
+     boolean ret = false;
+-    if (file.exists()) {
++    if (file.exists() && (!newStage || !dirty)) {
+       ZipFile zipFile = getZipFile();
+       ZipEntry ze = zipFile.getEntry(path);
+       ret = (ze != null);
+@@ -750,6 +788,14 @@
+   }
+ 
+   protected File getExplodedFile(String path) {
++    if (newStage) {
++      for (String part : path.split("/", -1)) {
++        if (!part.matches("[A-Za-z0-9_.-]+") || part.equals(".") || part.equals("..")
++            || part.endsWith(".")) {
++          throw new IllegalArgumentException("Invalid native archive entry path");
++        }
++      }
++    }
+     return new File(tmpFile, path);
+   }
+ 
+--- a/net/rptools/maptool/util/PersistenceUtil.java
++++ b/net/rptools/maptool/util/PersistenceUtil.java
+@@ -386,36 +386,12 @@
+               persistedCampaign.currentZoneId = currentZoneRenderer.getZone().getId();
+               persistedCampaign.currentView = currentZoneRenderer.getZoneScale();
+             }
+-            // Save all assets in active use (consolidate duplicates between maps)
+-            saveTimer.start("Collect all assets");
+-            Set<MD5Key> allAssetIds = campaign.getAllAssetIds();
+-            for (MD5Key key : allAssetIds) {
+-              // Put in a placeholder; all we really care about is the MD5Key for now...
+-              persistedCampaign.assetMap.put(key, null);
+-            }
+-            saveTimer.stop("Collect all assets");
+-
+-            // And store the asset elsewhere
+-            saveTimer.start("Save assets");
+-            saveAssets(allAssetIds, pakFile);
+-            saveTimer.stop("Save assets");
+-
+-            // Store the Drop In Libraries.
+-            saveTimer.start("Save Drop In Libraries");
+-            saveAddOnLibraries(pakFile);
+-            saveTimer.stop("Save Drop In Libraries");
+-
+-            // Store the Game Data
+-            saveTimer.start("Save Game Data");
+-            saveGameData(pakFile);
+-            saveTimer.stop("Save Game Data");
++            packageCampaign(persistedCampaign, pakFile, saveTimer);
+ 
+             try {
+               saveTimer.start("Set content");
+ 
+-              pakFile.setContent(persistedCampaign);
+-              pakFile.setProperty(PROP_CAMPAIGN_VERSION, CAMPAIGN_VERSION);
+-              pakFile.setProperty(PROP_VERSION, MapTool.getVersion());
++              writeCampaignContent(persistedCampaign, pakFile);
+ 
+               saveTimer.stop("Set content");
+               saveTimer.start("Save");
+@@ -473,6 +449,126 @@
+           saveCampaignThumbnail(campaignFile.getName());
+           saveTimer.stop("Thumbnail");
+         });
++  }
++
++  /**
++   * Stage the selected campaign with the native writer. The calling operation must
++   * keep the captured model stable and authorize publication separately.
++   */
++  @FunctionalInterface
++  public interface ArchivePublication {
++    void publish(java.nio.file.Path stage) throws IOException;
++  }
++
++  public static void saveHeadlessCampaign(
++      Campaign campaign, GUID activeZone, ArchivePublication publication)
++      throws IOException, InterruptedException, net.rptools.maptool.client.AppState.FailedToAcquireLockException {
++    if (!Boolean.getBoolean("maptool.stageOne") || MapTool.getFrame() != null
++        || java.awt.EventQueue.isDispatchThread() || !MapTool.isPersonalServer()
++        || !MapTool.getPlayer().isGM() || MapTool.getCampaign() != campaign || activeZone == null
++        || campaign.getZone(activeZone) == null
++        || campaign.getZone(activeZone) != net.rptools.maptool.headless.NativeContext.currentZone()) {
++      throw new IllegalStateException("Expected a captured personal GM campaign on the save worker");
++    }
++    net.rptools.maptool.client.AppState.acquireBackgroundTaskLock(30);
++    try {
++      var persisted = new PersistedCampaign();
++      persisted.campaign = campaign;
++      persisted.currentZoneId = activeZone;
++      java.nio.file.Path stage;
++      try (var packed = PackedFile.newArchiveStage()) {
++        CodeTimer.using("HeadlessCampaignSave", timer -> {
++          packageCampaign(persisted, packed, timer);
++          writeCampaignContent(persisted, packed);
++          packed.saveNewStage();
++        });
++        stage = packed.getPackedFile().toPath();
++      }
++      try (var packed = new PackedFile(stage.toFile())) {
++        packed.setModelVersionManager(campaignVersionManager);
++        if (!CAMPAIGN_VERSION.equals(packed.getProperty(PROP_CAMPAIGN_VERSION))
++            || !MapTool.getVersion().equals(packed.getProperty(PROP_VERSION))
++            || !(packed.getContent(CAMPAIGN_VERSION) instanceof PersistedCampaign checked)
++            || checked.campaign == null || !campaign.getId().equals(checked.campaign.getId())
++            || !activeZone.equals(checked.currentZoneId) || checked.currentView != null
++            || !persisted.assetMap.keySet().equals(checked.assetMap.keySet())) {
++          throw new IOException("Staged campaign failed native inspection");
++        }
++        var assetKeys = new java.util.HashSet<>(checked.assetMap.keySet());
++        try {
++          assetKeys.addAll(new DataStoreManager().getAssets().get());
++        } catch (ExecutionException failure) {
++          throw new IOException("Could not verify datastore assets", failure);
++        }
++        for (var key : assetKeys) {
++          var asset = AssetManager.getAsset(key);
++          if (asset == null || asset.getData() == null || asset.getData().length == 0
++              || !packed.hasFile(ASSET_DIR + key)
++              || !packed.hasFile(ASSET_DIR + key + "." + asset.getExtension())) {
++            throw new IOException("Staged campaign is missing a required asset: " + key);
++          }
++        }
++      }
++      publication.publish(stage);
++    } finally {
++      net.rptools.maptool.client.AppState.releaseBackgroundTaskLock();
++    }
++  }
++
++  /** Decode a reviewed 1.18.9 archive and prepare its native model off the EDT. */
++  public static PersistedCampaign prepareReviewedCampaign(PackedFile packed) throws IOException {
++    packed.setModelVersionManager(campaignVersionManager);
++    if (!CAMPAIGN_VERSION.equals(packed.getProperty(PROP_CAMPAIGN_VERSION))
++        || !"1.18.9".equals(packed.getProperty(PROP_VERSION))) {
++      throw new IOException("Unexpected reviewed campaign version");
++    }
++    if (!(packed.getContent(CAMPAIGN_VERSION) instanceof PersistedCampaign decoded)
++        || decoded.campaign == null) {
++      throw new IOException("Expected a native persisted campaign");
++    }
++    loadAssets(decoded.assetMap.keySet(), packed);
++    decoded.campaign.getZones().forEach(Zone::optimize);
++    return decoded;
++  }
++
++  /** Restore the archive datastore after native replacement clears the old store. */
++  public static void restoreReviewedCampaignData(PackedFile packed) throws IOException {
++    loadGameData(packed);
++  }
++
++  private static void packageCampaign(PersistedCampaign persistedCampaign, PackedFile pakFile,
++      CodeTimer saveTimer) throws IOException {
++    // Save all assets in active use (consolidate duplicates between maps)
++    saveTimer.start("Collect all assets");
++    Set<MD5Key> allAssetIds = persistedCampaign.campaign.getAllAssetIds();
++    for (MD5Key key : allAssetIds) {
++      // Put in a placeholder; all we really care about is the MD5Key for now...
++      persistedCampaign.assetMap.put(key, null);
++    }
++    saveTimer.stop("Collect all assets");
++
++    // And store the asset elsewhere
++    saveTimer.start("Save assets");
++    saveAssets(allAssetIds, pakFile);
++    saveTimer.stop("Save assets");
++
++    // Store the Drop In Libraries.
++    saveTimer.start("Save Drop In Libraries");
++    saveAddOnLibraries(pakFile);
++    saveTimer.stop("Save Drop In Libraries");
++
++    // Store the Game Data
++    saveTimer.start("Save Game Data");
++    saveGameData(pakFile);
++    saveTimer.stop("Save Game Data");
++
++  }
++
++  private static void writeCampaignContent(PersistedCampaign persistedCampaign, PackedFile pakFile)
++      throws IOException {
++    pakFile.setContent(persistedCampaign);
++    pakFile.setProperty(PROP_CAMPAIGN_VERSION, CAMPAIGN_VERSION);
++    pakFile.setProperty(PROP_VERSION, MapTool.getVersion());
+   }
+ 
+   /**
