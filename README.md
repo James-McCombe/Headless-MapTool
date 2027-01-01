@@ -14,6 +14,75 @@ The verified runtime cache and a source ZIP or sparse source directory
 suffice. See [desktop and Headless startup](docs/STARTUP-RECONCILIATION.md)
 for the lifecycle comparison and proposed next increment.
 
+### Independent interactive UAT on Windows
+
+Use Windows PowerShell, Python 3.11 or later, the Java 21 JDK in
+`JAVA_HOME`, and the .NET 10 RuntimeOwner and console Release builds
+from the sibling Maptool MCP checkout. From the Headless checkout, the
+launcher uses the verified Gradle JAR, matching compatibility report and
+guard classes. Existing checkpoint outputs can be reused. For a fresh
+checkout with the pinned cache and source already provisioned, prepare
+the outputs as follows. The paths shown are the local checkpoint paths.
+
+```powershell
+Set-Location 'F:\GitHub\Headless MapTool'
+$inputs = @(
+    '-PmaptoolVersion=1.18.9'
+    '-PmaptoolCache=F:\Headless-Runtimes'
+    '-PmaptoolSource=F:\GitHub\maptool-upstream-0016acbddd8958a588caa0c8faaee862420251e9'
+)
+.\gradlew.bat --offline --no-daemon @inputs jar compileCompatibilityJava startupCompatibility
+dotnet build '..\Maptool MCP\src\MapTool.RuntimeOwner\MapTool.RuntimeOwner.csproj' -c Release
+dotnet build '..\Maptool MCP\src\MapTool.Console\MapTool.Console.csproj' -c Release
+```
+
+Use the [Gradle input setup](docs/GRADLE.md#inputs) for first-time cache
+and wrapper preparation. Launch either scenario from the Headless checkout.
+
+```powershell
+$engineJar = 'F:\Headless-Runtimes\maptool\1.18.9\assets\23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9\MapTool-1.18.9.jar'
+py -3 .\scripts\launch-uat.py --help
+py -3 .\scripts\launch-uat.py --scenario blank-campaign --java-home $env:JAVA_HOME --engine-jar $engineJar
+py -3 .\scripts\launch-uat.py --scenario services-only --java-home $env:JAVA_HOME --engine-jar $engineJar
+```
+
+Run the second scenario after closing the first. Use the path options in
+`--help` for a different checkout or build location. The launcher uses
+trusted local build outputs and checks the JARs against the pinned engine
+lock and the matching Gradle report.
+
+In the blank campaign, wait for Java's `ApplicationReady`. Then enter the
+following commands one at a time. Expect ready status, campaign `Default`
+with map `Grasslands`, the empty token array `[]`, a native function error
+for the malformed JSON, and finally a shutdown confirmation.
+
+```text
+get_status
+get_campaign_info
+[r: getTokens('json')]
+expr getTokens('json', '{invalid')
+detach
+```
+
+In services-only, wait for `ApplicationReady`, enter `get_status` and
+check for application mode with no established campaign or connection.
+Enter `detach` to finish. During startup, an initial campaign query can
+show `state_unavailable` until Java is ready.
+
+Each run prints its own `artifacts/interactive-uat/<session-id>/` directory.
+Look in `logs/` for Java application logs, `owner.stderr.log` for owner
+diagnostics, `artifacts/native-headless/lifecycle/` within the session for
+structured lifecycle logs, and `inputs.json` for artifact identities.
+The terminal displays console results and errors. On detach, the launcher
+requests shutdown through RuntimeOwner and waits for its Java cleanup
+result. Ctrl+C requests the same owner stop. A failure or incomplete
+shutdown returns a nonzero exit and points to the logs.
+
+The launcher supports guarded local sessions with disposable data.
+Connected GM, authenticated Player, campaign archive loading and scripted
+regression fixtures are deferred. Automated checks passed for both presets,
+repeated isolation, early admission and cleanup. The owner deferred interactive UAT while working remotely. [Validation evidence](docs/DEVELOPMENT-DIRECTION-2026-12.md#launcher-validation)
+
 ### Existing production artifact workflow
 
 Use a Java 21 JDK, the pinned upstream source checkout, the official standalone MapTool JAR at the repository root as `MapTool-1.18.9.jar`, and the installed MapTool app directory for companion JARs. The standalone JAR and the installed application's `MapTool.jar` have different roles. Do not substitute one for the other. See the [dependency provenance](third_party/maptool/1.18.9/provenance.md) and [build instructions](src/MapTool.Headless.Java/README.md#build-and-test).

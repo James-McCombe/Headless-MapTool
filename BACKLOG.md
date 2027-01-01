@@ -21,7 +21,7 @@ These items carry no implementation or release authorization. The owner chooses 
 
 | Item | Remaining work |
 |---|---|
-| Independent interactive UAT launcher | High priority, next after checkpoint approval. Provide a repeatable independent launch with artifact verification, an isolated campaign, console attachment and graceful cleanup. Test scenarios must be selectable without editing launcher code. |
+| Independent interactive UAT launcher | Implemented and automatically validated for guarded blank-campaign and services-only startup, with verified artifacts, isolated logs and RuntimeOwner cleanup. Owner UAT deferred. Campaign archives and connected-server attachment remain separate. [Launch procedure](README.md#independent-interactive-uat-on-windows) |
 | Native campaign archives | Separate frame-dependent save and load callbacks, preserve the protected-write guard, and qualify an explicitly authorized disposable archive round trip. |
 | Fog-enabled controlled route movement | Reuse native initiating-client waypoint exposure, movement vetoes and final reveal in their existing order. Retain the current route restriction pending acceptance. |
 | Independently authenticated Player acceptance | Qualify native policies and readback from actual authenticated Player sessions on an authorized disposable host. |
