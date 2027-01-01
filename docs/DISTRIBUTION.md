@@ -247,6 +247,87 @@ and the [offline activation contract](PROTOCOL.md#offline-library-activation-app
 
 ## Portable installation boundary
 
+### HM-06.P1 interactive development runtime
+
+`0.1.0-dev.4` is an installed **development UAT candidate**. The earlier
+`dev.1`–`dev.3` entries are native Java packages; the interactive candidate
+adds the qualified RuntimeOwner and Console Release outputs and compatibility
+classes. It uses the same immutable version/JAR-digest directory convention,
+the standalone-only MapTool 1.18.9 lock and shared hash-verified engine asset.
+The older `Install-HeadlessPackage.ps1` admits only its reviewed Java tuples;
+`scripts/package-uat.py` stages and verifies the additional interactive
+payload before an atomic new-directory publication. Neither tool overwrites
+an existing version.
+
+| Identity | SHA-256 |
+| --- | --- |
+| Headless production JAR | `5F89DCCBE7C3216A557E8CD7DA8F348DBF11383A768C698DF5FC690CF956FBE8` |
+| RuntimeOwner Release DLL | `2DCFED1D487DB4F66BF42FD64B01A71297BA8940847B2012051F267BCFC84700` |
+| Console Release DLL | `8AF6CD06772928DDF9E3D46AEDA35A60B22BE77101743C3B35B674B58801ED11` |
+| Shared MapTool 1.18.9 engine | `23CAD5DC002750980ADB3398A77A5F3F71A4FEA4E6533E102D87C3A7CD1D12F9` |
+| Installed `package.json` | `F056C07B04D9A81B3996B8116ED5D4605F4D1484B1307960F90B12893214A434` |
+| Version-level `start-uat.py` | `D1035A6B3659D3E70F3981C47912821A2621ACE2DF31BF61434305D48E45E9E5` |
+
+The installed directory is
+`F:\Headless-Runtimes\headless\0.1.0-dev.4\5F89DCCBE7C3216A557E8CD7DA8F348DBF11383A768C698DF5FC690CF956FBE8`.
+Its `package.json` records the Headless and MCP Git revisions, uncommitted
+working-tree file inventory at packaging time, Gradle report and profile
+hashes, and SHA-256 for every copied file. The Headless revision was
+`2bb003e66b83b6f2d41e99275fa81f883c7ab8fc`; MCP was
+`cd8bdb644d5ca23c85c75f3ed7871f277006461b`. The package includes
+uncommitted HM-06 implementation and console changes. Those bytes must not
+be attributed solely to the published revisions. No credentials or local
+configuration were copied.
+
+The version-level `start-uat.py` pins the exact package manifest before
+delegating to the packaged launcher. From any PowerShell directory, with
+Python 3 and a Java 21 JDK:
+
+```powershell
+$version = 'F:\Headless-Runtimes\headless\0.1.0-dev.4'
+py -3 "$version\start-uat.py" --scenario blank-campaign --java-home $env:JAVA_HOME
+# Or start application services without a campaign:
+py -3 "$version\start-uat.py" --scenario services-only --java-home $env:JAVA_HOME
+# Optional detailed diagnostics:
+py -3 "$version\start-uat.py" --scenario blank-campaign --java-home $env:JAVA_HOME --verbose
+# Reviewed archive input, if available:
+py -3 "$version\start-uat.py" --scenario campaign-archive --campaign 'F:\GitHub\Maptool MCP\TestCampaign.cmpgn' --java-home $env:JAVA_HOME
+```
+
+`campaign-archive` also remains available with `--campaign` naming an
+existing reviewed callback-free archive. This archive is an input supplied
+by the owner, not a dependency on a repository build output. The installed
+launcher verifies every packaged payload and the shared engine at each
+start. It launches from package paths, attaches the existing console, and
+uses `F:\Headless-Runtimes\sessions\0.1.0-dev.4\<session-id>` for isolated
+data, temporary files, logs and process IPC. Type `detach` to request
+RuntimeOwner shutdown and verify Java exit. Python, Java 21 and the .NET 10
+runtime remain external prerequisites. Package-mode artifact override
+arguments are rejected; the package's `--help` still lists the development
+launcher's repository-only override options.
+
+The final version-level-launcher smoke session
+`F:\Headless-Runtimes\sessions\0.1.0-dev.4\e22ef778830b4e97b17bd40566d07cfa`
+observed Java `ApplicationReady`, personal GM `Established`, native
+`getTokens('json')` returning `[]`, immediate verbose switching,
+`file_new` confirmation/cancellation, `file_open` usage recognition, and
+confirmed RuntimeOwner/Java exit. Process inspection observed the Console
+and RuntimeOwner executables under the installed digest directory and Java
+21 from the external JDK. `inputs.json` names installed artifacts;
+the session contains independent lifecycle logs. The first piped smoke
+attempt reached the console before readiness, so its command rejections
+are not feature failures or acceptance evidence. An unsigned PowerShell
+wrapper was blocked by the machine's execution policy; the final Python
+entry point requires no policy change. HM-06.3A's focused
+automated qualification is reused; owner same-GUID UAT remains pending.
+
+For later development versions: validate the matching Java and .NET
+artifacts, review the source/working-tree provenance, stage with the
+version-specific packaging script, inspect its manifest and payload, publish
+to a new immutable version directory, place a version-level Python entry
+point pinned to that manifest, and smoke-test that installed directory.
+Retain previous versions. No automatic update service is used.
+
 Use one configurable, user-selected installation root for runtime assets.
 `F:\Headless-Runtimes` is the owner's current selection. By default the
 versioned Headless packages, official MapTool JARs, optional dependencies,
@@ -502,3 +583,17 @@ selection, then independently resolved both installed prototypes.
 Stage 5E.3c accepted installed offline startup for `dev.2`.
 Installed `dev.3` startup and activation and packaged live connected
 lifecycle remain pending. General macro execution is unsupported.
+
+### HM-06.P2 installed dev.5
+
+Run from PowerShell with Java 21 selected in JAVA_HOME.
+
+```powershell
+$launch = 'F:\Headless-Runtimes\headless\0.1.0-dev.5\start-uat.py'
+py -3 $launch --scenario blank-campaign --java-home $env:JAVA_HOME
+py -3 $launch --scenario campaign-archive --java-home $env:JAVA_HOME --campaign 'F:\GitHub\Maptool MCP\pf2eTestCampaign.cmpgn'
+```
+
+Run one command per session. The launcher verifies the manifest, packaged files and shared MapTool engine. It prints an isolated log and state directory under `F:\Headless-Runtimes\sessions\0.1.0-dev.5`. Enter `detach` for graceful shutdown. Application networking is the default. Use `--offline` for isolation and `--scenario reviewed-campaign-archive --offline` with a reviewed archive to exercise the explicit fixture path.
+
+After ApplicationReady, enter `file_connect_to_server`, enter your username and use the masked password dialog. Select Direct with `2`. Enter the host by itself, then enter the port separately. The default port is 51234.

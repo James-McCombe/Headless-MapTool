@@ -474,7 +474,7 @@
      // Update the client, including running onCampaignLoad.
      EventQueue.invokeLater(
          () -> {
-@@ -1080,6 +1318,24 @@
+@@ -1080,6 +1318,34 @@
  
      server.stop();
      getFrame().getConnectionPanel().stopHosting();
@@ -497,6 +497,16 @@
 +      }
 +    }
    }
++
++  /** Release an application-owned remote client after its native transport has closed. */
++  public static void closeHeadlessRemoteClient() {
++    if (!Boolean.getBoolean("maptool.stageOne") || !EventQueue.isDispatchThread()
++        || clientFrame != null || server != null) {
++      throw new IllegalStateException("Expected an owned headless remote client on the EDT");
++    }
++    if (client != null) client.close();
++    client = null;
++  }
  
    public static List<Player> getPlayerList() {
 @@ -1114,8 +1370,13 @@
@@ -736,6 +746,14 @@
    public void close() {
 --- a/net/rptools/maptool/client/MapToolClient.java
 +++ b/net/rptools/maptool/client/MapToolClient.java
+@@ -59,6 +59,6 @@
+ public class MapToolClient {
+   private static final Logger log = LogManager.getLogger(MapToolClient.class);
+-  private static final ScheduledExecutorService periodTaskExecutor =
++  private final ScheduledExecutorService periodTaskExecutor =
+       Executors.newSingleThreadScheduledExecutor();
+   private static final long HEARTBEAT_SECONDS = 20;
+ 
 @@ -76,7 +76,7 @@
    private Campaign campaign;
    private ServerPolicy serverPolicy;
@@ -794,7 +812,7 @@
      var disconnectExpected = currentState == State.Closed;
 +    if (Boolean.getBoolean("maptool.stageOne")) {
 +      if (!disconnectExpected) {
-+        net.rptools.maptool.headless.StageOne.fail("Unexpected server disconnect");
++        net.rptools.maptool.headless.StageOne.transportLost();
 +      }
 +      return;
 +    }
@@ -1242,10 +1260,16 @@
    public static void init() {
      libraryTokenManager.init();
      builtInLibraryManager.loadBuiltIns();
-@@ -187,6 +196,12 @@
+@@ -187,6 +196,18 @@
      if (MapTool.isHostingServer()) {
        MapTool.serverCommand().removeAddOnLibrary(List.of(namespace));
      }
++  }
++
++  /** Install and await a native add-on in a windowless application session. */
++  public java.util.concurrent.CompletableFuture<Void> registerAwaitedAddOnLibrary(
++      AddOnLibrary library, Runnable requireSession) {
++    return addOnLibraryManager.registerAwaited(library, requireSession);
 +  }
 +
 +  /** Registers an authorized prepared library and awaits its native lifecycle. */
@@ -1532,7 +1556,7 @@
              return new ByteArrayInputStream(asset.getData());
            });
      } else {
-@@ -634,6 +644,94 @@
+@@ -634,6 +644,105 @@
          .join();
    }
  
@@ -1554,9 +1578,18 @@
 +
 +  /** Controlled initialization awaits native data and script completion on the EDT. */
 +  CompletableFuture<Void> initializeControlled(java.util.function.Consumer<String> phase) {
++    return initializeAwaited(phase, true);
++  }
++
++  CompletableFuture<Void> initializeRemote(Runnable requireSession) {
++    return initializeAwaited(ignored -> requireSession.run(), false);
++  }
++
++  private CompletableFuture<Void> initializeAwaited(
++      java.util.function.Consumer<String> phase, boolean controlled) {
 +    java.util.concurrent.Executor edt = SwingUtilities::invokeLater;
 +    phase.accept("sheets");
-+    if (net.rptools.maptool.headless.DetachedLibraryRegistration.owns(this)) {
++    if (!controlled || net.rptools.maptool.headless.DetachedLibraryRegistration.owns(this)) {
 +      registerSheets();
 +    } else if (net.rptools.maptool.headless.NativeExecution.isNamespaceSetupSheetPhase(this)) {
 +      if (!statSheets.isEmpty()) throw new IllegalStateException("Namespace setup requires a sheet-free add-on");
@@ -1568,7 +1601,7 @@
 +    var data = (AddOnLibraryData) getLibraryData().join();
 +    return data.initializeControlled(phase).thenComposeAsync(ignored -> {
 +      phase.accept("needs initialization");
-+      return data.needsInitializationControlled();
++      return controlled ? data.needsInitializationControlled() : data.needsInitialization();
 +    }, edt).thenComposeAsync(needInit -> {
 +      if (needInit) phase.accept("first initialization required");
 +      phase.accept("JavaScript context");
@@ -1583,15 +1616,15 @@
 +      net.rptools.maptool.headless.NativeExecution.observeSetupContext(this, jsContextName, context.context());
 +      net.rptools.maptool.headless.OfflineLibraryActivation.bindScriptMarkers(this, context.context());
 +      if (!needInit) return CompletableFuture.completedFuture(null);
-+      return runControlledCallbacks(FIRST_INIT_EVENT, phase).thenComposeAsync(ignored -> {
++      return runAwaitedCallbacks(FIRST_INIT_EVENT, phase, controlled).thenComposeAsync(ignored -> {
 +        phase.accept("first initialization flag");
 +        return data.setNeedsToBeInitialized(false);
 +      }, edt);
-+    }, edt).thenComposeAsync(ignored -> runControlledCallbacks(INIT_EVENT, phase), edt);
++    }, edt).thenComposeAsync(ignored -> runAwaitedCallbacks(INIT_EVENT, phase, controlled), edt);
 +  }
 +
-+  private CompletableFuture<Void> runControlledCallbacks(String event,
-+      java.util.function.Consumer<String> phase) {
++  private CompletableFuture<Void> runAwaitedCallbacks(String event,
++      java.util.function.Consumer<String> phase, boolean controlled) {
 +    java.util.concurrent.Executor edt = SwingUtilities::invokeLater;
 +    phase.accept(event + " JavaScript resource");
 +    CompletableFuture<Void> js = CompletableFuture.completedFuture(null);
@@ -1599,7 +1632,8 @@
 +      String path = jsEventNameMap.get(event);
 +      js = readFile(path).thenAcceptAsync(script -> {
 +        phase.accept(event + " JavaScript");
-+        try (var observation = net.rptools.maptool.headless.NativeExecution.observeCallback(this, event, true)) {
++        try (var observation = controlled
++            ? net.rptools.maptool.headless.NativeExecution.observeCallback(this, event, true) : null) {
 +          var asset = script.asAsset();
 +          if (net.rptools.maptool.headless.DetachedLibraryRegistration.owns(this))
 +            net.rptools.maptool.headless.DetachedLibraryRegistration.verifyEventSource(this, path, asset);
@@ -1615,7 +1649,8 @@
 +      if (net.rptools.maptool.headless.DetachedLibraryRegistration.owns(this)
 +          && !mtScriptEventNameMap.containsKey(event))
 +        return CompletableFuture.completedFuture(null);
-+      try (var observation = net.rptools.maptool.headless.NativeExecution.observeCallback(this, event)) {
++      try (var observation = controlled
++          ? net.rptools.maptool.headless.NativeExecution.observeCallback(this, event) : null) {
 +        return mtScriptEventNameMap.containsKey(event)
 +            ? callMTSFunction(mtScriptEventNameMap.get(event)).thenRun(() ->
 +                net.rptools.maptool.headless.DetachedLibraryRegistration.callbackReturned(this))
@@ -1732,7 +1767,7 @@
      String namespace = library.getNamespace().join().toLowerCase();
  
      var registeredLib = namespaceLibraryMap.computeIfAbsent(namespace, k -> library);
-@@ -79,10 +85,30 @@
+@@ -79,10 +85,40 @@
        throw new IllegalStateException("Library is already registered");
      }
  
@@ -1743,6 +1778,16 @@
      new MapToolEventBus()
          .getMainEventBus()
          .post(new AddOnsAddedEvent(Set.of(library.getLibraryInfo().join())));
++  }
++
++  public CompletableFuture<Void> registerAwaited(AddOnLibrary library, Runnable requireSession) {
++    requireSession.run();
++    deregisterLibrary(library.getNamespace().join());
++    insertLibrary(library);
++    return library.initializeRemote(requireSession).thenRunAsync(() -> {
++      requireSession.run();
++      postAdded(library);
++    }, javax.swing.SwingUtilities::invokeLater);
 +  }
 +
 +  /** Controlled registration shares the native namespace map and added event. */
@@ -4884,9 +4929,9 @@
 +    }
      Object[] aargs = args.toArray(new Object[0]);
 -    JSAPIRegisteredMacro macro = macros.get(functionName);
-+    if (linked || (net.rptools.maptool.headless.NativeContext.headless()
-+        && net.rptools.maptool.client.MapTool.getFrame() == null
-+        && net.rptools.maptool.client.MapTool.isPersonalServer())) {
++    if (linked
++        || (net.rptools.maptool.headless.NativeContext.headless()
++            && net.rptools.maptool.client.MapTool.getFrame() == null)) {
 +      try (var binding = MacroJavaScriptBridge.getInstance()
 +          .bindLinkedResolver((MapToolVariableResolver) resolver)) {
 +        return evaluateNative(macro, aargs);
@@ -5084,7 +5129,7 @@
 -            if (cpanel.getIdentityGUID() != null)
 -              tokenInContext = zr.getZone().getToken(cpanel.getIdentityGUID());
 -            else tokenInContext = zr.getZone().resolveToken(cpanel.getIdentity());
-+          if (NativeContext.headless() && MapTool.getFrame() == null && MapTool.isPersonalServer()) {
++          if (NativeContext.headless() && MapTool.getFrame() == null) {
 +            var zone = NativeContext.currentZone();
 +            if (zone != null) {
 +              tokenInContext = net.rptools.maptool.headless.NativeContext.headlessImpersonatedToken(zone);
@@ -6629,13 +6674,10 @@
  
                saveTimer.stop("Set content");
                saveTimer.start("Save");
-@@ -473,6 +449,126 @@
-           saveCampaignThumbnail(campaignFile.getName());
-           saveTimer.stop("Thumbnail");
-         });
-+  }
-+
-+  /**
+@@ -476,6 +452,126 @@
+   }
+ 
+   /**
 +   * Stage the selected campaign with the native writer. The calling operation must
 +   * keep the captured model stable and authorize publication separately.
 +   */
@@ -6753,9 +6795,68 @@
 +    pakFile.setContent(persistedCampaign);
 +    pakFile.setProperty(PROP_CAMPAIGN_VERSION, CAMPAIGN_VERSION);
 +    pakFile.setProperty(PROP_VERSION, MapTool.getVersion());
++  }
++
++  /**
+    * Saves a thumbnail image for a campaign.
+    *
+    * @param fileName The file name of the campaign.
+@@ -521,6 +617,12 @@
+    * @throws IOException If an I/O error occurs during the loading process.
+    */
+   public static PersistedCampaign loadCampaign(File campaignFile) throws IOException {
++    return loadCampaign(campaignFile, () -> {}, null);
++  }
++
++  /** Decode with the native loader and allow the application to await add-on registration. */
++  public static PersistedCampaign loadCampaign(File campaignFile, Runnable beforeActivation,
++      java.util.function.Consumer<AddOnLibrary> registerLibrary) throws IOException {
+     PersistedCampaign persistedCampaign = null;
+ 
+     // Try the new way first
+@@ -559,7 +661,8 @@
+ 
++        beforeActivation.run();
+         new CampaignManager().clearCampaignData();
+         loadGameData(pakFile);
+-        loadAddOnLibraries(pakFile);
++        loadAddOnLibraries(pakFile, registerLibrary);
+ 
+         return persistedCampaign;
+       }
+@@ -567,10 +669,12 @@
+       MapTool.showError("Out of memory while reading campaign.", oom);
+       return null;
+     } catch (RuntimeException rte) {
++      if (registerLibrary != null) throw rte;
+       MapTool.showError("PersistenceUtil.error.campaignRead", rte);
+     } catch (Error e) {
+       // Probably an issue with XStream not being able to instantiate a given class
+       // The old legacy technique probably won't work, but we should at least try...
++      if (registerLibrary != null) throw e;
+       MapTool.showError("PersistenceUtil.error.unknown", e);
+     }
+ 
+@@ -814,7 +918,8 @@
+    * @param packedFile the file to load from.
+    * @throws IOException if there is a problem reading the add-o library information.
+    */
+-  private static void loadAddOnLibraries(PackedFile packedFile) throws IOException {
++  private static void loadAddOnLibraries(PackedFile packedFile,
++      java.util.function.Consumer<AddOnLibrary> registerLibrary) throws IOException {
+     var libraryManager = new LibraryManager();
+     if (!packedFile.hasFile(DROP_IN_LIBRARY_LIST_FILE)) {
+       return; // No Libraries to import
+@@ -835,7 +940,8 @@
+         AssetManager.putAsset(asset);
+       }
+       AddOnLibrary addOnLibrary = new AddOnLibraryImporter().importFromAsset(asset);
+-      libraryManager.registerAddOnLibrary(addOnLibrary);
++      if (registerLibrary == null) libraryManager.registerAddOnLibrary(addOnLibrary);
++      else registerLibrary.accept(addOnLibrary);
+     }
    }
  
-   /**
 --- a/net/rptools/maptool/client/ui/zone/renderer/ZoneRenderer.java
 +++ b/net/rptools/maptool/client/ui/zone/renderer/ZoneRenderer.java
 @@ -31,7 +31,6 @@
@@ -6940,3 +7041,41 @@
    }
  
    public boolean isTokenMoving(Token token) {
+--- a/net/rptools/maptool/client/AssetTransferHandler.java
++++ b/net/rptools/maptool/client/AssetTransferHandler.java
+@@ -48,6 +48,6 @@ public class AssetTransferHandler implements ConsumerListener {
+     // Remove the temp file
+     data.delete();
+-    MapTool.getFrame().refresh();
++    if (MapTool.getFrame() != null) MapTool.getFrame().refresh();
+   }
+ 
+   public void assetUpdated(MD5Key id) {
+--- a/net/rptools/maptool/util/EventMacroUtil.java
++++ b/net/rptools/maptool/util/EventMacroUtil.java
+@@ -26,6 +26,7 @@ import net.rptools.maptool.client.macro.MacroLocationFactory;
+ import net.rptools.maptool.client.ui.zone.renderer.ZoneRenderer;
+ import net.rptools.maptool.language.I18N;
+ import net.rptools.maptool.model.TextMessage;
++import net.rptools.maptool.model.Zone;
+ import net.rptools.maptool.model.Token;
+ import net.rptools.maptool.model.library.LibraryManager;
+ import net.rptools.parser.ParserException;
+@@ -45,9 +46,14 @@ public class EventMacroUtil {
+    */
+   public static List<Token> getEventMacroTokens(final String macroCallback) {
+     List<Token> found = new ArrayList<>();
+-    List<ZoneRenderer> zrenderers = MapTool.getFrame().getZoneRenderers();
+-    for (ZoneRenderer zr : zrenderers) {
++    List<Zone> zones = new ArrayList<>();
++    if (Boolean.getBoolean("maptool.stageOne")) {
++      zones.addAll(MapTool.getCampaign().getZones());
++    } else {
++      for (ZoneRenderer zr : MapTool.getFrame().getZoneRenderers()) zones.add(zr.getZone());
++    }
++    for (Zone zone : zones) {
+       List<Token> tokenList =
+-          zr.getZone().getTokensFiltered(t -> t.getName().toLowerCase().startsWith("lib:"));
++          zone.getTokensFiltered(t -> t.getName().toLowerCase().startsWith("lib:"));
+       var nonGms = MapTool.getNonGMs();
+       for (Token token : tokenList) {

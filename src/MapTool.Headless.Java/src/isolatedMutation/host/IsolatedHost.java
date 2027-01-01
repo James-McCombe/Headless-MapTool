@@ -66,6 +66,7 @@ import net.rptools.maptool.server.proto.PutTokenMsg;
 import net.rptools.maptool.server.proto.ServerPolicyDto;
 import net.rptools.maptool.server.proto.TokenDto;
 import net.rptools.maptool.server.proto.TokenUpdateDto;
+import net.rptools.maptool.server.proto.TokenPropertyValueDto;
 import net.rptools.maptool.server.proto.UpdateDataMsg;
 import net.rptools.maptool.server.proto.UpdateInitiativeMsg;
 import net.rptools.maptool.server.proto.UpdateTokenPropertyMsg;
@@ -92,6 +93,12 @@ public final class IsolatedHost {
     private static volatile int armedOperation, verifiedOperations;
     private static volatile String sessionName = WRITER;
     private static boolean productionLifecycle;
+    private static boolean applicationConnect;
+    private static boolean applicationMutation;
+    private static String applicationLibrary;
+    private static net.rptools.maptool.model.Asset applicationLibraryAsset;
+    private static final AtomicInteger applicationLibraryRequests = new AtomicInteger();
+    private static final AtomicInteger applicationStatusFrames = new AtomicInteger();
     private static Path transferCampaign;
     private static boolean namespaceSetup;
     private static boolean firstWrite;
@@ -128,11 +135,18 @@ public final class IsolatedHost {
             firstWrite = imageDictionary || args.length == 3 && "pf2e-first-write".equals(args[1]);
             namespaceSetup = firstWrite || args.length == 3 && "pf2e-namespace-setup".equals(args[1]);
             boolean reviewedTransfer = namespaceSetup || args.length == 3 && "pf2e-library-transfer".equals(args[1]);
-            if (!reviewedTransfer && args.length != 1 && !(args.length == 2
-                    && List.of("encounter", "chase", "gameplay", "datastore", "ordinary", "framework", "combined", "linked", "restricted", "production-lifecycle").contains(args[1]))) {
+            if (args.length == 2 && List.of("application-library", "application-library-context",
+                    "application-library-missing", "application-library-bad-archive",
+                    "application-library-bad-callback").contains(args[1])) applicationLibrary = args[1];
+            if (applicationLibrary == null && !reviewedTransfer && args.length != 1 && !(args.length == 2
+                    && List.of("encounter", "chase", "gameplay", "datastore", "ordinary", "framework", "combined", "linked", "restricted", "production-lifecycle", "application-connect", "application-connect-mutation").contains(args[1]))) {
                 throw new IllegalArgumentException("Invalid host arguments");
             }
-            productionLifecycle = reviewedTransfer || args.length == 2 && "production-lifecycle".equals(args[1]);
+            applicationMutation = args.length == 2 && "application-connect-mutation".equals(args[1]);
+            applicationConnect = applicationLibrary != null || applicationMutation
+                    || args.length == 2 && "application-connect".equals(args[1]);
+            productionLifecycle = reviewedTransfer || applicationConnect
+                    || args.length == 2 && "production-lifecycle".equals(args[1]);
             if (reviewedTransfer) {
                 transferCampaign = Path.of(args[2]).toRealPath();
                 if (!transferCampaign.startsWith(Path.of(System.getProperty("isolated.root"))))
@@ -195,6 +209,7 @@ public final class IsolatedHost {
             }
             var source = edt(() -> {
                 if (transfer == null || namespaceSetup) VanillaFixture.installImage();
+                if (applicationLibrary != null) installApplicationLibrary();
                 if (transfer != null) {
                     stage = "transfer-install-saved-baseline";
                     write(event("baselineInstallStarted"));
@@ -402,8 +417,56 @@ public final class IsolatedHost {
         }
     }
 
+    private static void installApplicationLibrary() throws Exception {
+        var contents = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(contents)) {
+            var entries = java.util.Map.of(
+                    "library.json", "application-library-bad-archive".equals(applicationLibrary) ? "{"
+                            : """
+                              {"name":"Remote lifecycle probe","namespace":"org.headless.remoteprobe","version":"1.0.0","allowsUriAccess":false}
+                              """,
+                    "events.json", """
+                            {"events":[{"name":"onInit","js":"public/init.js","mts":"init"}]}
+                            """,
+                    "library/public/init.js", """
+                            MTScript.registerMacro("remoteProbe.token", () =>
+                                MTScript.evalMacro("[r: currentToken()]") + ":" + MTScript.getVariable("witness"));
+                            MTScript.registerMacro("remoteProbe.write", () => {
+                                MTScript.evalMacro("[h: setProperty('HM064BWitness', 'connected')]");
+                                return 1;
+                            });
+                            MTScript.registerMacro("remoteProbe.fail", () => MTScript.raiseError("probe error"));
+                            """,
+                    "library/mtscript/public/init.mts", "application-library-bad-callback".equals(applicationLibrary)
+                            ? "[h: noSuchRemoteProbeFunction()]"
+                            : "[h: defineFunction('remoteProbeStatus','status@lib:org.headless.remoteprobe')]",
+                    "library/mtscript/public/status.mts", "[r: 'remote-ready']");
+            for (var entry : entries.entrySet()) {
+                zip.putNextEntry(new java.util.zip.ZipEntry(entry.getKey()));
+                zip.write(entry.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
+        applicationLibraryAsset = net.rptools.maptool.model.Asset.createAsset("Remote lifecycle probe",
+                contents.toByteArray(), net.rptools.maptool.model.Asset.Type.MTLIB);
+        if (!"application-library-missing".equals(applicationLibrary))
+            net.rptools.maptool.model.AssetManager.putAsset(applicationLibraryAsset);
+        var store = new DataStoreManager().getDefaultDataStoreForRemoteUpdate();
+        store.createNamespace("addon:", "org.headless.remoteprobe").get(5, TimeUnit.SECONDS);
+        store.setProperty("addon:", "org.headless.remoteprobe",
+                net.rptools.maptool.model.gamedata.data.DataValueFactory.fromBoolean("internal:needsInit", false))
+                .get(5, TimeUnit.SECONDS);
+    }
+
     public static AddOnLibraryListDto fixtureAdvertisement(AddOnLibraryListDto original) {
         require(original.getLibrariesCount() == 0, "Unexpected native add-on advertisement");
+        if (applicationLibraryAsset != null) {
+            return AddOnLibraryListDto.newBuilder().addLibraries(
+                    AddOnLibraryListDto.AddOnLibraryEntryDto.newBuilder()
+                            .setMd5Hash(applicationLibraryAsset.getMD5Key().toString())
+                            .setDetails(net.rptools.maptool.model.library.proto.AddOnLibraryDto.newBuilder()
+                                    .setNamespace("org.headless.remoteprobe").setVersion("1.0.0"))).build();
+        }
         return transfer != null ? transfer.advertisement()
                 : restricted ? RestrictedFixture.advertisement()
                 : linked ? LinkedFixture.advertisement() : combined ? CombinedFixture.advertisement()
@@ -475,7 +538,9 @@ public final class IsolatedHost {
             require(admitted && !departed && !outgoing.isAlive() && player != null && player.isGM()
                     && sessionName.equals(player.getName()), "Unexpected remote departure");
             if (productionLifecycle) {
-                require(firstWrite ? firstWritePrefixSettled() : transferCountersClean(false),
+                require(applicationWriteCount() > 0
+                        ? acceptedWrites.get() == applicationWriteCount() && desktopWrites.get() == applicationWriteCount()
+                        : firstWrite ? firstWritePrefixSettled() : transferCountersClean(false),
                         "Unexpected lifecycle operation");
             } else if (!gameplay && !datastore) {
                 require(verifiedOperations == operationCount() && reads.get() > 0,
@@ -500,6 +565,14 @@ public final class IsolatedHost {
     public static void requireObserverMessage(String id, byte[] bytes, Message message) {
         if (!matchesConnection(id) || !admitted || departed || stopping) abort("unexpected remote protocol message");
         if (productionLifecycle) {
+            if (applicationLibraryAsset != null && message.hasGetAssetMsg()
+                    && message.getGetAssetMsg().getAssetId().equals(applicationLibraryAsset.getMD5Key().toString())
+                    && Arrays.equals(bytes, message.toByteArray())
+                    && applicationLibraryRequests.compareAndSet(0, 1)) return;
+            if (applicationConnect && message.hasGetAssetMsg()
+                    && message.getGetAssetMsg().getAssetId().equals(VanillaFixture.IMAGE_ID)
+                    && Arrays.equals(bytes, message.toByteArray())
+                    && assetRequests.compareAndSet(0, 1)) return;
             if (transfer != null && ReviewedLibraryTransfer.isExactAssetRequest(bytes, message)
                     && assetRequests.compareAndSet(0, 1)) return;
             int next = acceptedWrites.get();
@@ -524,7 +597,22 @@ public final class IsolatedHost {
                 recordNamespaceStage("setupReceived", next);
                 return;
             }
-            if (!lifecycleFrameAllowed(authenticated, sessionName, bytes, message)) abort("unexpected lifecycle frame");
+            if (applicationConnect && message.hasUpdatePlayerStatusMsg()) {
+                var status = message.getUpdatePlayerStatusMsg();
+                int index = applicationStatusFrames.getAndIncrement();
+                if (!Arrays.equals(bytes, message.toByteArray()) || index > 1
+                        || !status.getPlayer().equals(sessionName)
+                        || !status.getZoneGuid().equals("A0000000000000000000000000000002")
+                        || status.getLoaded() != (index == 1)) abort("unexpected application map status");
+                return;
+            }
+            if (applicationWriteCount() > 0) {
+                int index = acceptedWrites.get();
+                if (index < applicationWriteCount() && matches(applicationMutationFrame(index), bytes, message)
+                        && acceptedWrites.compareAndSet(index, index + 1)) return;
+            }
+            if (!lifecycleFrameAllowed(authenticated, sessionName, bytes, message))
+                abort("unexpected lifecycle frame: " + message.getMessageTypeCase());
             return;
         }
         if (matchesHeartbeat(sessionName, bytes, message)) return;
@@ -551,6 +639,20 @@ public final class IsolatedHost {
 
     public static void requireHostIncoming(byte[] bytes, Message message) {
         if (!ready) return;
+        if (applicationConnect && admitted && message.hasUpdatePlayerStatusMsg()) {
+            var status = message.getUpdatePlayerStatusMsg();
+            if (applicationStatusFrames.get() <= 0 || applicationStatusFrames.get() > 2
+                    || !Arrays.equals(bytes, message.toByteArray())
+                    || !status.getPlayer().equals(sessionName)
+                    || !status.getZoneGuid().equals("A0000000000000000000000000000002"))
+                abort("unexpected application status echo");
+            return;
+        }
+        if (admitted && desktopWrites.get() < applicationWriteCount()) {
+            int index = desktopWrites.get();
+            if (acceptedWrites.get() > index && matches(applicationMutationFrame(index), bytes, message)
+                    && desktopWrites.compareAndSet(index, index + 1)) return;
+        }
         if (authenticated && !admitted && message.hasPlayerConnectedMsg()) {
             var player = message.getPlayerConnectedMsg().getPlayer();
             if (sessionName.equals(player.getName()) && "GM".equals(player.getRole())
@@ -575,6 +677,23 @@ public final class IsolatedHost {
 
     private static boolean matches(Message expected, byte[] bytes, Message actual) {
         return actual.equals(expected) && Arrays.equals(bytes, expected.toByteArray());
+    }
+
+    private static int applicationWriteCount() {
+        return applicationMutation || "application-library-context".equals(applicationLibrary) ? 2 : 0;
+    }
+
+    private static Message applicationMutationFrame(int index) {
+        var update = UpdateTokenPropertyMsg.newBuilder().setZoneGuid(VanillaFixture.MAP_ID)
+                .setTokenGuid(VanillaFixture.FIRST_ID);
+        if (index == 0) update.setProperty(TokenUpdateDto.setProperty)
+                .addValues(TokenPropertyValueDto.newBuilder().setStringValue("HM064BWitness"))
+                .addValues(TokenPropertyValueDto.newBuilder().setStringValue("connected"));
+        else if (index == 1) update.setProperty(TokenUpdateDto.setXY)
+                .addValues(TokenPropertyValueDto.newBuilder().setIntValue(150))
+                .addValues(TokenPropertyValueDto.newBuilder().setIntValue(50));
+        else throw new IllegalArgumentException("Unexpected application mutation index");
+        return Message.newBuilder().setUpdateTokenPropertyMsg(update).build();
     }
 
     private static Message mapReadFrame(String mapId) {
@@ -620,6 +739,37 @@ public final class IsolatedHost {
         return reads == 0 && accepted == 0 && imported == 0 && verified == 0;
     }
 
+    private static void verifyApplicationMutation(int expectedCount) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        ZoneDto observed;
+        do {
+            observed = edt(() -> MapTool.getServer().getCampaign().getZone(new net.rptools.maptool.model.GUID(
+                    VanillaFixture.MAP_ID)).toDto());
+            var first = VanillaFixture.token(observed, VanillaFixture.FIRST_ID);
+            if (acceptedWrites.get() == expectedCount && desktopWrites.get() == expectedCount
+                    && "connected".equals(first.getPropertiesMap().get("HM064BWitness"))
+                    && first.getX() == (expectedCount == 1 ? 0 : 150)
+                    && first.getY() == (expectedCount == 1 ? 0 : 50)) break;
+            Thread.sleep(10);
+        } while (System.nanoTime() < deadline);
+        var first = VanillaFixture.token(observed, VanillaFixture.FIRST_ID);
+        require(acceptedWrites.get() == expectedCount && desktopWrites.get() == expectedCount
+                && "connected".equals(first.getPropertiesMap().get("HM064BWitness"))
+                && first.getX() == (expectedCount == 1 ? 0 : 150)
+                && first.getY() == (expectedCount == 1 ? 0 : 50)
+                && first.getPropertiesMap().get("fixturemarker").equals(
+                        VanillaFixture.token(originalZone, VanillaFixture.FIRST_ID).getPropertiesMap().get("fixturemarker"))
+                && VanillaFixture.token(observed, VanillaFixture.SECOND_ID).equals(
+                        VanillaFixture.token(originalZone, VanillaFixture.SECOND_ID)),
+                "Authoritative connected mutation or unrelated state did not settle");
+        var event = named(expectedCount == 1 ? "propertyVerified" : "movementVerified");
+        event.addProperty("tokenId", VanillaFixture.FIRST_ID);
+        event.addProperty("mapId", VanillaFixture.MAP_ID);
+        event.addProperty("x", first.getX());
+        event.addProperty("y", first.getY());
+        write(event);
+    }
+
     private static boolean transferCountersClean(boolean failed) {
         if (!namespaceSetup || failed)
             return lifecycleCountersClean(reads.get(), acceptedWrites.get(), importedWrites.get(), verifiedOperations);
@@ -644,6 +794,31 @@ public final class IsolatedHost {
         require("ADMIT".equals(input.readLine()) && ready && !armed, "Unexpected lifecycle admission request");
         arm(originalZone);
         var command = input.readLine();
+        if (applicationConnect && !applicationMutation && "FAIL-EVENT".equals(command)) {
+            require(activeWriter() && applicationStatusFrames.get() == 2, "Expected settled disposable client");
+            connection.sendMessage(Message.newBuilder().setSetCampaignMsg(
+                    net.rptools.maptool.server.proto.SetCampaignMsg.getDefaultInstance()).build().toByteArray());
+            require("CHECK-ALIVE".equals(input.readLine()) && activeWriter(),
+                    "Transport closed before failure-state verification");
+            var witness = new JsonObject();
+            witness.addProperty("type", "failureTransportAlive");
+            write(witness);
+            command = input.readLine();
+        }
+        if (applicationConnect && !applicationMutation && "DROP-TRANSPORT".equals(command)) {
+            require(activeWriter() && applicationStatusFrames.get() == 2, "Expected settled disposable client");
+            connection.close();
+            command = input.readLine();
+        }
+        if (applicationWriteCount() > 0) {
+            require("CHECK-PROPERTY".equals(command), "Expected property readback request");
+            verifyApplicationMutation(1);
+            if (applicationWriteCount() == 2) {
+                require("CHECK-MOVE".equals(input.readLine()), "Expected movement readback request");
+                verifyApplicationMutation(2);
+            }
+            command = input.readLine();
+        }
         boolean failedTransfer = transfer != null && "abort".equals(command);
         require("stop".equals(command) || failedTransfer, "Unexpected lifecycle shutdown request");
         if (failedTransfer) {
@@ -654,13 +829,21 @@ public final class IsolatedHost {
             require(lifecycleSessionComplete(armed && authenticated && admitted && departed
                             && connection != null && !connection.isAlive(), handshakeFrames.get(), rosterJoins.get(),
                     rosterLeaves.get(), admissions.get(), departures.get(),
-                    transferCountersClean(false)),
+                            applicationWriteCount() > 0
+                                    ? acceptedWrites.get() == applicationWriteCount() && desktopWrites.get() == applicationWriteCount()
+                                    : transferCountersClean(false)),
                     "Incomplete lifecycle session");
         }
         stage = "final-lifecycle-baseline";
-        var settled = transfer == null ? settle(originalZone, false, 0) : originalZone;
+        if (applicationConnect) {
+            require(applicationStatusFrames.get() == 2, "Native application map status sequence incomplete");
+            require(assetRequests.get() == 1, "Native application asset request incomplete");
+            if (applicationLibrary != null)
+                require(applicationLibraryRequests.get() == 1, "Native add-on asset request missing");
+        }
+        var settled = transfer == null && applicationWriteCount() == 0 ? settle(originalZone, false, 0) : originalZone;
         if (transfer != null && !failedTransfer) require(assetRequests.get() == 1, "Expected exactly one reviewed asset request");
-        require(lifecycleCampaign.equals(edt(() -> MapTool.getServer().getCampaign().toDto())),
+        if (applicationWriteCount() == 0) require(lifecycleCampaign.equals(edt(() -> MapTool.getServer().getCampaign().toDto())),
                 "Lifecycle campaign changed");
         var finalData = new DataStoreManager().toDto().get(5, TimeUnit.SECONDS);
         if (firstWrite && failedTransfer && importedWrites.get() > 0)
@@ -677,7 +860,7 @@ public final class IsolatedHost {
         var event = evidence(failedTransfer ? "abortedTransfer" : "shutdown", settled);
         event.addProperty("admissionCount", admissions.get());
         event.addProperty("departureCount", departures.get());
-        event.addProperty("campaignUnchanged", true);
+        event.addProperty("campaignUnchanged", applicationWriteCount() == 0);
         if (firstWrite && failedTransfer) {
             event.addProperty("appliedWrites", importedWrites.get());
             event.addProperty("independentPrefixReadback", true);
@@ -707,8 +890,14 @@ public final class IsolatedHost {
             }
         }
         event.addProperty("remoteReads", reads.get());
+        if (applicationConnect) {
+            event.addProperty("playerStatusFrames", applicationStatusFrames.get());
+            event.addProperty("assetRequests", assetRequests.get());
+            if (applicationLibrary != null) event.addProperty("addOnAssetRequests", applicationLibraryRequests.get());
+        }
         event.addProperty("acceptedWrites", acceptedWrites.get());
-        event.addProperty("wirePolicy", imageDictionary ? "reviewed-asset-setup-and-image-dictionary"
+        event.addProperty("wirePolicy", applicationWriteCount() > 0 ? "exact-native-token-updates"
+                : imageDictionary ? "reviewed-asset-setup-and-image-dictionary"
                 : firstWrite ? "reviewed-asset-setup-and-first-framework-write"
                 : namespaceSetup ? "reviewed-asset-and-two-namespace-frames"
                 : transfer == null ? "heartbeat-only" : "heartbeat-and-one-reviewed-asset");

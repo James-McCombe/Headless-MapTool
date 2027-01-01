@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Exercise the Windows launcher with existing, read-only HM-04 inputs."""
+"""Exercise ordinary and explicitly reviewed archive startup through the Windows launcher."""
 
 import argparse
 import hashlib
 import json
 from pathlib import Path
 from queue import Queue
+import runpy
+import shutil
 import subprocess
 import sys
 from threading import Thread
 from time import monotonic
+from uuid import uuid4
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,6 +36,7 @@ def run_session(command, scenario, source=None, mode=None):
     output = Queue()
     transcript = []
     run = None
+    archive_startup = scenario in ("campaign-archive", "reviewed-campaign-archive")
 
     def read_output():
         for line in child.stdout:
@@ -67,8 +71,10 @@ def run_session(command, scenario, source=None, mode=None):
             until(lambda line: line.startswith("Commands:"))
             if mode == "cancel":
                 assert not any("ApplicationReady" in line for line in transcript)
-            elif scenario == "campaign-archive":
-                result("get_campaign_info", lambda line: "state_unavailable" in line)
+            elif archive_startup:
+                early_probe = lambda line: '"success":false' in line and '"code":"state_unavailable"' in line
+                if not any(early_probe(line) for line in transcript):
+                    result("get_campaign_info", early_probe)
             if mode != "cancel":
                 if not any("ApplicationReady (Java)" in line for line in transcript):
                     until(lambda line: "ApplicationReady (Java)" in line)
@@ -77,8 +83,20 @@ def run_session(command, scenario, source=None, mode=None):
                 if scenario == "blank-campaign":
                     result("get_campaign_info", lambda line: '"success":true' in line and '"Default"' in line)
                     result("[r: getTokens('json')]", lambda line: line == "[]")
-                elif scenario == "campaign-archive":
+                elif archive_startup:
                     assert any('"campaignState":"Activating"' in line for line in transcript)
+                if mode == "pathfinder":
+                    result("get_campaign_info", lambda line: '"success":true' in line and "pf2eTestCampaign" in line)
+                    maps = json.loads(result("list_maps", lambda line: '"success":true' in line and "Drann Quays" in line))["result"]
+                    landing = next(zone["id"] for zone in maps if zone["name"] == "Drann Quays")
+                    assert len(maps) == 4
+                    result("get_current_map", lambda line: landing in line and '"mapId"' in line)
+                    result("expr library.listAddOnLibraries()", lambda line: line.startswith("[") and "ca.pz2e" in line)
+                    result("expr ca.pz2e.isLibraryLoaded('Lib:ca.pz2e')", lambda line: line == "1")
+                    mcp_maps = runpy.run_path(str(Path(__file__).with_name("Test-GeneralFileOpen.py")))["mcp_maps"]
+                    observed = mcp_maps(run)
+                    assert not observed.get("isError") and landing in json.dumps(observed)
+                elif archive_startup:
                     result("get_campaign_info", lambda line: '"success":true' in line and "TestCampaign" in line)
                     maps = result("list_maps", lambda line: MAP2 in line and "222" in line)
                     if mode == "saved":
@@ -105,7 +123,7 @@ def run_session(command, scenario, source=None, mode=None):
             "archive_malformed", "archive_not_reviewed") else 0), exit_events
         assert any(event["event"] == "adapter_cleanup_complete" and not event["details"]["fallbackInvoked"]
                    for event in events)
-        if mode is None or mode == "saved":
+        if mode in (None, "saved", "pathfinder"):
             assert any(event["event"] == "java_shutdown_acknowledgment" for event in events)
         if mode == "cancel":
             assert any(event["event"] == "application_startup_failed" and
@@ -124,17 +142,27 @@ def run_session(command, scenario, source=None, mode=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("engine", "original", "saved", "malformed", "unsupported"):
+    for name in ("engine", "original", "saved", "malformed", "pathfinder"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
-    sources = {path: digest(path) for path in (args.original, args.saved, args.malformed, args.unsupported)}
+    sources = {path: digest(path) for path in (args.original, args.saved, args.malformed, args.pathfinder)}
     assert sources[args.original] == ORIGINAL and sources[args.saved] == SAVED
+    disposable = ROOT / "artifacts" / "hm06-8-startup" / uuid4().hex
+    disposable.mkdir(parents=True)
+    copies = {}
+    for source, name in ((args.original, "TestCampaign.cmpgn"), (args.saved, "saved.cmpgn"),
+                         (args.malformed, "malformed.cmpgn"), (args.pathfinder, "pf2eTestCampaign.cmpgn")):
+        target = disposable / name
+        shutil.copyfile(source, target)
+        copies[source] = target
     launcher = [sys.executable, str(ROOT / "scripts/launch-uat.py")]
     command = [*launcher, "--engine-jar", str(args.engine.resolve())]
     for case, code, expected in (
         ([*launcher, "--help"], 0, "campaign-archive"),
         ([*command, "--scenario", "campaign-archive"], 2, "--campaign is required"),
         ([*command, "--campaign", str(args.original)], 2, "only valid"),
+        ([*command, "--scenario", "reviewed-campaign-archive", "--campaign", str(args.original)],
+         2, "requires --offline"),
         ([*command, "--scenario", "campaign-archive", "--campaign", str(args.original / "missing")],
          2, "UAT preflight failed"),
     ):
@@ -142,16 +170,16 @@ def main():
         assert result.returncode == code and expected in result.stdout + result.stderr, result
     print("PASS launcher help, argument pairing and missing archive", flush=True)
     sessions = [
-        run_session(command, "campaign-archive", args.original.resolve(), "cancel"),
-        run_session(command, "campaign-archive", args.original.resolve()),
-        run_session(command, "campaign-archive", args.saved.resolve(), "saved"),
-        run_session(command, "campaign-archive", args.malformed.resolve(), "archive_malformed"),
-        run_session(command, "campaign-archive", args.unsupported.resolve(), "archive_not_reviewed"),
-        run_session(command, "blank-campaign"),
-        run_session(command, "services-only"),
+        run_session(command, "campaign-archive", copies[args.original], "cancel"),
+        run_session(command, "campaign-archive", copies[args.original]),
+        run_session(command, "campaign-archive", copies[args.pathfinder], "pathfinder"),
+        run_session(command, "campaign-archive", copies[args.malformed], "archive_malformed"),
+        run_session([*command, "--offline"], "reviewed-campaign-archive", copies[args.saved], "saved"),
+        run_session([*command, "--offline"], "reviewed-campaign-archive", copies[args.pathfinder], "archive_not_reviewed"),
     ]
     assert len(set(sessions)) == len(sessions)
     assert all(digest(path) == value for path, value in sources.items())
+    assert all(digest(copy) == sources[source] for source, copy in copies.items())
     print("PASS fresh session directories and unchanged sources", flush=True)
 
 

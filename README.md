@@ -53,6 +53,15 @@ Use the path options in
 trusted local build outputs and checks the JARs against the pinned engine
 lock and the matching Gradle report.
 
+An attached terminal starts with concise output. Enter `verbose on` to show
+runtime-event and lifecycle diagnostic JSON immediately, `verbose off` to
+return to concise output, or `verbose` to inspect the setting. Pass
+`--verbose` to the launcher to show diagnostics from startup. Redirected
+console output retains the existing machine-readable format by default;
+`--normal-output` explicitly selects concise output when capturing a session.
+These settings affect only that console's presentation. Full diagnostics
+remain in the session logs, and native MTScript results remain unchanged.
+
 In the blank campaign, wait for Java's `ApplicationReady`. Then enter the
 following commands one at a time. Expect ready status, campaign `Default`
 with map `Grasslands`, the empty token array `[]`, a native function error
@@ -66,10 +75,26 @@ expr getTokens('json', '{invalid')
 detach
 ```
 
+In a disposable blank-campaign personal GM session, the console also supports
+`file_new`, `file_open "<absolute-path-to-campaign.cmpgn>"`, and
+interactive `file_connect_to_server` with no command arguments.
+Application console commands use snake_case; native MTScript function names
+retain MapTool's registered spelling. The older space-separated File forms
+are rejected with usage guidance.
+File Open accepts quoted Windows paths with spaces. It opens a clean campaign
+without a discard prompt and asks `Continue? [y/N]` when MapTool reports the
+current campaign dirty. Enter or `n` cancels without replacement. Ordinary
+authorized File Open uses MapTool's native archive and embedded-library
+validation without a Headless reviewed-hash gate. Use `get_campaign_info`,
+`list_maps`, `get_current_map`, and `[r: getTokens('json')]` after Open, then
+`detach`. Same-GUID reopening passed focused validation. The command does
+not authorize saving or overwriting archives. See [HM-06.5 evidence](docs/HM-06.md#hm-065--general-native-file-open-owner-review).
+
 In services-only, wait for `ApplicationReady`, enter `get_status` and
 check for application mode with no established campaign or connection.
-Enter `detach` to finish. During startup, an initial campaign query can
-show `state_unavailable` until Java is ready.
+Enter `detach` to finish. An explicitly requested campaign query during
+startup can show `state_unavailable` until Java is ready; the console hides
+its own routine initial query in concise mode.
 
 For campaign archives, wait for the startup progress and Java's
 `ApplicationReady`. Enter these commands one at a time.
@@ -89,10 +114,11 @@ three token IDs from `getTokens('json')`. In `get_current_map`, the
 have an empty selection. Use `list_tokens <mapId>` for map inventory. The reviewed HM-04.3 save is also supported
 at `artifacts\hm04-3-save-validation\session\output\hm04-3-validation.cmpgn`.
 Pass its path as `--campaign` to test the saved version, where Map2's
-player alias is `HM-04.3 saved witness`. Java verifies the content identity
-of either reviewed archive before native decoding. The source can be
-selected from any local path. Startup reports an error for missing,
-malformed or unreviewed inputs. Campaign sources are opened read-only.
+player alias is `HM-04.3 saved witness`. Ordinary `campaign-archive` startup
+uses the same native loader as `file_open`. Startup errors leave the
+application unavailable. Campaign sources are opened read-only.
+Use `--scenario reviewed-campaign-archive --offline` to opt into the
+historical two-hash fixture explicitly.
 
 Each run prints its own `artifacts/interactive-uat/<session-id>/` directory.
 Look in `logs/` for Java application logs, `owner.stderr.log` for owner
@@ -103,10 +129,13 @@ requests shutdown through RuntimeOwner and waits for its Java cleanup
 result. Ctrl+C requests the same owner stop. A failure or incomplete
 shutdown returns a nonzero exit and points to the logs.
 
-The launcher supports guarded local sessions with disposable data.
-The archive scenario is limited to the two reviewed, callback-free MapTool
-1.18.9 archives in a personal GM session. Connected GM, authenticated
-Player, embedded callbacks, and archive save or overwrite through the
+The launcher uses disposable session data and allows native application
+networking by default. Use `--offline` for explicitly offline testing.
+Both modes retain session filesystem protections.
+Archive startup establishes a personal GM session. A focused disposable loopback test
+qualified a direct remote GM connection and readback through
+`file_connect_to_server`; connected MTScript, LAN discovery, authenticated
+Player, full remote framework compatibility, and archive save or overwrite through the
 launcher remain deferred. The owner independently accepted all three
 launcher scenarios. [Owner UAT and status semantics](docs/HM-04.md#hm-045a-owner-uat-and-status-consistency)
 

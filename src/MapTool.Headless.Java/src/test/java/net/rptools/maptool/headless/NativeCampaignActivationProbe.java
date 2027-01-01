@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -22,10 +23,12 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.rptools.clientserver.simple.connection.DirectConnection;
 import net.rptools.lib.MD5Key;
 import net.rptools.lib.io.PackedFile;
 import net.rptools.maptool.client.MapTool;
+import net.rptools.maptool.client.AppState;
 import net.rptools.maptool.client.events.*;
 import net.rptools.maptool.events.MapToolEventBus;
 import net.rptools.maptool.model.AssetManager;
@@ -74,14 +77,21 @@ public final class NativeCampaignActivationProbe {
                     status, new LinkedBlockingQueue<>(64), personal);
             require(installed != null, "native blank startup");
             replace(archive, scenario, data.getParent(), personal, libraries);
+            if (scenario.equals("same-guid") || scenario.equals("stale-server")
+                    || scenario.equals("disconnect")) {
+                verifySameGuid(archive, data.getParent(), personal, libraries, scenario);
+            }
             if (scenario.equals("save")) NativeCampaignSaveProbe.verify(archive, data.getParent(), personal);
-            if (scenario.equals("partial")) {
+            if (scenario.equals("partial") || scenario.equals("stale-server")
+                    || scenario.equals("disconnect")) {
                 NativeAdapter.event("activation_probe_failed", Map.of("phase", "after_installation"));
                 return;
             }
+            var staleIpc = scenario.equals("stale-server-ipc") ? observeStaleServer(personal) : null;
             adapter("serveApplication", Callable.class, Path.class, CampaignLibraryIpc.class,
                     Map.class, BlankPersonalSession.class).invoke(null,
                     (Callable<String>) input::readLine, data, libraries, installed, personal);
+            if (staleIpc != null) require(staleIpc.get(), "IPC stale-server fault was applied");
         } finally {
             edt(() -> {
                 personal.close();
@@ -89,6 +99,156 @@ public final class NativeCampaignActivationProbe {
                 return null;
             });
         }
+    }
+
+    private static AtomicBoolean observeStaleServer(BlankPersonalSession personal) throws Exception {
+        var previousServer = MapTool.getServer().getCampaign();
+        var directField = BlankPersonalSession.class.getDeclaredField("direct");
+        directField.setAccessible(true);
+        var direct = (DirectConnection.Pair) directField.get(personal);
+        var reverted = new AtomicBoolean();
+        direct.serverSide().addMessageHandler((id, bytes) -> {
+            try {
+                var message = Message.parseFrom(bytes);
+                if (message.hasUpdatePlayerStatusMsg()
+                        && message.getUpdatePlayerStatusMsg().getLoaded()
+                        && reverted.compareAndSet(false, true)) {
+                    MapTool.getServer().setCampaign(previousServer);
+                }
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+        });
+        return reverted;
+    }
+
+    private static void verifySameGuid(Path archive, Path root, BlankPersonalSession personal,
+                                       CampaignLibraryIpc libraries, String scenario) throws Exception {
+        boolean staleServer = scenario.equals("stale-server");
+        boolean disconnect = scenario.equals("disconnect");
+        var client = MapTool.getClient();
+        var server = MapTool.getServer();
+        var previousClient = client.getCampaign();
+        var previousServer = server.getCampaign();
+        var previousZone = NativeContext.currentZone();
+        try {
+            edt(() -> personal.replaceCampaign(libraries, previousClient.getId(), previousClient,
+                    previousZone.getId()));
+            throw new AssertionError("same live object was admitted as a replacement");
+        } catch (ExecutionException expected) {
+            require(expected.getCause() instanceof IllegalArgumentException
+                    && client.getCampaign() == previousClient && server.getCampaign() == previousServer,
+                    "same live object rejected before mutation");
+        }
+        var previousFile = AppState.getCampaignFile();
+        try {
+            CampaignArchiveStartup.open(archive, personal, libraries, new GUID());
+            throw new AssertionError("stale expected campaign GUID was admitted");
+        } catch (CampaignArchiveStartup.Failure expected) {
+            require(!expected.replacementStarted && expected.code.equals("archive_activation_failed")
+                    && client.getCampaign() == previousClient && server.getCampaign() == previousServer
+                    && Objects.equals(AppState.getCampaignFile(), previousFile),
+                    "pre-installation rejection preserves native file association and live models");
+        }
+        var registry = new LibraryManager();
+        var token = new Token();
+        token.setName("Lib:" + SENTINEL);
+        edt(() -> {
+            previousZone.putToken(token);
+            LibraryManager.reconcilePassiveTokens();
+            return null;
+        });
+        require(registry.getLibrary(SENTINEL).isPresent(), "old campaign library available before reopen");
+        var store = new DataStoreManager().getDefaultDataStoreForRemoteUpdate();
+        store.createNamespace("addon:", SENTINEL).get(5, TimeUnit.SECONDS);
+        store.setStringProperty("addon:", SENTINEL, "value", "old").get(5, TimeUnit.SECONDS);
+        var decoded = NativeCampaignArchiveProbe.read(archive, false);
+        var next = decoded.campaign;
+        require(next != previousClient && next.getId().equals(previousClient.getId()),
+                "decoded campaign retains GUID but has a new object identity");
+        next.getZones().forEach(zone -> zone.optimize());
+        var directField = BlankPersonalSession.class.getDeclaredField("direct");
+        directField.setAccessible(true);
+        var direct = (DirectConnection.Pair) directField.get(personal);
+        var reverted = new AtomicBoolean();
+        var disconnected = new AtomicBoolean();
+        if (staleServer) {
+            // Fixture-only fault: native server handler runs first on this direct receive turn.
+            direct.serverSide().addMessageHandler((id, bytes) -> {
+                try {
+                    var message = Message.parseFrom(bytes);
+                    if (message.hasUpdatePlayerStatusMsg()
+                            && message.getUpdatePlayerStatusMsg().getLoaded()
+                            && reverted.compareAndSet(false, true)) {
+                        server.setCampaign(previousServer);
+                    }
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
+        }
+        if (disconnect) {
+            direct.serverSide().addMessageHandler((id, bytes) -> {
+                try {
+                    if (Message.parseFrom(bytes).hasSetCampaignMsg()
+                            && disconnected.compareAndSet(false, true)) {
+                        direct.clientSide().close();
+                    }
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
+        }
+        if (staleServer || disconnect) {
+            try {
+                CampaignArchiveStartup.open(archive, personal, libraries, previousClient.getId());
+                throw new AssertionError("stale server object falsely settled replacement");
+            } catch (CampaignArchiveStartup.Failure expected) {
+                require(expected.replacementStarted && expected.code.equals("archive_activation_failed")
+                        && expected.getCause() instanceof ExecutionException,
+                        "post-publication File Open failure retains uncertainty evidence");
+            }
+            if (staleServer) {
+                require(reverted.get() && client.getCampaign() != previousClient
+                        && client.getCampaign().getId().equals(previousClient.getId())
+                        && server.getCampaign() == previousServer
+                        && archive.toRealPath().toFile().equals(AppState.getCampaignFile()),
+                        "same-GUID partial replacement keeps new file association and stale server evidence");
+            } else {
+                require(disconnected.get() && !client.getConnection().isAlive(),
+                        "native disconnect was observed after SetCampaign publication");
+            }
+        } else {
+            var completion = edt(() -> personal.replaceCampaign(libraries, previousClient.getId(), next,
+                    decoded.currentZoneId));
+            completion.get(15, TimeUnit.SECONDS);
+            var map = next.getZone(decoded.currentZoneId);
+            require(client.getCampaign() == next && server.getCampaign() != previousServer
+                    && server.getCampaign() != next && next.getId().equals(previousClient.getId())
+                    && NativeContext.currentZone() == map && map != previousZone
+                    && MapTool.getPlayer().getLoaded() && MapTool.getPlayer().getZoneId().equals(map.getId())
+                    && MapTool.getPlayerList().getFirst().getLoaded()
+                    && MapTool.getPlayerList().getFirst().getZoneId().equals(map.getId()),
+                    "new client and server objects and loaded GM settled with original GUID");
+            var expected = edt(() -> Campaign.fromDto(next.toDto()).toDto());
+            var actual = edt(() -> server.getCampaign().toDto());
+            require(HostCopyFields.differences(expected, actual).isEmpty(),
+                    "same-GUID server matches native DTO adoption");
+        }
+        if (!disconnect) {
+            require(registry.getLibrary(SENTINEL).isEmpty()
+                    && !store.hasPropertyNamespace("addon:", SENTINEL).get(5, TimeUnit.SECONDS)
+                    && NativeAdapter.selection.existingSelection(previousZone) == null,
+                    "same-GUID replacement retired campaign-scoped resources");
+        }
+        Files.writeString(root.resolve("same-guid.json"), new Gson().toJson(Map.of(
+                "outcome", staleServer ? "stale_server_rejected"
+                        : disconnect ? "disconnect_uncertain" : "settled",
+                "campaignId", client.getCampaign().getId().toString(),
+                "clientObjectReplaced", client.getCampaign() != previousClient,
+                "serverObjectReplaced", server.getCampaign() != previousServer,
+                "sameCampaignGuid", next.getId().equals(previousClient.getId()),
+                "sameSession", MapTool.getClient() == client && MapTool.getServer() == server)));
     }
 
     private static void replace(Path archive, String scenario, Path root, BlankPersonalSession personal,

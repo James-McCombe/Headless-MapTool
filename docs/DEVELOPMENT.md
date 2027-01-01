@@ -5,6 +5,43 @@
 and component responsibilities. The [testing guide](TESTING.md) governs
 validation and safeguards.
 
+Ordinary authorized application file operations follow native Desktop MapTool
+validation, permissions, confirmations and failure behavior. Do not require
+Headless-specific archive hashes, fixture registration or allowlists for
+campaign opening, library and asset imports, saving or exporting. Keep bounded
+fixture restrictions in test infrastructure; resolve demonstrated native
+dependencies in the milestone for each operation.
+
+Ordinary interactive sessions use native MapTool networking with independent
+session storage and filesystem protections. Use `--offline` for launcher
+fixtures that must remain offline. Dedicated host and client fixtures retain
+their own loopback and connection grants. An authenticated application command
+must never depend on a fixture endpoint or grant. Review the
+[pre-dev.5 restriction audit](PRE-DEV5-RESTRICTION-AUDIT.md) when changing these
+boundaries.
+
+## Native Parity and Temporary Scaffolding Review
+
+Trace the ordinary application entry point to the pinned Desktop MapTool
+operation. Check native state, callback and failure ordering, and permission
+ownership. Identify restrictions introduced for qualification and verify
+whether an ordinary caller can reach them. Lack of test coverage alone does
+not justify blocking a native function. An independent replacement for
+available native functionality requires a documented justification and owner
+approval.
+
+Record the purpose, reachable scope and removal or retirement condition for
+temporary scaffolding when introducing it. Keep fixture identities, endpoint
+grants and experimental effect guards in their explicit fixtures. Review
+remaining scaffolding against those conditions before promoting a runtime.
+
+Perform a focused self-review each increment, an architectural review at
+major milestones, and a targeted restriction review before runtime publication.
+Use an independent Astra review at major architectural transitions or when
+repeated compatibility problems justify one. Record which findings affect
+release scope, which describe real missing native dependencies, and which
+protect the application or its test fixtures.
+
 ## Mandatory MVP alignment and constructive pushback
 
 Before proposing or implementing an increment, answer these questions

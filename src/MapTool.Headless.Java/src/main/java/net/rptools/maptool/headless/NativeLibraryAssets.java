@@ -219,6 +219,10 @@ final class NativeLibraryAssets {
         return transfer == active ? transfer : null; // Late data for a terminal transfer is discarded.
     }
 
+    static boolean claims(String id) {
+        return transfers.containsKey(id.toLowerCase(Locale.ROOT));
+    }
+
     static void header(AssetTransferHeaderDto header) {
         var transfer = find(header.getId());
         if (transfer == null) return;

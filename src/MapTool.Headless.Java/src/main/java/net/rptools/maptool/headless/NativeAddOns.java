@@ -61,6 +61,7 @@ public final class NativeAddOns {
                     && !isOnlyReference(fixture.expectedReference()))
                 StageOne.fail("Connected fixture requires the exact original add-on advertisement");
             NativeLibraryAssets.referencesChanged();
+            NativeAdapter.remoteLibrariesAdvertised(List.copyOf(references.values()));
         });
     }
 
@@ -100,6 +101,7 @@ public final class NativeAddOns {
         if (MapTool.getClient() instanceof NativeConnectedFixtureClient)
             StageOne.fail("Connected fixture add-on advertisement changed");
         NativeLibraryAssets.referencesChanged();
+        NativeAdapter.remoteLibrariesAdvertised(List.copyOf(references.values()));
         NativeAdapter.event("add_on_libraries_changed", list());
     }
 }

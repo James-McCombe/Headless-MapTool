@@ -148,15 +148,21 @@ final class BlankPersonalSession {
     }
 
     /**
-     * Replace the campaign of this personal GM session with a reviewed, callback-free model.
+     * Replace the campaign of this personal GM session through the native publication boundary.
      * The caller provisions the archive assets and holds native operation admission until
      * the returned completion settles. This is not an IPC operation.
      */
     CompletableFuture<Void> replaceCampaign(CampaignLibraryIpc libraries, GUID expectedCampaignId,
                                             Campaign next, GUID savedZoneId) {
+        return replaceCampaign(libraries, expectedCampaignId, next, savedZoneId, false);
+    }
+
+    CompletableFuture<Void> replaceCampaign(CampaignLibraryIpc libraries, GUID expectedCampaignId,
+                                            Campaign next, GUID savedZoneId, boolean nativeArchiveLoaded) {
         var client = MapTool.getClient();
         var server = MapTool.getServer();
-        if (!EventQueue.isDispatchThread() || direct == null || replacement != null || zoneListener == null
+        if (!EventQueue.isDispatchThread() || StageOne.failure.get() != null
+                || direct == null || replacement != null || zoneListener == null
                 || client == null || client != sessionClient
                 || !client.getConnection().isAlive() || server == null || !server.isPersonalServer()
                 || !hasLocalRoster() || !MapTool.getPlayer().getLoaded()
@@ -164,21 +170,24 @@ final class BlankPersonalSession {
                 || libraries.registrationBusy()) {
             throw new IllegalStateException("Campaign replacement requires the settled personal GM session on the EDT");
         }
-        if (next.getId().equals(expectedCampaignId) || !next.getRemoteRepositoryList().isEmpty()
+        if (next == client.getCampaign() || !nativeArchiveLoaded && (!next.getRemoteRepositoryList().isEmpty()
                 || next.getZones().stream().flatMap(zone -> zone.getAllTokens().stream())
-                        .anyMatch(token -> token.getName().regionMatches(true, 0, "Lib:", 0, 4))) {
-            throw new IllegalArgumentException("Expected a distinct callback-free local campaign");
+                        .anyMatch(token -> token.getName().regionMatches(true, 0, "Lib:", 0, 4)))) {
+            throw new IllegalArgumentException("Expected a new callback-free local campaign object");
         }
         var zone = MapTool.resolveInitialZone(next, savedZoneId, true);
-        if (zone == null || next.getAllAssetIds().stream().anyMatch(id -> {
+        if (zone == null)
+            throw new IllegalArgumentException("Replacement campaign requires a map");
+        if (!nativeArchiveLoaded && next.getAllAssetIds().stream().anyMatch(id -> {
             var asset = id != null && AssetManager.hasAssetInMemory(id) ? AssetManager.getAsset(id) : null;
             return asset == null || asset.getData() == null || asset.getData().length == 0;
         })) {
-            throw new IllegalArgumentException("Replacement campaign requires a map and all referenced assets locally");
+            throw new IllegalArgumentException("Reviewed replacement requires all referenced assets locally");
         }
 
         var received = new CompletableFuture<Void>();
         var result = new CompletableFuture<Void>();
+        var previousServerCampaign = server.getCampaign();
         String playerName = client.getPlayer().getName();
         MessageHandler observer = (id, bytes) -> {
             try {
@@ -202,11 +211,16 @@ final class BlankPersonalSession {
             replacement = null;
         });
         try {
-            libraries.invalidate();
-            new CampaignManager().clearCampaignData();
+            if (!nativeArchiveLoaded) {
+                libraries.invalidate();
+                new CampaignManager().clearCampaignData();
+            }
             MapTool.serverCommand().setCampaign(next);
             MapTool.installHeadlessPersonalCampaign(next);
             var images = NativeAdapter.selection.activateReplacement(client, zone);
+            if (nativeArchiveLoaded)
+                net.rptools.maptool.client.functions.UserDefinedMacroFunctions.getInstance()
+                        .handleCampaignLoadMacroEvent();
             CompletableFuture.anyOf(images.thenCompose(ignored -> received), disconnected)
                     .whenCompleteAsync((ignored, failure) -> {
                         if (result.isDone()) return;
@@ -217,6 +231,7 @@ final class BlankPersonalSession {
                         try {
                             requireLoaded(zone);
                             if (MapTool.getServer() != server || client.getCampaign() != next
+                                    || server.getCampaign() == previousServerCampaign
                                     || !server.getCampaign().getId().equals(next.getId())
                                     || server.getCampaign().getZone(zone.getId()) == null
                                     || NativeContext.currentZone() != zone) {
@@ -257,7 +272,7 @@ final class BlankPersonalSession {
             direct.serverSide().removeMessageHandler(statusObserver);
             statusObserver = null;
         }
-        MapTool.closeHeadlessPersonalServer();
+        if (sessionClient != null) MapTool.closeHeadlessPersonalServer();
         sessionClient = null;
     }
 

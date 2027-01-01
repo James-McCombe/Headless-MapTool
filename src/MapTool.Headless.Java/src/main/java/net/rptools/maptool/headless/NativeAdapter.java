@@ -29,6 +29,8 @@ public final class NativeAdapter {
     private static volatile boolean ready;
     private static boolean executingNativeLine;
     private static NativeMutationIpc mutation;
+    private static NativeRemoteSession remoteSession;
+    private static volatile Map<String, Object> applicationStatus;
     static final NativeSelection selection = new NativeSelection();
     private static final BlockingQueue<String> requests = new LinkedBlockingQueue<>();
 
@@ -50,7 +52,10 @@ public final class NativeAdapter {
                 if (args.length >= 4 && "--startup".equals(args[2])) {
                     profile = args[3];
                     int consumed = 2;
-                    if ("campaign-archive".equals(profile)) {
+                    if ("campaign-archive".equals(profile) || "reviewed-campaign-archive".equals(profile)) {
+                        if ("reviewed-campaign-archive".equals(profile)
+                                && !"offline".equals(System.getProperty("isolated.mode")))
+                            throw new IllegalArgumentException("Reviewed campaign startup requires explicit offline isolation");
                         if (args.length < 6 || !"--campaign".equals(args[4]))
                             throw new IllegalArgumentException("Campaign archive startup requires --campaign");
                         archive = Path.of(args[5]);
@@ -115,6 +120,48 @@ public final class NativeAdapter {
         if (ready) event("heartbeat", Map.of("queued", true));
     }
 
+    static void observeRemoteSession(MapToolClient client, net.rptools.maptool.server.proto.Message message) {
+        if (remoteSession != null) remoteSession.observe(message);
+    }
+
+    static void remoteLibrariesAdvertised(List<NativeAddOns.Reference> references) {
+        if (remoteSession != null) remoteSession.librariesAdvertised(references);
+    }
+
+    static void applicationSessionFailed(String code) {
+        var status = applicationStatus;
+        if (status == null) return;
+        Runnable transition = () -> {
+            if (applicationStatus != status) return;
+            if (remoteSession != null) remoteSession.sessionFailed();
+            if (!"ApplicationReady".equals(status.get("state"))) return;
+            markApplicationUnavailable(status, code);
+            event("connection_lost".equals(code) ? "connection_lost" : "runtime_error", Map.of("code", code));
+        };
+        if (EventQueue.isDispatchThread()) transition.run();
+        else EventQueue.invokeLater(transition);
+    }
+
+    private static void markApplicationUnavailable(Map<String, Object> status, String code) {
+        status.put("state", "ApplicationUnavailable");
+        status.put("failureCode", code);
+        status.put("connected", false);
+        status.put("executionReady", false);
+        status.put("connectionState", "connection_lost".equals(code) ? "Lost" : "Failed");
+        status.remove("campaignState");
+        status.remove("mapLoadState");
+        status.remove("personalSessionState");
+    }
+
+    private static boolean applicationUsable(Map<String, Object> status) {
+        return "ApplicationReady".equals(status.get("state")) && StageOne.failure.get() == null;
+    }
+
+    private static Map<String, Object> unavailableApplication(String id) {
+        return Map.of("id", id, "success", false, "error",
+                Map.of("code", "state_unavailable", "state", "ApplicationUnavailable"));
+    }
+
     private static boolean chatAvailable(MapToolClient client) {
         return ready && StageOne.stopping.getCount() != 0 && StageOne.failure.get() == null
                 && client.getConnection().isAlive() && client.getState() == MapToolClient.State.Connected
@@ -177,10 +224,11 @@ public final class NativeAdapter {
                     if (installed == null) {
                         event("application_startup", startupStatus(status, profile, "Cancelled"));
                     } else {
-                        serveApplication(() -> lines.take().value(), data, libraries, installed, personal);
+                        serveApplication(() -> lines.take().value(), data, libraries,
+                                new ConcurrentHashMap<>(installed), personal);
                     }
                 } else {
-                    serveApplication(input::readLine, data, libraries, status, null);
+                    serveApplication(input::readLine, data, libraries, new ConcurrentHashMap<>(status), null);
                 }
                 return 0;
             } finally {
@@ -188,6 +236,12 @@ public final class NativeAdapter {
                 EventQueue.invokeAndWait(() -> {
                     try {
                         if (personal != null) personal.close();
+                        if (remoteSession != null) {
+                            remoteSession.close();
+                            MapTool.closeHeadlessRemoteClient();
+                            remoteSession = null;
+                        }
+                        NativeRemoteAssets.close();
                     } finally {
                         if (MapTool.getCampaign() != null) MapTool.setCampaign(null, null);
                     }
@@ -240,7 +294,9 @@ public final class NativeAdapter {
             });
             if (archive == null || stopping.get()) return initialized;
             event("application_startup", startupStatus(status, profile, "Activating"));
-            return CampaignArchiveStartup.activate(archive, personal, libraries, next.getId(), stopping);
+            return "reviewed-campaign-archive".equals(profile)
+                    ? CampaignArchiveStartup.activateReviewed(archive, personal, libraries, next.getId(), stopping)
+                    : CampaignArchiveStartup.loadNative(archive, personal, libraries, next.getId(), stopping, true);
         }) {
             @Override
             protected void done() {
@@ -347,19 +403,33 @@ public final class NativeAdapter {
 
     private static void serveApplication(Callable<String> readLine, Path data, CampaignLibraryIpc libraries,
             Map<String, Object> status, BlankPersonalSession personal) throws Exception {
-        event("ready", status);
-        for (String line; (line = readLine.call()) != null;) {
-            var request = parseOffline(line);
-            if (request == null) continue;
-            if ("shutdown".equals(request.operation())) {
-                acknowledgeApplicationShutdown(request.id());
-                break;
+        applicationStatus = status;
+        try {
+            EventQueue.invokeAndWait(() -> {
+                if (!applicationUsable(status)) throw new IllegalStateException("Native application failed before readiness");
+                event("ready", status);
+            });
+            for (String line; (line = readLine.call()) != null;) {
+                var request = parseOffline(line);
+                if (request == null) continue;
+                if ("shutdown".equals(request.operation())) {
+                    acknowledgeApplicationShutdown(request.id());
+                    break;
+                }
+                if ("get_status".equals(request.operation())) {
+                    EventQueue.invokeAndWait(() -> {
+                        var failure = StageOne.sessionFailureCode.get();
+                        if (failure != null) applicationSessionFailed(failure);
+                        send(Map.of("id", request.id(), "success", true, "result", status));
+                    });
+                } else if (!applicationUsable(status)) {
+                    send(unavailableApplication(request.id()));
+                } else {
+                    respondApplication(request, data, libraries, status, personal);
+                }
             }
-            if ("get_status".equals(request.operation())) {
-                send(Map.of("id", request.id(), "success", true, "result", status));
-            } else {
-                respondApplication(request, data, libraries, status, personal);
-            }
+        } finally {
+            applicationStatus = null;
         }
     }
 
@@ -371,6 +441,36 @@ public final class NativeAdapter {
                                            CampaignLibraryIpc libraries, Map<String, Object> status,
                                            BlankPersonalSession personal) throws Exception {
         String id = request.id();
+        if ("file_connect_to_server".equals(request.operation())) {
+            respondFileConnect(request, libraries, status, personal);
+            return;
+        }
+        if ("file_open_preflight".equals(request.operation())) {
+            if (!request.parameters().isEmpty()) {
+                send(offlineInvalidRequest(id));
+                return;
+            }
+            EventQueue.invokeAndWait(() -> {
+                var current = MapTool.getCampaign();
+                if (personal == null || !"Established".equals(status.get("personalSessionState"))
+                        || MapTool.getPlayer() == null || !MapTool.getPlayer().isGM() || current == null) {
+                    send(Map.of("id", id, "success", false, "error", Map.of("code", "state_unavailable")));
+                } else {
+                    send(Map.of("id", id, "success", true, "result", Map.of(
+                            "campaignId", current.getId().toString(), "name", current.getName(),
+                            "dirty", MapTool.isCampaignDirty())));
+                }
+            });
+            return;
+        }
+        if ("file_open".equals(request.operation())) {
+            respondFileOpen(request, libraries, status, personal);
+            return;
+        }
+        if ("file_new".equals(request.operation())) {
+            respondFileNew(request, data, libraries, status, personal);
+            return;
+        }
         if ("create_campaign".equals(request.operation())) {
             var parameters = request.parameters();
             var expected = parameters.get("expectedCampaignId");
@@ -419,6 +519,10 @@ public final class NativeAdapter {
         boolean nativeLine = "execute_native_line".equals(request.operation());
         var lineReply = new java.util.concurrent.atomic.AtomicReference<Map<?, ?>>();
         EventQueue.invokeAndWait(() -> {
+            if (!applicationUsable(status)) {
+                send(unavailableApplication(id));
+                return;
+            }
             var campaign = MapTool.getCampaign();
             Object result = null;
             try {
@@ -482,7 +586,202 @@ public final class NativeAdapter {
                     }
                 }
             }
-            send(lineReply.get());
+            send(!applicationUsable(status)
+                    ? Map.of("id", id, "success", false, "error", Map.of("code", "native_execution_uncertain"))
+                    : lineReply.get());
+        }
+    }
+
+    private static void respondFileNew(OfflineRequest request, Path data, CampaignLibraryIpc libraries,
+                                       Map<String, Object> status, BlankPersonalSession personal) throws Exception {
+        String id = request.id();
+        var parameters = request.parameters();
+        var expected = parameters.get("expectedCampaignId");
+        if (parameters.size() != 1 || expected == null || !expected.isJsonPrimitive()
+                || !expected.getAsJsonPrimitive().isString()) {
+            send(offlineInvalidRequest(id));
+            return;
+        }
+        var current = MapTool.getCampaign();
+        if (personal == null || !"Established".equals(status.get("personalSessionState"))
+                || MapTool.getPlayer() == null || !MapTool.getPlayer().isGM()
+                || current == null || !current.getId().toString().equals(expected.getAsString())) {
+            send(Map.of("id", id, "success", false, "error", Map.of(
+                    "code", "state_unavailable", "message", "File New requires the current personal GM campaign")));
+            return;
+        }
+        final Campaign next;
+        try {
+            // Keep native image and resource preparation off the EDT, as in blank startup.
+            next = OfflineBootstrap.createCampaign(data);
+        } catch (Exception failure) {
+            send(Map.of("id", id, "success", false, "error", Map.of(
+                    "code", "campaign_preparation_failed", "message", "Native basic campaign preparation failed")));
+            return;
+        }
+        var turn = new FutureTask<>(() -> {
+            if (!applicationUsable(status)) throw new IllegalStateException("Native application unavailable");
+            var transition = personal.replaceCampaign(libraries, current.getId(), next, null);
+            // Once locally installed, never leave the previous archive path attached,
+            // including when a later server or player settlement fails.
+            if (MapTool.getCampaign() == next) AppState.setCampaignFile(null);
+            return transition;
+        });
+        EventQueue.invokeLater(turn);
+        final CompletableFuture<Void> replacement;
+        try {
+            replacement = Uninterruptibles.getUninterruptibly(turn);
+        } catch (ExecutionException failure) {
+            send(Map.of("id", id, "success", false, "error", Map.of(
+                    "code", "state_unavailable", "message", "Personal campaign replacement was not admitted")));
+            return;
+        }
+        try {
+            Uninterruptibles.getUninterruptibly(replacement);
+            send(Map.of("id", id, "success", true, "result", campaign(MapTool.getClient())));
+        } catch (ExecutionException failure) {
+            send(Map.of("id", id, "success", false, "error", Map.of(
+                    "code", "campaign_replacement_uncertain", "message", "Native campaign replacement did not settle")));
+        }
+    }
+
+    private static void respondFileConnect(OfflineRequest request, CampaignLibraryIpc libraries,
+                                           Map<String, Object> status, BlankPersonalSession personal) throws Exception {
+        String id = request.id();
+        var parameters = request.parameters();
+        if (parameters.size() != 6 || !parameters.has("expectedCampaignId")
+                || !parameters.has("expectedDirty") || !parameters.has("username")
+                || !parameters.has("password") || !parameters.has("host") || !parameters.has("port")) {
+            send(offlineInvalidRequest(id));
+            return;
+        }
+        final String expected, username, password, host;
+        final boolean dirty;
+        final int port;
+        try {
+            expected = requireString(parameters, "expectedCampaignId");
+            username = requireString(parameters, "username");
+            password = requireString(parameters, "password");
+            host = requireString(parameters, "host");
+            var dirtyValue = parameters.get("expectedDirty").getAsJsonPrimitive();
+            var portValue = parameters.get("port").getAsJsonPrimitive();
+            if (!dirtyValue.isBoolean() || !portValue.isNumber()
+                    || username.isBlank() || password.isEmpty() || host.isBlank())
+                throw new IllegalArgumentException();
+            dirty = dirtyValue.getAsBoolean();
+            port = portValue.getAsInt();
+            if (port < 1 || port > 65535) throw new IllegalArgumentException();
+        } catch (RuntimeException invalid) {
+            send(offlineInvalidRequest(id));
+            return;
+        }
+        var current = MapTool.getCampaign();
+        var preflight = new FutureTask<>(() -> !libraries.registrationBusy());
+        EventQueue.invokeAndWait(preflight);
+        if (personal == null || !"Established".equals(status.get("personalSessionState"))
+                || remoteSession != null || MapTool.getServer() == null || !MapTool.isPersonalServer()
+                || MapTool.getPlayer() == null || !MapTool.getPlayer().isGM()
+                || current == null || !current.getId().toString().equals(expected)
+                || MapTool.isCampaignDirty() != dirty || !preflight.get()) {
+            send(Map.of("id", id, "success", false, "error", Map.of("code", "state_unavailable")));
+            return;
+        }
+        status.put("state", "ApplicationConnecting");
+        status.put("connectionState", "Connecting");
+        status.put("connected", false);
+        status.put("executionReady", false);
+        event("connection_started", Map.of("state", "Connecting"));
+        NativeRemoteSession remote = null;
+        try {
+            EventQueue.invokeAndWait(() -> {
+                if (StageOne.failure.get() != null) throw new IllegalStateException("Native session unavailable");
+                personal.close();
+                status.remove("personalSessionState");
+                status.remove("mapLoadState");
+                libraries.invalidate();
+                new net.rptools.maptool.model.campaign.CampaignManager().clearCampaignData();
+                MapTool.setCampaign(new Campaign(), null);
+            });
+            var player = new LocalPlayer(username, password);
+            var connection = ConnectionFactory.getInstance().createConnection(player.getName(),
+                    new RemoteServerConfig.Socket(host, port));
+            var client = new MapToolClient(player, connection);
+            var session = new NativeRemoteSession(client, connection);
+            remote = session;
+            remoteSession = remote;
+            client.getConnection().onCompleted(success -> {
+                if (!success) session.authenticationFailed();
+            });
+            MapTool.initializeStageOne(client);
+            client.start();
+            // The existing connected-client timeout bounds a missing campaign or player-status reply.
+            remote.settlement().get(60, TimeUnit.SECONDS);
+            EventQueue.invokeAndWait(() -> {
+                if (StageOne.failure.get() != null || MapTool.getClient() != client || !client.getConnection().isAlive()
+                        || client.getState() != MapToolClient.State.Connected)
+                    throw new IllegalStateException("Native remote connection changed before publication");
+                status.put("state", "ApplicationReady");
+                status.put("connectionState", "Established");
+                status.put("connected", true);
+                status.put("role", "GM");
+                status.put("username", username);
+                status.put("campaignState", "Installed");
+                status.put("mapLoadState", "Loaded");
+                event("connection_established", Map.of("role", "GM", "username", username));
+                event("campaign_changed", campaign(client));
+                send(Map.of("id", id, "success", true, "result", Map.of(
+                        "id", client.getCampaign().getId().toString(),
+                        "name", client.getCampaign().getName(), "username", username, "role", "GM")));
+            });
+        } catch (Exception | LinkageError failure) {
+            String code = remote != null && remote.librarySettlementPendingOrFailed()
+                    && StageOne.failure.get() == null ? "remote_library_failed"
+                    : "native_state_failed".equals(StageOne.sessionFailureCode.get())
+                            ? "native_state_failed" : "connection_failed";
+            if (remote != null) remote.sessionFailed();
+            markApplicationUnavailable(status, code);
+            event("connection_failed", Map.of("code", code));
+            send(Map.of("id", id, "success", false, "error", Map.of(
+                    "code", code, "message", "Native connection or settlement failed")));
+        }
+    }
+
+    private static void respondFileOpen(OfflineRequest request, CampaignLibraryIpc libraries,
+                                        Map<String, Object> status, BlankPersonalSession personal) {
+        String id = request.id();
+        var parameters = request.parameters();
+        if (parameters.size() != 3 || !parameters.has("expectedCampaignId")
+                || !parameters.has("path") || !parameters.has("expectedDirty")) {
+            send(offlineInvalidRequest(id));
+            return;
+        }
+        final String expected;
+        final Path source;
+        final boolean expectedDirty;
+        try {
+            expected = requireString(parameters, "expectedCampaignId");
+            source = Path.of(requireString(parameters, "path"));
+            expectedDirty = parameters.get("expectedDirty").getAsBoolean();
+            if (!source.isAbsolute() || !parameters.get("expectedDirty").getAsJsonPrimitive().isBoolean())
+                throw new IllegalArgumentException();
+        } catch (RuntimeException invalid) {
+            send(offlineInvalidRequest(id));
+            return;
+        }
+        var current = MapTool.getCampaign();
+        if (personal == null || !"Established".equals(status.get("personalSessionState"))
+                || MapTool.getPlayer() == null || !MapTool.getPlayer().isGM() || current == null
+                || !current.getId().toString().equals(expected)
+                || MapTool.isCampaignDirty() != expectedDirty) {
+            send(Map.of("id", id, "success", false, "error", Map.of("code", "state_unavailable")));
+            return;
+        }
+        try {
+            send(Map.of("id", id, "success", true, "result",
+                    CampaignArchiveStartup.open(source, personal, libraries, current.getId())));
+        } catch (CampaignArchiveStartup.Failure failure) {
+            String code = failure.replacementStarted ? "campaign_replacement_uncertain" : failure.code;
+            send(Map.of("id", id, "success", false, "error", Map.of("code", code)));
         }
     }
 

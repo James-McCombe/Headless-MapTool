@@ -23,6 +23,7 @@ public final class StageOne {
     static final CountDownLatch campaignReady = new CountDownLatch(1);
     static final CountDownLatch stopping = new CountDownLatch(1);
     static final AtomicReference<String> failure = new AtomicReference<>();
+    static final AtomicReference<String> sessionFailureCode = new AtomicReference<>();
     private static volatile boolean ready;
     private static volatile boolean passiveRuntimeReady;
     private static long campaignGeneration;
@@ -51,9 +52,19 @@ public final class StageOne {
     }
 
     public static void fail(String reason) {
+        fail(reason, "native_state_failed");
+    }
+
+    public static void transportLost() {
+        fail("Unexpected server disconnect", "connection_lost");
+    }
+
+    private static void fail(String reason, String code) {
+        sessionFailureCode.compareAndSet(null, code);
         recordFailure(reason);
         stopping.countDown();
         campaignReady.countDown();
+        NativeAdapter.applicationSessionFailed(sessionFailureCode.get());
     }
 
     public static void heartbeat() {

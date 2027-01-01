@@ -13,9 +13,9 @@ import java.nio.file.Path;
 import java.security.Permission;
 
 /**
- * Additional tripwires for the pinned Java 21 test JVM, installed at VM startup.
- * The host overlay binds explicitly to 127.0.0.1. This guard alone cannot choose
- * a bind address or confine native code. Only reviewed fixtures are admissible.
+ * Session filesystem and process protections with optional test network isolation.
+ * Application networking follows native MapTool policy. The isolated host overlay
+ * binds explicitly to 127.0.0.1. This guard does not confine arbitrary native code.
  */
 @SuppressWarnings("removal")
 public final class IsolatedNetworkGuard extends SecurityManager {
@@ -150,7 +150,8 @@ public final class IsolatedNetworkGuard extends SecurityManager {
     }
 
     public IsolatedNetworkGuard() {
-        if (Runtime.version().feature() != 21 || !(mode.equals("offline") || mode.equals("host") || mode.equals("client"))
+        if (Runtime.version().feature() != 21
+                || !(applicationNetworking() || mode.equals("offline") || mode.equals("host") || mode.equals("client"))
                 || !root.isAbsolute() || root.getParent() == null
                 || !root.equals(Path.of("").toAbsolutePath().normalize())) {
             throw new SecurityException("Invalid isolated runtime");
@@ -171,6 +172,10 @@ public final class IsolatedNetworkGuard extends SecurityManager {
             if (port != null) throw new SecurityException("Unexpected isolated client port");
             clientPort = -1;
         }
+    }
+
+    private boolean applicationNetworking() {
+        return "application".equals(mode);
     }
 
     public static void requireMode(String expected) {
@@ -290,6 +295,7 @@ public final class IsolatedNetworkGuard extends SecurityManager {
 
     @Override public void checkPermission(Permission permission) {
         if (permission instanceof SocketPermission socket) {
+            if (applicationNetworking()) return;
             countOfflineNetworkCheck("checkPermission(SocketPermission)", socket.getName(), -1, socket.getActions(), false);
             denyGameplayIo("Gameplay network I/O denied");
             throw new SecurityException("Network access denied");
@@ -362,12 +368,14 @@ public final class IsolatedNetworkGuard extends SecurityManager {
     }
 
     @Override public synchronized void checkListen(int port) {
+        if (applicationNetworking()) return;
         countOfflineNetworkCheck("checkListen", null, port, "listen", false);
         denyGameplayIo("Gameplay network I/O denied");
         if (binding != Thread.currentThread() || port != 0) throw new SecurityException("Listener denied");
     }
 
     @Override public void checkAccept(String host, int port) {
+        if (applicationNetworking()) return;
         countOfflineNetworkCheck("checkAccept", host, port, "accept", false);
         denyGameplayIo("Gameplay network I/O denied");
         if (!mode.equals("host") || !host.equals("127.0.0.1")) {
@@ -410,6 +418,7 @@ public final class IsolatedNetworkGuard extends SecurityManager {
     }
 
     @Override public synchronized void checkConnect(String host, int port) {
+        if (applicationNetworking()) return;
         countOfflineNetworkCheck("checkConnect", host, port, port == -1 ? "resolve" : "connect",
                 "127.0.0.1".equals(host) && port == -1 && !gameplayIoBlocked);
         denyGameplayIo("Gameplay network I/O denied");

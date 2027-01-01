@@ -208,6 +208,7 @@ public final class NativeEvents {
                     default -> {}
                 }
                 NativeAdapter.selection.reconcile(client);
+                NativeAdapter.observeRemoteSession(client, message);
                 NativeExecution.invalidateStale();
                 NativeAdapter.observeMutationScope();
                 if (StageOne.failure.get() != null || StageOne.stopping.getCount() == 0)
@@ -576,9 +577,21 @@ public final class NativeEvents {
             case ADD_ADD_ON_LIBRARY_MSG -> NativeAddOns.add(message.getAddAddOnLibraryMsg().getAddOnsList());
             case REMOVE_ADD_ON_LIBRARY_MSG -> NativeAddOns.remove(message.getRemoveAddOnLibraryMsg().getNamespacesList());
             case REMOVE_ALL_ADD_ON_LIBRARIES_MSG -> NativeAddOns.clear();
-            case START_ASSET_TRANSFER_MSG -> NativeLibraryAssets.header(message.getStartAssetTransferMsg().getHeader());
-            case UPDATE_ASSET_TRANSFER_MSG -> NativeLibraryAssets.chunk(message.getUpdateAssetTransferMsg().getChunk());
-            case PUT_ASSET_MSG -> NativeLibraryAssets.unavailable(message.getPutAssetMsg().getAsset());
+            case START_ASSET_TRANSFER_MSG -> {
+                var header = message.getStartAssetTransferMsg().getHeader();
+                if (NativeLibraryAssets.claims(header.getId())) NativeLibraryAssets.header(header);
+                else NativeRemoteAssets.header(header);
+            }
+            case UPDATE_ASSET_TRANSFER_MSG -> {
+                var chunk = message.getUpdateAssetTransferMsg().getChunk();
+                if (NativeLibraryAssets.claims(chunk.getId())) NativeLibraryAssets.chunk(chunk);
+                else NativeRemoteAssets.chunk(chunk);
+            }
+            case PUT_ASSET_MSG -> {
+                var asset = message.getPutAssetMsg().getAsset();
+                if (NativeLibraryAssets.claims(asset.getMd5Key())) NativeLibraryAssets.unavailable(asset);
+                else NativeRemoteAssets.put(asset);
+            }
             case PUT_TOKEN_MSG -> {
                 var msg = message.getPutTokenMsg();
                 if (!msg.hasToken()) throw new IllegalArgumentException();

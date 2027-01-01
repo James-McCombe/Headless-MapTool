@@ -33,10 +33,10 @@ def readbacks(protocol, scenario, report):
         MAP_2: ("Map2", 3, True), MAP_222: ("222", 5, True),
     }, maps
     current = query("get_current_map")
-    assert current["mapId"] == report["expectedMap"] == (MAP_2 if scenario == "saved" else MAP_222)
+    assert current["mapId"] == report["expectedMap"] == (MAP_2 if scenario in ("saved", "same-guid") else MAP_222)
     tokens = {zone: query("list_tokens", mapId=zone) for zone in (MAP_2, MAP_222)}
     assert list(map(len, tokens.values())) == [3, 5]
-    if scenario == "saved":
+    if scenario in ("saved", "same-guid"):
         assert expression(f"getMapName('{MAP_2}')") == "Map2"
         assert set(json.loads(expression("getTokens('json')"))) == {t["id"] for t in tokens[MAP_2]}
         x = expression(f"getTokenX(1, '{TOKEN}')")
@@ -56,6 +56,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("archive", "adapter", "report", "compatibility", "engine", "java", "evidence"):
         parser.add_argument(name, type=lambda value: Path(value).resolve())
+    parser.add_argument("--scenarios", nargs="+",
+                        choices=("saved", "fallback", "partial", "same-guid", "stale-server",
+                                 "stale-server-ipc", "disconnect"),
+                        default=("saved", "fallback", "partial"))
     args = parser.parse_args()
     prior = runpy.run_path(str(MODULE / "Test-NativeCampaignArchive.py"))
     native = runpy.run_path(str(MODULE / "Test-NativeOfflineLifecycle.py"))
@@ -69,7 +73,7 @@ def main():
         parser.error("select the verified production build and pinned MapTool engine")
     args.evidence.mkdir(parents=True)
     classpath = os.pathsep.join(map(str, (args.adapter, args.engine, args.compatibility)))
-    for scenario in ("saved", "fallback", "partial"):
+    for scenario in args.scenarios:
         root = args.evidence / scenario
         root.mkdir()
         for name in ("data", "home", "logs", "tmp"):
@@ -94,7 +98,7 @@ def main():
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=diagnostics)
             protocol = native["Protocol"](child)
             try:
-                terminal = "activation_probe_failed" if scenario == "partial" else "ready"
+                terminal = "activation_probe_failed" if scenario in ("partial", "stale-server", "disconnect") else "ready"
                 while protocol.next().get("event") != terminal:
                     pass
                 report = json.loads((root / "activation.json").read_text(encoding="utf-8"))
@@ -102,8 +106,34 @@ def main():
                 if scenario == "partial":
                     assert report["outcome"] == "failed_after_installation", report
                     assert not any(json.loads(line).get("event") == "campaign_changed" for line in protocol.observed)
+                elif scenario == "stale-server":
+                    same = json.loads((root / "same-guid.json").read_text(encoding="utf-8"))
+                    assert same["outcome"] == "stale_server_rejected" and same["sameCampaignGuid"]
+                    assert same["clientObjectReplaced"] and not same["serverObjectReplaced"]
+                elif scenario == "disconnect":
+                    same = json.loads((root / "same-guid.json").read_text(encoding="utf-8"))
+                    assert same["outcome"] == "disconnect_uncertain" and same["sameCampaignGuid"]
+                elif scenario == "stale-server-ipc":
+                    preflight = protocol.request("same-guid-preflight", "file_open_preflight")
+                    assert preflight["success"], preflight
+                    state = preflight["result"]
+                    protocol.send("same-guid-open", "file_open",
+                                  expectedCampaignId=state["campaignId"],
+                                  expectedDirty=state["dirty"], path=str(args.archive))
+                    while True:
+                        reopened = protocol.next()
+                        if reopened.get("id") == "same-guid-open":
+                            break
+                        assert reopened.get("event") != "campaign_changed", reopened
+                    assert not reopened["success"] and reopened["error"]["code"] == "campaign_replacement_uncertain", reopened
+                    assert protocol.request("stop", "shutdown")["success"]
                 else:
                     assert report["outcome"] == "settled", report
+                    if scenario == "same-guid":
+                        same = json.loads((root / "same-guid.json").read_text(encoding="utf-8"))
+                        assert same["outcome"] == "settled" and same["sameCampaignGuid"]
+                        assert same["clientObjectReplaced"] and same["serverObjectReplaced"]
+                        assert same["sameSession"] and same["campaignId"] == report["campaignId"]
                     readbacks(protocol, scenario, report)
                     assert protocol.request("stop", "shutdown")["success"]
                 assert child.wait(timeout=20) == 0
@@ -124,7 +154,10 @@ def main():
         report.update(sourceSha256=fixture_sha, productionSha256=production_sha,
                       jvmExit=child.returncode, noRendererOrFrameInitialization=True)
         (root / "activation.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        print(f"PASS {scenario} native activation: {report['outcome']}", flush=True)
+        outcome = (json.loads((root / "same-guid.json").read_text(encoding="utf-8"))["outcome"]
+                   if scenario in ("same-guid", "stale-server", "disconnect") else
+                   "campaign_replacement_uncertain" if scenario == "stale-server-ipc" else report["outcome"])
+        print(f"PASS {scenario} native activation: {outcome}", flush=True)
     print(args.evidence)
 
 

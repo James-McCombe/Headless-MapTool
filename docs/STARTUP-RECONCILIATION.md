@@ -2422,6 +2422,18 @@ At this checkpoint the gridded `getDistanceToXY` branch was guarded.
 The subsequent [unrestricted measurement increment](NATIVE-PATHFINDING.md#unrestricted-coordinate-measurement-integration)
 qualified gridded native console execution separately.
 
+## Connected File menu transition boundary
+
+HM-02 acceptance covers blank and reviewed-archive personal GM startup, not
+Desktop File Connect or Disconnect. The [HM-06.4 investigation](HM-06.md#hm-064-native-connect-and-disconnect-investigation)
+traces pinned Desktop native session transitions and the historical connected
+`StageOne` client. A connected adapter's initial authentication/campaign
+event and a personal application's startup readiness are distinct completion
+contracts. The proposed application transition must settle native campaign,
+map, assets, player and roster before admitting MTScript; File Disconnect
+must establish the subsequent native personal session. No connected
+application transition was implemented or validated in this increment.
+
 ## Build and compatibility direction
 
 Use one Gradle Java project, the upstream 8.5 wrapper convention, Java 21,
@@ -2475,3 +2487,19 @@ release configuration, installer, manifest and metadata to main together
 so releases retain corresponding source. Use artifact profiles on develop
 for version testing. No per-version branches, history rewrite or release
 promotion is part of this work.
+
+**HM-06.4A connected application transition.** The application-owned
+`file_connect_to_server` request closes the settled personal session inside
+the existing RuntimeOwner operation slot, then uses MapTool's native remote
+client and handshake. Campaign/roster events are applied on the EDT before
+map selection. The native `ZoneLoading` and `ZoneLoaded` listener sends two
+player-status frames; Desktop's server handler applies them without a reply,
+so local loaded state is the client completion boundary. Map images use
+MapTool's native asset transfer manager and handler with frame refresh guarded
+by frame presence. The focused disposable server observed both status frames
+and the asset request. The command reports an unavailable application on
+failure after personal teardown; it does not claim rollback. RuntimeOwner
+projects connection events to attached controllers without a second native
+connection. [HM-06.4A evidence](HM-06.md#hm-064a--interactive-direct-native-connection-owner-review)
+distinguishes implemented transitions from still pending MCP end-to-end and
+owner Desktop acceptance.
